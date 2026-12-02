@@ -1,4 +1,4 @@
-# FPL tool
+# FPL Dugout
 
 Personal Fantasy Premier League assistant: loads your squad, derives bank / free transfers,
 scores players over a fixture horizon and suggests transfers, captain and chip value.

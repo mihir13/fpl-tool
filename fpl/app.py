@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 
 
 def create_app(conn=None, client=None) -> FastAPI:
-    app = FastAPI(title="FPL tool")
+    app = FastAPI(title="FPL Dugout")
     app.state.conn = conn or db.connect()
     app.state.client = client or FPLClient()
     ov = db.get_meta(app.state.conn, "overrides", {}) or {}
@@ -227,7 +227,7 @@ def create_app(conn=None, client=None) -> FastAPI:
     @app.get("/manifest.webmanifest")
     def manifest():
         return JSONResponse({
-            "name": "FPL tool", "short_name": "FPL", "start_url": "/", "display": "standalone",
+            "name": "FPL Dugout", "short_name": "Dugout", "start_url": "/", "display": "standalone",
             "background_color": "#0f1115", "theme_color": "#0f1115",
             "icons": [{"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml",
                        "purpose": "any maskable"}]},
