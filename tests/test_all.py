@@ -584,3 +584,13 @@ def test_finished_gw_data_is_cached_forever(tmp_path):
     assert c._default_ttl("entry/9/event/3/picks/") == cl.FOREVER
     assert c._default_ttl("event/4/live/") == 120          # current GW stays fresh
     assert c._default_ttl("entry/9/event/4/picks/") == 600
+
+
+def test_model_difficulty_is_symmetric_and_bounded():
+    from types import SimpleNamespace
+    from fpl import difficulty
+    ctx = SimpleNamespace(avg=1.4, venue=lambda h: 1.1 if h else 0.9)
+    tt = {1: {"att": 1.3, "dfn": 0.8}, 2: {"att": 0.8, "dfn": 1.3}}
+    strong, weak = difficulty.match(ctx, tt, 1, 2, True), difficulty.match(ctx, tt, 2, 1, False)
+    assert strong["mdr"] < weak["mdr"] and 1 <= strong["mdr"] <= 5 and 1 <= weak["mdr"] <= 5
+    assert strong["xgf"] > strong["xga"]

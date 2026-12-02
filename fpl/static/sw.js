@@ -1,5 +1,5 @@
 // Service worker: makes the app installable and fast. Images/static: cache-first. Pages: show cached copy, refresh behind.
-const CACHE = "fpl-v4";
+const CACHE = "fpl-v5";
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => clients.claim())));

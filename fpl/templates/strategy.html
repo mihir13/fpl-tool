@@ -28,7 +28,7 @@
 let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
 const $=id=>document.getElementById(id),esc=FPL.esc,q=TEAM?`team_id=${encodeURIComponent(TEAM)}`:"";
 const CH={wildcard:["🃏","Wildcard"],freehit:["⚡","Free Hit"],bboost:["🪑","Bench Boost"],"3xc":["👑","Triple Captain"]};
-let N=8,MINE=false,SORT=false,TK=null;
+let N=8,MINE=false,SORT=false,MODEL=true,TK=null;
 function chips(d){
   const live=d.chips.filter(c=>c.available&&c.values&&c.values.length),have=new Set(live.map(c=>c.chip));
   const cards=live.map(c=>{const mx=Math.max(...c.values.map(v=>v.value),1);
@@ -38,16 +38,22 @@ function chips(d){
   const used=Object.keys(CH).filter(k=>!have.has(k)).map(k=>`<div class="chipc used"><span class="i">${CH[k][0]}</span><h3>${CH[k][1]}</h3><small>Used or unavailable</small></div>`).join("");
   $("chips").innerHTML=`<div class="ctl"><b style="font-size:16px">Chip timing</b><span class="sp"></span>${FPL.recalcBtn()}</div><div class="chipgrid">${cards}${used}</div>
   <p class="mut" style="margin:10px 0 0">Bars show the projected gain from playing the chip in each upcoming GW; the highlighted bar is the best window.</p>`}
+function teams(){
+  const rows=TK.rows.slice().sort((a,b)=>b.xgf-a.xgf),F={W:"#00fc7a",D:"#e7e7e7",L:"#ff1751"};
+  return `<h3 style="margin:18px 0 6px;font-size:15px">Club strength</h3><div class="tk" style="overflow-x:auto"><table class="tbl"><tr><th style="text-align:left">Club</th><th>xG for</th><th>xG against</th><th>Form (last 5)</th><th>Missing minutes</th></tr>${rows.map(r=>`<tr><td class="t">${esc(r.short)}</td><td>${r.xgf}</td><td>${r.xga}</td><td>${r.form.map(x=>`<b style="color:${F[x]}">${x}</b>`).join(" ")}</td><td class="${r.missing>.15?"neg":"mut"}">${Math.round(r.missing*100)}%</td></tr>`).join("")}</table></div>
+  <p class="mut" style="margin:8px 0 0">Per game, from the model: real goals blended with xG, recent games weighted more. “Missing minutes” is the share of a club's playing time held by injured or doubtful players. Model difficulty comes from expected goal difference, so a strong side facing a weak one rates easier than FPL's fixed rating.</p>`}
 function fx(){
   if(!TK)return;
   $("fx").innerHTML=`<div class="ctl"><b style="font-size:16px">Fixtures</b><span class="sp"></span>
   <div class="seg" id="sn">${[5,8,12].map(n=>`<button data-n="${n}" class="${n===N?"on":""}">${n} GWs</button>`).join("")}</div>
   <div class="seg" id="sm"><button data-m="all" class="${MINE?"":"on"}">All clubs</button><button data-m="mine" class="${MINE?"on":""}">My clubs</button></div>
-  <div class="seg" id="ss"><button data-s="0" class="${SORT?"":"on"}">A–Z</button><button data-s="1" class="${SORT?"on":""}">Easiest</button></div></div>${FPL.ticker(TK,{mine:MINE,sort:SORT})}`}
+  <div class="seg" id="sd"><button data-d="1" class="${MODEL?"on":""}" title="Expected goals from form, xG/xGA and injuries">Model</button><button data-d="0" class="${MODEL?"":"on"}" title="FPL's own 1-5 rating">FPL</button></div>
+  <div class="seg" id="ss"><button data-s="0" class="${SORT?"":"on"}">A–Z</button><button data-s="1" class="${SORT?"on":""}">Easiest</button></div></div>${FPL.ticker(TK,{mine:MINE,sort:SORT,model:MODEL})}${teams()}`}
 async function loadFx(){const r=await fetch(`/api/ticker?n=${N}${q?"&"+q:""}`);TK=await r.json();fx()}
 document.addEventListener("click",e=>{
   const n=e.target.closest("#sn button");if(n){N=Number(n.dataset.n);return loadFx()}
   const m=e.target.closest("#sm button");if(m){MINE=m.dataset.m==="mine";return fx()}
+  const dd=e.target.closest("#sd button");if(dd){MODEL=dd.dataset.d==="1";return fx()}
   const s=e.target.closest("#ss button");if(s){SORT=s.dataset.s==="1";return fx()}});
 FPL.swr("/api/strategies"+(q?"?"+q:""),chips).catch(e=>{$("chips").innerHTML=`<p class="err">${esc(e.message)}</p>`});
 loadFx().catch(e=>{$("fx").innerHTML=`<p class="err">${esc(e.message)}</p>`});

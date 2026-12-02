@@ -125,10 +125,10 @@
   // fixture difficulty grid from /api/ticker data; opts: mine (only my clubs), sort (by average), sel (highlight a GW)
   function ticker(TK,o){
     o=o||{};let rows=TK.rows.slice();
-    if(o.mine)rows=rows.filter(r=>r.mine);if(o.sort)rows.sort((a,b)=>(a.avg??9)-(b.avg??9));
-    const cell=c=>c.length?`<div class="dbl">${c.map(f=>{const[bg,t]=FD[f.fdr]||FD[3];return `<span class="c" style="background:${bg};color:${t}">${esc(f.opp)} ${f.home?"(H)":"(A)"}</span>`}).join("")}</div>`:`<span class="c" style="background:#444;color:#ddd">–</span>`;
+    if(o.mine)rows=rows.filter(r=>r.mine);if(o.sort)rows.sort((a,b)=>((o.model?a.mavg:a.avg)??9)-((o.model?b.mavg:b.avg)??9));
+    const R=f=>o.model&&f.mdr?f.mdr:f.fdr,cell=c=>c.length?`<div class="dbl">${c.map(f=>{const[bg,t]=FD[R(f)]||FD[3];return `<span class="c" style="background:${bg};color:${t}" title="${o.model&&f.xgf!=null?"Expected goals "+f.xgf+" for, "+f.xga+" against":"FPL rating "+f.fdr}">${esc(f.opp)} ${f.home?"(H)":"(A)"}</span>`}).join("")}</div>`:`<span class="c" style="background:#444;color:#ddd">–</span>`;
     return `<div class="tk"><table><tr><th style="text-align:left">Club</th>${TK.gws.map(g=>`<th data-gw="${g.gw}" class="${g.gw===o.sel?"selc":""}">GW${g.gw}</th>`).join("")}<th>Avg</th></tr>`+
-      rows.map(r=>`<tr class="${r.mine?"mine":""}"><td class="t">${esc(r.short)}${r.mine?` <span class="mut">×${r.mine}</span>`:""}</td>${r.cells.map(c=>`<td>${cell(c)}</td>`).join("")}<td class="mut">${r.avg??"–"}</td></tr>`).join("")+`</table></div>`;
+      rows.map(r=>`<tr class="${r.mine?"mine":""}"><td class="t">${esc(r.short)}${r.mine?` <span class="mut">×${r.mine}</span>`:""}</td>${r.cells.map(c=>`<td>${cell(c)}</td>`).join("")}<td class="mut">${(o.model?r.mavg:r.avg)??"–"}</td></tr>`).join("")+`</table></div>`;
   }
   window.FPL={esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr,proj,pcard,pitch,recalcBtn,FD,ticker,modalHTML};
 })();

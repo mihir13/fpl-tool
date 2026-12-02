@@ -1,12 +1,16 @@
 """Fixture difficulty grid: every club x upcoming gameweeks, with your clubs pinned to the top."""
 from __future__ import annotations
 
+from . import difficulty
 from .pitch import team_fixtures
 from .squad import gw_context, load_squad
 
 
 def build(conn_data, client, team_id: int | None, start: int | None = None, n: int = 8) -> dict:
     boot, fixtures, _summaries, _ready = conn_data
+    ctx = difficulty.context(boot, fixtures, _summaries, gw_context(boot["events"])[1])
+    tt = difficulty.team_table(boot, fixtures, _summaries, ctx.as_of)
+    tid_of = {t["short_name"]: t["id"] for t in boot["teams"]}
     _cur, nxt = gw_context(boot["events"])
     start = start or nxt
     if not 1 <= start <= 38:
@@ -26,10 +30,13 @@ def build(conn_data, client, team_id: int | None, start: int | None = None, n: i
         cells = []
         for g in gws:
             fl = per_gw[g].get(tid, [])
-            cells.append([{"opp": f["opp"], "home": f["home"], "fdr": f["fdr"]} for f in fl])
+            cells.append([{"opp": f["opp"], "home": f["home"], "fdr": f["fdr"],
+                           **difficulty.match(ctx, tt, tid, tid_of[f["opp"]], f["home"])} for f in fl])
         fdrs = [c["fdr"] for cell in cells for c in cell if c["fdr"]]
+        mdrs = [c["mdr"] for cell in cells for c in cell]
         rows.append({"team": tid, "name": t["name"], "short": t["short_name"], "mine": mine.get(tid, 0),
-                     "cells": cells, "avg": round(sum(fdrs) / len(fdrs), 2) if fdrs else None,
+                     "cells": cells, "mavg": round(sum(mdrs) / len(mdrs), 2) if mdrs else None, **tt[tid],
+                     "avg": round(sum(fdrs) / len(fdrs), 2) if fdrs else None,
                      "blanks": sum(1 for c in cells if not c), "doubles": sum(1 for c in cells if len(c) > 1)})
     rows.sort(key=lambda r: (-r["mine"], r["name"]))
     return {"start": start, "gws": [{"gw": g, "deadline": ev[g]["deadline_time"]} for g in gws], "rows": rows}

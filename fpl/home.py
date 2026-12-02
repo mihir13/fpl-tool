@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from . import live as livemod, recommend, strategy
+from . import live as livemod, recommend, strategy, workflow
 from .pitch import POS, _pflag, team_fixtures
 from .squad import gw_context, load_squad
 
@@ -72,11 +72,12 @@ def build(conn_data, client, team_id: int, last_ingest=None) -> dict:
     key = (team_id, nxt, squad.free_transfers, squad.bank, tuple(k.element for k in squad.picks))
     hit = _CACHE.get(key)
     if hit and (recommend.PROJ["hold"] or time.time() - hit[0] < CACHE_TTL):
-        strat = hit[1]
+        strat, wf = hit[1], hit[2]
     else:
         strat = strategy.build(conn_data, client, team_id, nxt, None, None, 5)
+        wf = workflow.build(boot, scores, squad, strat, nxt)
         _CACHE.clear()
-        _CACHE[key] = (time.time(), strat)
+        _CACHE[key] = (time.time(), strat, wf)
     top = strat["strategies"][0]
     rec = {"label": top["label"], "why": top["why"], "score": top["score"], "kind": top["kind"], "chip": top.get("chip"),
            "moves": top["moves"], "hit": top["hit"], "apply": top["apply"], "id": top["id"],
@@ -112,7 +113,7 @@ def build(conn_data, client, team_id: int, last_ingest=None) -> dict:
                         "xp": round(scores[k.element].by_gw.get(nxt, 0), 1), "fixtures": fx(k.element),
                         "flag": next((a["severe"] and "red" or "amber" for a in alerts if a["id"] == k.element), None)}
                        for k in squad.picks],
-            "steps": steps["steps"], "headline": steps["headline"], "todo": steps["todo"], "live": live,
+            "workflow": wf, "steps": steps["steps"], "headline": steps["headline"], "todo": steps["todo"], "live": live,
             "ready_gw": ready_gw, "last_ingest": last_ingest}
 
 
