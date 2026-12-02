@@ -75,7 +75,47 @@ def per_game_points(p: dict) -> float:
     return 0.6 * model + 0.4 * form
 
 
-_SCORES: dict = {}     # projections take ~0.2 s; reuse them until the underlying data is refreshed
+# Projections (model.predict) cost ~0.2 s each. In the app they are computed once, saved to disk, and only rebuilt when
+# the user presses "Recalculate projections" (hold mode). Outside the app (tests, scripts) the cache is keyed on the data
+# objects so it can never go stale.
+PROJ: dict = {"hold": False, "data": {}, "at": None}
+_SCORES: dict = {}
+_DIR = None
+
+
+def _disk(key):
+    import pickle, hashlib
+    from . import config
+    d = config.DATA_DIR / "proj"
+    return d, d / (hashlib.md5(repr(key).encode()).hexdigest() + ".pkl"), pickle
+
+
+def reset_projections() -> None:
+    """Forget every saved projection so the next request recomputes from the latest data."""
+    PROJ["data"].clear()
+    PROJ["at"] = None
+    _SCORES.clear()
+    try:
+        d, _, _ = _disk(0)
+        for f in d.glob("*.pkl"):
+            f.unlink()
+    except OSError:
+        pass
+
+
+def projections_at():
+    """ISO time the saved projections were calculated (None if not yet)."""
+    if PROJ["at"]:
+        return PROJ["at"]
+    try:
+        d, _, _ = _disk(0)
+        fs = list(d.glob("*.pkl"))
+        if fs:
+            from datetime import datetime, timezone
+            PROJ["at"] = datetime.fromtimestamp(min(f.stat().st_mtime for f in fs), timezone.utc).isoformat()
+    except OSError:
+        pass
+    return PROJ["at"]
 
 
 def score_players(boot: dict, fixtures: list[dict], summaries: dict | None = None,
@@ -85,13 +125,34 @@ def score_players(boot: dict, fixtures: list[dict], summaries: dict | None = Non
     from .squad import gw_context
     next_gw = next_gw or gw_context(boot["events"])[1]
     gws = list(range(next_gw, min(38, next_gw + horizon - 1) + 1))
+    if PROJ["hold"]:
+        key = (tuple(gws), next_gw)
+        if key in PROJ["data"]:
+            return PROJ["data"][key]
+        d, f, pickle = _disk(key)
+        try:
+            out = pickle.loads(f.read_bytes())
+        except Exception:
+            out = None
+        if out is None:
+            out = model.predict(boot, fixtures, summaries or {}, gws, as_of=next_gw)
+            try:
+                from datetime import datetime, timezone
+                d.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(pickle.dumps(out))
+                PROJ["at"] = PROJ["at"] or datetime.now(timezone.utc).isoformat()
+            except Exception:
+                pass
+        PROJ["data"][key] = out
+        return out
     key = (id(boot), id(fixtures), id(summaries), tuple(gws), next_gw)
     hit = _SCORES.get(key)
     if hit:
         return hit[0]
     out = model.predict(boot, fixtures, summaries or {}, gws, as_of=next_gw)
-    _SCORES.clear()                                   # keep only the latest; hold refs so ids stay unique
-    _SCORES[key] = (out, boot, fixtures, summaries)
+    if len(_SCORES) >= 8:
+        _SCORES.pop(next(iter(_SCORES)))
+    _SCORES[key] = (out, boot, fixtures, summaries)      # hold refs so ids stay unique
     return out
 
 

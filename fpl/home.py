@@ -69,10 +69,9 @@ def build(conn_data, client, team_id: int, last_ingest=None) -> dict:
     blanks = [players[k.element]["web_name"] for k in squad.picks[:11] if not tf.get(players[k.element]["team"])]
     doubles = [players[k.element]["web_name"] for k in squad.picks if len(tf.get(players[k.element]["team"], [])) > 1]
 
-    key = (team_id, nxt, ready_gw, squad.free_transfers, squad.bank, tuple(k.element for k in squad.picks),
-           str(last_ingest))
+    key = (team_id, nxt, squad.free_transfers, squad.bank, tuple(k.element for k in squad.picks))
     hit = _CACHE.get(key)
-    if hit and time.time() - hit[0] < CACHE_TTL:
+    if hit and (recommend.PROJ["hold"] or time.time() - hit[0] < CACHE_TTL):
         strat = hit[1]
     else:
         strat = strategy.build(conn_data, client, team_id, nxt, None, None, 5)

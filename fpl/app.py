@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, Response, JSONResponse, RedirectResp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import imgcache, transfers as transfersmod, config, db, home, ingest, media, live, news, pitch, players, squad as squadmod, planner, prices, service, strategy, ticker
+from . import imgcache, recommend, transfers as transfersmod, config, db, home, ingest, media, live, news, pitch, players, squad as squadmod, planner, prices, service, strategy, ticker
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -28,6 +28,8 @@ def create_app(conn=None, client=None) -> FastAPI:
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     templates.env.globals["meta"] = lambda: media.meta_json(app.state.conn)
     templates.env.globals["v"] = int(time.time())      # cache-buster for static css/js after each deploy/restart
+    recommend.PROJ.update(hold=conn is None, data={}, at=None)      # (real app only) projections are saved; only the Recalculate button rebuilds them
+
     def _prewarm():          # compute the Home strategy once at startup so the first page load is fast
         try:
             tid = config.TEAM_ID
@@ -231,6 +233,24 @@ def create_app(conn=None, client=None) -> FastAPI:
     def api_candidates(body: dict = Body(...), team_id: str | None = None):
         return pitch_call(pitch.candidates, team_id, int(body["gw"]), body.get("transfers") or [],
                           int(body["out"]), body.get("q") or "", chips=body.get("chips") or [])
+
+    def _proj_state():
+        at = recommend.projections_at()
+        row = app.state.conn.execute("SELECT MAX(fetched_at) FROM snapshots WHERE name='element_summary'").fetchone()
+        newest = row[0] if row else None
+        return {"at": at, "stale": bool(at and newest and newest > at)}
+
+    @app.get("/api/projections")
+    def api_projections():
+        return _proj_state()
+
+    @app.post("/api/projections/refresh")
+    def api_projections_refresh():
+        recommend.reset_projections()
+        home._CACHE.clear()
+        players._CACHE.clear()
+        _prewarm()
+        return _proj_state()
 
     @app.get("/api/status")
     def api_status():

@@ -566,3 +566,10 @@ def test_free_transfers_real_history():
     rows = {1: 0, 2: 0, 3: 2, 4: 0, 5: 1, 6: 0, 7: 0, 8: 3, 9: 1, 10: 1, 11: 1, 12: 0, 13: 2}
     cur = [{"event": g, "event_transfers": n} for g, n in rows.items()]
     assert squad.derive_free_transfers(cur, [{"name": "wildcard", "event": 4}], cap=5, topups={}) == 1
+
+
+@pytest.fixture(autouse=True)
+def _release_projection_hold():
+    from fpl import recommend
+    yield
+    recommend.PROJ.update(hold=False, data={}, at=None)

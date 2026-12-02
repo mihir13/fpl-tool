@@ -98,7 +98,7 @@ function liveCard(l){
 function hero(d){
   const used=d.chips_available;
   const chips=Object.keys(CHIPN).map(c=>`<span class="cp ${used.includes(c)?"on":""}">${CHIPN[c]}</span>`).join("");
-  return `<div class="ph" style="margin-bottom:10px"><h1>Gameweek ${d.next_gw}</h1><span class="sub">${esc(d.manager||"")}</span><span class="sp"></span></div>
+  return `<div class="ph" style="margin-bottom:10px"><h1>Gameweek ${d.next_gw}</h1><span class="sub">${esc(d.manager||"")}</span><span class="sp"></span><span class="sub" id="proj" style="font-size:13px"></span></div>
   <div class="tiles">
    <a class="tile" href="/team#tab=suggest"><div class="k">Deadline</div><div class="v" id="cdv">–</div><div class="mut" style="font-size:12px">${new Date(d.deadline).toLocaleString([],{weekday:"long",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</div></a>
    <a class="tile" href="/team#tab=suggest"><div class="k">Free transfers</div><div class="v">${d.free_transfers}<small> banked</small></div></a>
@@ -109,7 +109,7 @@ function hero(d){
 }
 function render(d){
   D=d;
-  $("hero").innerHTML=hero(d);
+  $("hero").innerHTML=hero(d);FPL.proj("proj");
   const tick=()=>{const el=$("cdv");if(el)el.textContent=FPL.fmtLeft(new Date(d.deadline)-Date.now())};tick();clearInterval(window._cd);window._cd=setInterval(tick,30000);
   const todo=`<div class="stack todo-col"><div class="card" style="padding:12px 16px"><b style="font-size:16px">${esc(d.headline)}</b></div>${d.steps.map(s=>stepCard(s,d)).join("")}</div>`;
   const team=`<div class="stack">${d.live?liveCard(d.live):""}${lineupCard(d)}</div>`;

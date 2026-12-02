@@ -44,11 +44,14 @@
       <p class="mut" style="margin:0">Worked out automatically${dv?` (now £${dv.bank.toFixed(1)}m, ${dv.ft} free)`:""}. Override only if they look wrong.</p>
       <div class="row"><label>Bank £m<input id="s-bank" type="number" step="0.1" min="0" value="${ov.bank??""}"></label><label>Free transfers<input id="s-ft" type="number" min="0" max="5" value="${ov.ft??""}"></label></div>
       <div class="row"><button class="btn pri" id="s-save">Save</button><button class="btn" id="s-clear">Use automatic</button><span id="s-msg" class="mut"></span></div>
+      <h3 style="font-size:14px;margin:16px 0 4px">Projections</h3>
+      <p class="mut" style="margin:0 0 8px">Player projections are saved and only recalculated when you press the button, to keep the server light. <span id="s-proj"></span></p>
       <h3 style="font-size:14px;margin:16px 0 4px">Data</h3>
       <p class="mut" style="margin:0 0 8px">${li?`${li.summaries} player histories loaded.`:"No full ingest yet."} Prices and news refresh every 30 minutes; the rest daily at 06:30.</p>
       <div class="row"><button class="btn" id="s-refresh">Refresh prices &amp; news</button></div>`;
       const save=async(b,f)=>{const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bank:b,ft:f})});
         const x=await r.json().catch(()=>({}));if(r.ok){location.reload()}else d.querySelector("#s-msg").textContent=x.detail||"Failed"};
+      FPL.proj(d.querySelector("#s-proj"));
       d.querySelector("#s-save").onclick=()=>save(d.querySelector("#s-bank").value,d.querySelector("#s-ft").value);
       d.querySelector("#s-clear").onclick=()=>save(null,null);
       d.querySelector("#s-refresh").onclick=async e=>{e.target.textContent="Refreshing…";await fetch("/api/refresh",{method:"POST"});location.reload()};
@@ -77,5 +80,17 @@
     const sj=JSON.stringify(j);
     if(sj!==oldS){render(j,false);try{localStorage.setItem(key,sj)}catch(e){}}
   }
-  window.FPL={esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr};
+  // projections are saved, not recomputed on every request: show when they were made and let the user rebuild them
+  const ago=iso=>{if(!iso)return "not calculated yet";const m=Math.round((Date.now()-new Date(iso))/6e4);
+    return m<2?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" d ago"};
+  function proj(el){
+    if(typeof el==="string")el=document.getElementById(el);if(!el)return;
+    fetch("/api/projections").then(r=>r.json()).then(s=>{
+      el.innerHTML=`Projections updated ${ago(s.at)}${s.stale?' · <b style="color:var(--warn)">newer data available</b>':""} <button class="btn" data-recalc style="padding:2px 10px;margin-left:6px">Recalculate</button>`}).catch(()=>{});
+  }
+  document.addEventListener("click",async e=>{const b=e.target.closest("[data-recalc]");if(!b)return;
+    b.disabled=true;b.textContent="Calculating…";
+    try{await fetch("/api/projections/refresh",{method:"POST"})}catch(x){}
+    Object.keys(localStorage).filter(k=>k.startsWith("fpl-c:")).forEach(k=>localStorage.removeItem(k));location.reload()});
+  window.FPL={esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr,proj};
 })();
