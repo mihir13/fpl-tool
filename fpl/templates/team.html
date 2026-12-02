@@ -64,9 +64,9 @@ table.pt{width:100%;border-collapse:collapse}table.pt td,table.pt th{padding:4px
 <div id="score"></div>
 <div id="pane-pitch"><div class="tgrid">
   <div><div id="stats"></div><div id="pitchwrap"></div></div>
-  <div class="stack"><div class="card plist" id="plist"></div><div class="card" id="plan"></div></div>
+  <div class="stack"><div class="card plist" id="plist"></div></div>
 </div></div>
-<div id="pane-suggest" hidden><div id="sugtab"></div></div>
+<div id="pane-suggest" hidden><div class="card" id="plan" style="margin-bottom:12px"></div><div id="sugtab"></div></div>
 </div>
 <dialog id="dlg" class="modal"></dialog><dialog id="pdlg" class="modal wide"></dialog>
 <script>
@@ -167,22 +167,17 @@ function render(){
   renderPlan();
 }
 function renderPlan(){
-  const d=data,pl=d.plan,proj=d.mode==="projected";
-  if(!proj&&!hasPlan()){$("plan").style.display="none";return}
+  const d=data,pl=d.plan;
+  if(d.mode!=="projected"||!pl){$("plan").style.display="none";return}
   $("plan").style.display="";
-  if(!proj||!pl){$("plan").innerHTML=`<h3>Your plan</h3><p class="mut" style="margin:0 0 8px">${P.transfers.length} transfer(s), ${P.chips.length} chip(s) planned. Open a future gameweek to see their effect.</p><button class="btn" id="reset">Reset plan</button>`;return}
-  const net=pl.net,here=d.chip;
+  const here=d.chip;
   const chipBtns=Object.keys(CHIPS).map(c=>{const on=here===c,ok=on||pl.chips_avail.includes(c);
     return `<button class="btn sm ${on?"pri":""}" data-chip="${c}" ${ok?"":"disabled"} title="${ok?"":"Not available this half / already planned"}" style="${ok?"":"opacity:.4"}">${CHIPS[c]}</button>`}).join(" ");
-  $("plan").innerHTML=`<h3>Your plan</h3>
-  ${hasPlan()?`<div class="net ${net>=0?"pos":"neg"}">${net>=0?"+":""}${net} pts <span class="mut" style="font-size:12px;font-weight:400">net over GW${pl.horizon[0]}–${pl.horizon[1]}${pl.hits?` · includes −${pl.hits} hits`:""}</span></div>
-  <p class="mut" style="margin:2px 0 8px">Projected ${pl.plan_xp} vs ${pl.base_xp} with no changes</p>`:`<p class="mut" style="margin:0 0 8px">Tap a player to plan a transfer, or play a chip in GW${d.gw}. <a href="#" data-tab-go="suggest" style="color:var(--acc)">See suggestions →</a></p>`}
-  <div style="margin:0 0 8px"><span class="mut">Chip in GW${d.gw}:</span> ${chipBtns}</div>
+  $("plan").innerHTML=`<div style="margin:0 0 6px"><span class="mut">Chip in GW${d.gw}:</span> ${chipBtns}</div>
   ${pl.chips.length?`<table>${pl.chips.map(c=>`<tr><td>GW${c.gw}</td><td><b>${esc(c.label)}</b></td><td class="num"><button class="btn sm" data-rmchip="${c.gw}" aria-label="Remove chip">✕</button></td></tr>`).join("")}</table>`:""}
   ${P.transfers.length?`<table style="margin-top:6px">${P.transfers.map((t,i)=>{const m=pl.transfers.find(x=>x.gw===t.gw&&x.out===t.out&&x.in===t.in)||{};
-    return `<tr><td>GW${t.gw}</td><td>${esc(m.out_name||"#"+t.out)} → <b>${esc(m.in_name||"#"+t.in)}</b></td><td class="num"><button class="btn sm" data-rm="${i}" aria-label="Remove transfer">✕</button></td></tr>`}).join("")}</table>`:""}
-  ${hasPlan()?`<table style="margin-top:8px"><tr><th>GW</th><th class="num">FT</th><th class="num">Moves</th><th class="num">Hit</th><th class="num">Bank</th></tr>${pl.ledger.map(r=>`<tr><td>${r.gw}${r.chip?` <span class="tag chip">${esc(CHIPS[r.chip])}</span>`:""}</td><td class="num">${r.ft_before}</td><td class="num">${r.transfers}</td><td class="num ${r.hit?"neg":""}">${r.hit?"−"+r.hit:"–"}</td><td class="num">£${r.bank.toFixed(1)}m</td></tr>`).join("")}</table>
-  <p style="margin:10px 0 0"><button class="btn" id="reset">Reset plan</button></p>`:""}`;
+    return `<tr><td>GW${t.gw}</td><td>${esc(m.out_name||"#"+t.out)} → <b>${esc(m.in_name||"#"+t.in)}</b></td><td class="num"><button class="btn sm" data-rm="${i}" aria-label="Remove transfer">✕</button></td></tr>`}).join("")}</table>
+  <p style="margin:8px 0 0"><button class="btn sm" id="reset">Reset plan</button></p>`:`<p class="mut" style="margin:6px 0 0">No transfers planned yet. Pick an option below, or tap a player on the pitch.</p>`}`;
 }
 
 async function post(url,body){
