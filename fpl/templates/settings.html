@@ -28,7 +28,7 @@ input{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--l
 <p class="mut" style="margin:0">Full data (fixtures, player histories) refreshes daily at 06:30; prices and availability every 30 minutes. Live points are fetched when you open the Live page.</p></div>
 <div class="card"><h2>Plan</h2><p class="mut" style="margin:0 0 8px">Your planned transfers and chips are saved in this browser only.</p><button class="btn" id="reset">Reset plan</button> <span id="pmsg" class="mut"></span></div>
 </div></div>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v={{ v }}"></script>
 <script>
 let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
 const $=id=>document.getElementById(id),esc=FPL.esc;

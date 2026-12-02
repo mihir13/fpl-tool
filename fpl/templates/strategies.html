@@ -31,11 +31,13 @@ table{width:100%;border-collapse:collapse}td,th{padding:3px 6px;border-bottom:1p
 .tl div{flex:1;min-width:14px;background:var(--line);border-radius:3px 3px 0 0;position:relative}
 .tl div.best{background:var(--acc)}.tl div.now{outline:2px solid var(--fg)}
 .tl div span{position:absolute;bottom:-16px;left:0;right:0;text-align:center;font-size:10px;color:var(--mut)}
+.st>div:nth-child(2) div:has(>.tag){display:flex;flex-wrap:wrap;gap:4px}
+@media(max-width:640px){.st{grid-template-columns:34px 1fr}.st>div:last-child{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}.st>div:last-child>div:last-child{margin-top:0!important}}
 .cg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
 .err{border-color:var(--bad);color:var(--bad)}
 </style></head><body>
 {% set active = 'strategies' %}{% include '_topbar.html' %}
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v={{ v }}"></script>
 <div class="wrap">
 <header><h1>Strategies <span class="mut" id="sub"></span></h1><div id="chips"></div></header>
 <div class="bar"><button id="prev">‹</button><b id="gwl"></b><button id="next">›</button>

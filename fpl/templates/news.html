@@ -19,7 +19,7 @@ h1{font-size:20px;margin:0 0 8px}
 <div id="err"></div>
 <div class="grid"><div class="card" id="cur"></div><div class="card" id="log"></div></div>
 </div>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v={{ v }}"></script>
 <script>
 let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
 const $=id=>document.getElementById(id),esc=FPL.esc;

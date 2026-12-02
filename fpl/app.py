@@ -1,6 +1,9 @@
 """FastAPI app: JSON API + a light mobile-first page, installable as a PWA."""
 from __future__ import annotations
 
+import json
+import logging
+import time
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Request
@@ -12,6 +15,7 @@ from . import config, db, home, ingest, live, news, pitch, players, squad as squ
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
+log = logging.getLogger(__name__)
 
 
 def create_app(conn=None, client=None) -> FastAPI:
@@ -21,6 +25,7 @@ def create_app(conn=None, client=None) -> FastAPI:
     ov = db.get_meta(app.state.conn, "overrides", {}) or {}
     squadmod.OVERRIDES.update(bank=ov.get("bank"), ft=ov.get("ft"))      # tenths of £m / free transfers
     templates = Jinja2Templates(directory=str(HERE / "templates"))
+    templates.env.globals["v"] = int(time.time())      # cache-buster for static css/js after each deploy/restart
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 
     def run(team_id, bank, ft):
@@ -51,6 +56,8 @@ def create_app(conn=None, client=None) -> FastAPI:
         except service.NoDataError as e:
             raise HTTPException(503, str(e))
         except (ValueError, KeyError, TypeError) as e:   # includes planner.PlanError
+            if isinstance(e, json.JSONDecodeError):
+                log.exception("unexpected JSON error")
             raise HTTPException(400, str(e))
         except FPLError as e:
             raise HTTPException(502, f"FPL API problem: {e}")

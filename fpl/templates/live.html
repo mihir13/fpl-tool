@@ -30,7 +30,7 @@ th{color:var(--mut);font-weight:500;font-size:12px}.num{text-align:right}
 <div class="grid"><div class="card" id="squad"></div><div class="card" id="days"></div></div>
 <p class="mut">Points are FPL's live figures plus provisional bonus (3/2/1 from BPS) where it isn't official yet. Auto-subs are projected once a player's club has finished and he didn't play. Data refreshes at most every 2 minutes, only when you open or refresh this page.</p>
 </div>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v={{ v }}"></script>
 <script>
 let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
 const $=id=>document.getElementById(id),esc=FPL.esc;
