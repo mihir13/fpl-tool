@@ -75,6 +75,9 @@ def per_game_points(p: dict) -> float:
     return 0.6 * model + 0.4 * form
 
 
+_SCORES: dict = {}     # projections take ~0.2 s; reuse them until the underlying data is refreshed
+
+
 def score_players(boot: dict, fixtures: list[dict], summaries: dict | None = None,
                   ready_gw: int = 0, next_gw: int | None = None, horizon: int = 5) -> dict:
     """Live projections: model v2 (see model.py) for next_gw .. next_gw+horizon-1, using every finished fixture."""
@@ -82,7 +85,14 @@ def score_players(boot: dict, fixtures: list[dict], summaries: dict | None = Non
     from .squad import gw_context
     next_gw = next_gw or gw_context(boot["events"])[1]
     gws = list(range(next_gw, min(38, next_gw + horizon - 1) + 1))
-    return model.predict(boot, fixtures, summaries or {}, gws, as_of=next_gw)
+    key = (id(boot), id(fixtures), id(summaries), tuple(gws), next_gw)
+    hit = _SCORES.get(key)
+    if hit:
+        return hit[0]
+    out = model.predict(boot, fixtures, summaries or {}, gws, as_of=next_gw)
+    _SCORES.clear()                                   # keep only the latest; hold refs so ids stay unique
+    _SCORES[key] = (out, boot, fixtures, summaries)
+    return out
 
 
 def score_players_v1(boot: dict, fixtures: list[dict], summaries: dict | None = None,
