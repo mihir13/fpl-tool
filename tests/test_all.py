@@ -414,3 +414,18 @@ def test_prices_api_and_ingest_logging(world):
     assert tc.get("/prices").status_code == 200
     pit = tc.get("/api/pitch", params={"team_id": 1, "gw": 15}).json()
     assert "price_flag" in pit["xi"][0]
+
+
+def test_home_and_status(world):
+    ingest.run(world["client"], world["conn"])
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    s = tc.get("/api/status").json()
+    assert s["next_gw"] == 14 and s["deadline"]
+    d = tc.get("/api/home", params={"team_id": 1}).json()
+    assert d["next_gw"] == 14 and len(d["captains"]) == 3 and len(d["fixtures"]) == 15
+    assert d["recommendation"]["label"] and "apply" in d["recommendation"] and d["last"]["gw"] == 13
+    assert all({"name", "status_label", "severe"} <= set(a) for a in d["alerts"])
+    for path in ("/", "/planner", "/strategies", "/prices"):
+        r = tc.get(path, params={"team_id": 1})
+        assert r.status_code == 200 and 'class="topbar"' in r.text
+    assert tc.get("/api/home").status_code == 400

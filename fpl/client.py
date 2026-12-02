@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import threading
 import logging
 import time
 from pathlib import Path
@@ -56,7 +58,7 @@ class FPLClient:
     def _write_cache(self, path: str, data) -> None:
         f = self._cache_path(path)
         f.parent.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_suffix(".tmp")
+        tmp = f.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")   # unique: requests run in threads
         tmp.write_text(json.dumps({"fetched_at": self._clock(), "data": data}))
         tmp.replace(f)
 

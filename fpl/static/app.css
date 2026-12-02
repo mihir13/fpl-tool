@@ -1,0 +1,23 @@
+/* Shared design system: tokens, top bar, cards, buttons, tags. Page-specific CSS stays in each template. */
+:root{--bg:#0f1115;--card:#181b22;--card2:#1e222b;--fg:#e8eaed;--mut:#8b93a1;--acc:#00ff87;--bad:#ff5c7a;--warn:#ffc400;--line:#262b35;--topbar:#12151b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f7f9;--card:#fff;--card2:#f0f2f5;--fg:#14171c;--mut:#5d6674;--acc:#0a8f4f;--bad:#c4264a;--warn:#b07d00;--line:#e3e6eb;--topbar:#fff}}
+.topbar{position:sticky;top:0;z-index:50;background:var(--topbar);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px 18px;padding:0 16px;min-height:48px;flex-wrap:wrap}
+.topbar .brand{font-weight:750;font-size:16px;color:var(--fg);text-decoration:none;letter-spacing:.2px}
+.topbar .brand i{font-style:normal;color:var(--acc)}
+.topbar nav{display:flex;gap:2px;flex:1;flex-wrap:wrap}
+.topbar nav a{color:var(--mut);text-decoration:none;padding:14px 12px;font-size:14px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.topbar nav a:hover{color:var(--fg)}
+.topbar nav a.on{color:var(--fg);font-weight:600;border-bottom-color:var(--acc)}
+.topbar .dl{font-size:13px;color:var(--mut);white-space:nowrap}
+.topbar .dl b{color:var(--fg)}.topbar .dl.soon b{color:var(--warn)}.topbar .dl.now b{color:var(--bad)}
+@media(max-width:640px){.topbar nav a{padding:10px 8px;font-size:13px}.topbar{padding:0 8px}}
+.page{max-width:1480px;margin-inline:auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h2{margin:0 0 8px;font-size:15px}
+.mut{color:var(--mut)}.pos{color:var(--acc)}.neg{color:var(--bad)}
+.btn{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.pri{background:var(--acc);color:#000;border:0;font-weight:650}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:600;background:var(--line);margin-right:4px}
+.tag.bad{background:#7a2a3a;color:#fff}.tag.warn{background:#6b5300;color:#fff}.tag.good{background:var(--acc);color:#000}
+.fdr{display:inline-block;min-width:44px;text-align:center;border-radius:4px;padding:1px 5px;font-size:11px;font-weight:650;margin-right:2px}
+.fdr1,.fdr2{background:#00ff87;color:#000}.fdr3{background:#e7e7e7;color:#000}.fdr4{background:#ff1751;color:#fff}.fdr5{background:#80072d;color:#fff}.fdr0{background:#444;color:#ddd}

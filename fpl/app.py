@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, pitch, planner, prices, service, strategy
+from . import config, db, home, pitch, planner, prices, service, strategy
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -103,8 +103,23 @@ def create_app(conn=None, client=None) -> FastAPI:
         return pitch_call(pitch.candidates, team_id, int(body["gw"]), body.get("transfers") or [],
                           int(body["out"]), body.get("q") or "", chips=body.get("chips") or [])
 
+    @app.get("/api/status")
+    def api_status():
+        try:
+            return home.status(service.load_ingested(app.state.conn)[0])
+        except service.NoDataError as e:
+            raise HTTPException(503, str(e))
+
+    @app.get("/api/home")
+    def api_home(team_id: str | None = None):
+        return pitch_call(home.build, team_id, last_ingest=db.get_meta(app.state.conn, "last_ingest"))
+
     @app.get("/", response_class=HTMLResponse)
-    def home(request: Request, team_id: str | None = None):
+    def home_page(request: Request, team_id: str | None = None):
+        return templates.TemplateResponse(request, "home.html", {"team_id": team_id or config.TEAM_ID or ""})
+
+    @app.get("/planner", response_class=HTMLResponse)
+    def planner_page(request: Request, team_id: str | None = None):
         return templates.TemplateResponse(request, "pitch.html", {"team_id": team_id or config.TEAM_ID or ""})
 
     @app.get("/analysis", response_class=HTMLResponse)

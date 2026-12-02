@@ -9,7 +9,7 @@
 @media (prefers-color-scheme:light){:root{--bg:#f6f7f9;--card:#fff;--fg:#14171c;--mut:#5d6674;--acc:#0a8f4f;--bad:#c4264a;--warn:#b07d00;--line:#e3e6eb}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif;padding:12px;padding-bottom:40px}
-.wrap{max-width:1000px;margin-inline:auto}
+.wrap{max-width:1480px;margin-inline:auto}
 header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:10px}
 h1{font-size:18px;margin:0}.mut{color:var(--mut)}
 nav a{color:var(--mut);text-decoration:none;margin-left:12px}nav a.on{color:var(--fg);font-weight:600}
@@ -34,9 +34,10 @@ table{width:100%;border-collapse:collapse}td,th{padding:3px 6px;border-bottom:1p
 .cg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
 .err{border-color:var(--bad);color:var(--bad)}
 </style></head><body>
+{% set active = 'strategies' %}{% include '_topbar.html' %}
+<script src="/static/app.js"></script>
 <div class="wrap">
-<header><h1>Strategies <span class="mut" id="sub"></span></h1><div id="chips"></div>
-<nav><a href="/">Pitch</a><a class="on" href="/strategies">Strategies</a><a href="/prices">Prices</a><a href="/analysis{{ '?team_id=' ~ team_id if team_id else '' }}">Classic</a></nav></header>
+<header><h1>Strategies <span class="mut" id="sub"></span></h1><div id="chips"></div></header>
 <div class="bar"><button id="prev">‹</button><b id="gwl"></b><button id="next">›</button>
 <label class="mut">Horizon <select id="hz"><option>3</option><option selected>5</option><option>8</option></select> GWs</label>
 <span class="mut" id="ctx"></span></div>
@@ -93,10 +94,10 @@ document.addEventListener("click",e=>{
   if(a){const s=D.strategies.find(x=>x.id===a.dataset.apply),P=loadP();
     P.transfers=P.transfers.filter(t=>t.gw!==D.gw);P.chips=P.chips.filter(c=>c.gw!==D.gw);
     P.transfers.push(...s.apply.transfers);P.chips.push(...s.apply.chips);
-    localStorage.setItem("fpl-plan2",JSON.stringify(P));location.href=`/#gw=${D.gw}`}
+    localStorage.setItem("fpl-plan2",JSON.stringify(P));location.href=`/planner#gw=${D.gw}`}
   if(e.target.closest("#resetp")){localStorage.setItem("fpl-plan2",'{"transfers":[],"chips":[]}');load(gw)}
 });
 $("prev").onclick=()=>load(gw-1);$("next").onclick=()=>load(gw+1);$("hz").onchange=()=>load(gw);
 load(gw);
-if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js");
+
 </script></body></html>

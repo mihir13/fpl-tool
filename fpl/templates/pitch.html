@@ -9,7 +9,7 @@
 @media (prefers-color-scheme:light){:root{--bg:#f6f7f9;--card:#fff;--fg:#14171c;--mut:#5d6674;--acc:#0a8f4f;--bad:#c4264a;--warn:#b07d00;--line:#e3e6eb}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif;padding:12px;padding-bottom:40px}
-.wrap{max-width:1100px;margin-inline:auto}
+.wrap{max-width:1480px;margin-inline:auto}
 header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:10px}
 h1{font-size:18px;margin:0}.mut{color:var(--mut)}
 nav a{color:var(--mut);text-decoration:none;margin-left:12px}nav a.on{color:var(--fg);font-weight:600}
@@ -62,11 +62,12 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h3{margin:0 0 4px}dialog butt
 .pf.rise{color:#0a8f4f}.pf.fall{color:#c4264a}.nm .pf{font-size:10px}
 .net{font-size:20px;font-weight:700}.pos{color:var(--acc)}.neg{color:var(--bad)}
 </style></head><body>
+{% set active = 'planner' %}{% include '_topbar.html' %}
+<script src="/static/app.js"></script>
 <div class="wrap">
 <header>
-  <div><h1>FPL tool <span class="mut" id="mgr"></span></h1></div>
+  <div><h1>Planner <span class="mut" id="mgr"></span></h1></div>
   <div class="chips" id="chips"></div>
-  <nav><a class="on" href="/">Pitch</a><a href="/strategies">Strategies</a><a href="/prices">Prices</a><a href="/analysis{{ '?team_id=' ~ team_id if team_id else '' }}">Classic</a></nav>
 </header>
 <div class="strip" id="strip"></div>
 <div class="bar"><button id="prev" aria-label="Previous gameweek">‹</button><h2 id="title"></h2><button id="next" aria-label="Next gameweek">›</button></div>
@@ -204,5 +205,5 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("keydown",e=>{if($("dlg").open)return;if(e.key==="ArrowLeft"&&gw>1)load(gw-1);if(e.key==="ArrowRight"&&gw<38)load(gw+1)});
 load(gw);
-if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js");
+
 </script></body></html>
