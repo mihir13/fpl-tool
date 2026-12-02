@@ -10,6 +10,7 @@
 .bar input[type=search]{width:190px}
 .tbl th[data-k]{cursor:pointer;user-select:none}.tbl th.s{color:var(--fg)}
 tr.mine td:first-child{border-left:3px solid var(--acc)}
+.pp{display:inline-flex;gap:2px}.pb{border:1px solid var(--line);border-radius:99px;padding:4px 12px;margin:0}.pb.on{background:var(--acc);color:#000;border-color:var(--acc)}
 .news{max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .prog{display:inline-block;width:70px;height:8px;background:var(--line);border-radius:4px;overflow:hidden;vertical-align:middle;margin-right:6px}
 .prog i{display:block;height:100%}.prog i.up{background:var(--acc)}.prog i.dn{background:var(--bad)}
@@ -26,7 +27,8 @@ dialog.pl::backdrop{background:rgba(0,0,0,.55)}
 <div id="v-all">
 <div class="bar">
 <input type="search" id="q" placeholder="Search name">
-<select id="pos"><option value="">All positions</option><option>GK</option><option>DEF</option><option>MID</option><option>FWD</option></select>
+<span class="pp" id="pp"><button class="tab pb" data-p="">All</button><button class="tab pb" data-p="GK">GK</button><button class="tab pb" data-p="DEF">DEF</button><button class="tab pb" data-p="MID">MID</button><button class="tab pb" data-p="FWD">FWD</button></span>
+<select id="pos" hidden><option value="">All positions</option><option>GK</option><option>DEF</option><option>MID</option><option>FWD</option></select>
 <select id="team"><option value="">All clubs</option></select>
 <label class="mut">Max £ <input type="number" id="maxp" step="0.5" min="3.5" max="15" style="width:70px"></label>
 <label class="mut"><input type="checkbox" id="mine"> my squad</label>
@@ -49,7 +51,11 @@ const byId=id=>ALL&&ALL.players.find(p=>p.id===id);
 
 /* ---------- All players ---------- */
 const COLS=[["name","Player"],["team","Club"],["pos","Pos"],["price","£",1],["xp1","xP next",1],["xp5","xP 5 GW",1],["form","Form",1],["selected","Own %",1],["fix","Next fixtures"],["news",""]];
+const SK="fpl-players-f";
+function saveF(){localStorage.setItem(SK,JSON.stringify({pos:$("pos").value,team:$("team").value,maxp:$("maxp").value,mine:$("mine").checked,fit:$("fit").checked,sort,dir}))}
+function loadF(){try{const f=JSON.parse(localStorage.getItem(SK)||"{}");if(f.pos!=null)$("pos").value=f.pos;if(f.team&&ALL.teams.includes(f.team))$("team").value=f.team;if(f.maxp)$("maxp").value=f.maxp;$("mine").checked=!!f.mine;$("fit").checked=!!f.fit;if(f.sort){sort=f.sort;dir=f.dir||-1}}catch(e){}}
 function renderAll(){
+  document.querySelectorAll("#pp .pb").forEach(b=>b.classList.toggle("on",b.dataset.p===$("pos").value));saveF();
   const q=$("q").value.toLowerCase(),pos=$("pos").value,tm=$("team").value,mp=Number($("maxp").value)||99,mine=$("mine").checked,fit=$("fit").checked;
   let rows=ALL.players.filter(p=>(!q||p.name.toLowerCase().includes(q))&&(!pos||p.pos===pos)&&(!tm||p.team===tm)&&p.price<=mp&&(!mine||p.mine)&&(!fit||!SEV(p)));
   rows.sort((a,b)=>{const x=a[sort],y=b[sort];return (typeof x==="string"?x.localeCompare(y):x-y)*dir});
@@ -117,10 +123,11 @@ document.addEventListener("click",e=>{
   const th=e.target.closest("th[data-k]");if(th&&ALL){const k=th.dataset.k;if(k==="fix"||k==="news")return;if(k===sort)dir=-dir;else{sort=k;dir=["name","team","pos"].includes(k)?1:-1}return renderAll()}
   const r=e.target.closest("tr.row");if(r)openPlayer(Number(r.dataset.id));
 });
+document.addEventListener("click",e=>{const b=e.target.closest("#pp .pb");if(b&&ALL){$("pos").value=b.dataset.p;renderAll()}});
 ["q","pos","team","maxp","mine","fit"].forEach(i=>$(i).oninput=$(i).onchange=()=>ALL&&renderAll());
 (async()=>{
   try{ALL=await get("/api/players?"+Q);$("sub").textContent=`projections for GW${ALL.horizon[0]}–${ALL.horizon[1]}`;
-    $("team").innerHTML+=ALL.teams.map(t=>`<option>${esc(t)}</option>`).join("");renderAll();
+    $("team").innerHTML+=ALL.teams.map(t=>`<option>${esc(t)}</option>`).join("");loadF();renderAll();
   }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
   show(TAB);
 })();
