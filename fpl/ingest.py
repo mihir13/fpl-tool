@@ -1,0 +1,62 @@
+"""Cron-ready ingestion: bootstrap + fixtures + element summaries -> SQLite snapshots.
+
+    python -m fpl.ingest              # bootstrap + fixtures + summaries
+    python -m fpl.ingest --no-summaries
+Run daily and again shortly before each deadline.
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+
+from . import db
+from .client import FPLClient, FPLError
+
+log = logging.getLogger(__name__)
+
+
+def ready_gw(events: list[dict]) -> int:
+    """Latest gameweek that is finished AND data_checked; per-GW analysis uses only up to
+    here so half-updated numbers are never used. 0 if none."""
+    done = [e["id"] for e in events if e.get("finished") and e.get("data_checked")]
+    return max(done, default=0)
+
+
+def relevant_players(elements: list[dict], min_minutes=1, min_selected=1.0) -> list[int]:
+    return [e["id"] for e in elements
+            if e.get("minutes", 0) >= min_minutes or float(e.get("selected_by_percent") or 0) >= min_selected]
+
+
+def run(client: FPLClient, conn, summaries=True, force=False) -> dict:
+    boot = client.bootstrap(force=force)
+    db.put_snapshot(conn, "bootstrap", boot)
+    gw = ready_gw(boot["events"])
+    db.set_meta(conn, "ready_gw", gw)
+    db.put_snapshot(conn, "fixtures", client.fixtures(force=force))
+    fetched = failed = 0
+    if summaries:
+        for pid in relevant_players(boot["elements"]):
+            try:
+                db.put_snapshot(conn, "element_summary", client.element_summary(pid, force=force), key=pid)
+                fetched += 1
+            except FPLError as e:
+                failed += 1
+                log.warning("summary %s failed: %s", pid, e)
+    result = {"ready_gw": gw, "summaries": fetched, "failed": failed}
+    db.set_meta(conn, "last_ingest", result)
+    log.info("ingest done: %s", result)
+    return result
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--no-summaries", action="store_true")
+    ap.add_argument("--force", action="store_true", help="ignore cache TTL")
+    a = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    conn = db.connect()
+    print(run(FPLClient(), conn, summaries=not a.no_summaries, force=a.force))
+
+
+if __name__ == "__main__":
+    main()

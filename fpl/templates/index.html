@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FPL tool</title>
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
+<link rel="icon" href="/static/icon.svg">
+<style>
+:root{--bg:#0f1115;--card:#181b22;--fg:#e8eaed;--mut:#8b93a1;--acc:#00ff87;--bad:#ff5c7a;--line:#262b35}
+@media (prefers-color-scheme:light){:root{--bg:#f6f7f9;--card:#fff;--fg:#14171c;--mut:#5d6674;--acc:#0a8f4f;--bad:#c4264a;--line:#e3e6eb}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding:16px;max-width:900px;margin-inline:auto}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:0 0 10px}.mut{color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0;overflow-x:auto}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mut);font-weight:500;font-size:12px}.num{text-align:right}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--line);font-size:12px}
+.good{color:var(--acc)}.bad{color:var(--bad)}.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stat{flex:1;min-width:110px}.stat b{display:block;font-size:20px}
+form{display:flex;gap:8px;flex-wrap:wrap}input,button{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+input{width:110px}button{background:var(--acc);color:#000;border:0;font-weight:600}
+</style></head><body>
+<h1>FPL tool</h1>
+<form method="get"><input name="team_id" placeholder="Team ID" value="{{ team_id }}">
+<input name="bank" placeholder="Bank £m" value="{{ bank if bank is not none else '' }}">
+<input name="ft" placeholder="Free transfers" value="{{ ft if ft is not none else '' }}"><button>Go</button></form>
+<p class="mut">Bank / free transfers are derived automatically; fill them in only to override.</p>
+{% if error %}<div class="card bad">{{ error }}</div>{% endif %}
+{% if data %}{% set d = data %}
+<div class="card"><div class="stats">
+<div class="stat"><span class="mut">Manager</span><b>{{ d.manager or d.team_id }}</b></div>
+<div class="stat"><span class="mut">Next GW</span><b>{{ d.next_gw }}</b></div>
+<div class="stat"><span class="mut">Bank ({{ d.bank_source }})</span><b>£{{ '%.1f'|format(d.bank) }}m</b></div>
+<div class="stat"><span class="mut">Free transfers ({{ d.ft_source }})</span><b>{{ d.free_transfers }}</b></div></div>
+<p class="mut" style="margin-bottom:0">Horizon GW{{ d.horizon_gws[0] }}–{{ d.horizon_gws[-1] }} · data checked up to GW{{ d.ready_gw }}</p></div>
+
+<div class="card"><h2>Suggested transfers</h2>
+{% if d.hold %}<p class="good"><b>Recommendation: roll / hold</b> — no move clears +1 pt net of hits.</p>{% endif %}
+{% for s in d.suggestions %}<p><b>{{ s.outs|join(' + ') }}</b> → <b class="good">{{ s.ins|join(' + ') }}</b>
+<span class="pill">net {{ '%+.1f'|format(s.net) }}</span>{% if s.hit %}<span class="pill bad">-{{ s.hit }} hit</span>{% endif %}
+<br><span class="mut">{{ s.reason }}</span></p>{% else %}<p class="mut">No improving transfers found.</p>{% endfor %}</div>
+
+<div class="card"><h2>Captain</h2>{% for c in d.captains %}<span class="pill">{{ c.name }} {{ c.pts }}</span> {% endfor %}</div>
+
+<div class="card"><h2>Chips</h2><table><tr><th>Chip</th><th>Status</th><th class="num">Est. value</th><th>Note</th></tr>
+{% for c in d.chips %}<tr><td>{{ c.label }}</td><td class="{{ 'good' if c.available else 'mut' }}">{{ 'available' if c.available else 'used' }}</td>
+<td class="num">{{ c.value if c.value is not none else '–' }}</td><td class="mut">{{ c.note }}</td></tr>{% endfor %}</table></div>
+
+<div class="card"><h2>Squad</h2><table><tr><th>#</th><th>Player</th><th>Pos</th><th>Team</th><th class="num">£</th><th class="num">Sell</th><th class="num">Next GW</th><th class="num">Horizon</th><th>News</th></tr>
+{% for p in d.squad %}<tr><td>{{ p.slot }}</td><td>{{ p.name }}{% if p.captain %} <span class="pill">C</span>{% elif p.vice %} <span class="pill">V</span>{% endif %}</td>
+<td>{{ p.pos }}</td><td>{{ p.team }}</td><td class="num">{{ '%.1f'|format(p.price) }}</td><td class="num">{{ '%.1f'|format(p.sell) }}</td>
+<td class="num">{{ '%.1f'|format(p.next) }}</td><td class="num">{{ '%.1f'|format(p.score) }}</td><td class="mut">{{ p.news }}</td></tr>{% endfor %}</table></div>
+{% endif %}
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js");</script>
+</body></html>

@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Deploy to the home server (same host as the finance tracker, different directory).
+#   FPL_HOST=user@your-server ./deploy/deploy.sh   (FPL_HOST is required; set it in your shell, not in git)
+# Needs Tailscale/LAN access to the host and rsync + python3 on it.
+set -euo pipefail
+HOST="${FPL_HOST:?set FPL_HOST, e.g. root@<home-server>}"
+DIR="${FPL_DIR:-/mnt/fpl-tool}"
+PORT="${FPL_PORT:-8012}"
+cd "$(dirname "$0")/.."
+
+ssh "$HOST" "mkdir -p $DIR"
+rsync -az --delete --exclude .venv --exclude data --exclude .git --exclude __pycache__ \
+  --exclude .pytest_cache ./ "$HOST:$DIR/"
+
+ssh "$HOST" bash -s <<REMOTE
+set -euo pipefail
+cd $DIR
+[ -d .venv ] || python3 -m venv .venv
+.venv/bin/pip install -q -r requirements.txt
+mkdir -p data
+[ -f .env ] || echo "FPL_TEAM_ID=" > .env   # edit: put your team id here
+cat > /etc/systemd/system/fpl-tool.service <<UNIT
+[Unit]
+Description=FPL tool
+After=network-online.target
+[Service]
+WorkingDirectory=$DIR
+EnvironmentFile=$DIR/.env
+ExecStart=$DIR/.venv/bin/uvicorn --factory fpl.app:get_app --host 0.0.0.0 --port $PORT
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+UNIT
+# daily ingest 06:30 UK + 3 hourly checks (cheap: cached TTLs keep it polite)
+cat > /etc/cron.d/fpl-tool <<CRON
+CRON_TZ=Europe/London
+30 6 * * * root cd $DIR && set -a && . ./.env && set +a && .venv/bin/python -m fpl.ingest >> data/ingest.log 2>&1
+CRON
+systemctl daemon-reload && systemctl enable --now fpl-tool && systemctl restart fpl-tool
+.venv/bin/python -m fpl.ingest --no-summaries || echo "initial ingest failed - check network"
+REMOTE
+echo "Deployed: http://<host>:$PORT/"

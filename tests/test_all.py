@@ -1,0 +1,189 @@
+import json
+import pytest
+from fastapi.testclient import TestClient
+
+from fpl import chips, db, ingest, recommend, service, squad
+from fpl.app import create_app
+from fpl.client import FPLClient, FPLError
+from tests import fakedata as fd
+
+
+@pytest.fixture
+def world(tmp_path):
+    boot, fx = fd.make_bootstrap(), fd.make_fixtures()
+    entry = fd.make_entry_data(boot)
+    sess = fd.FakeSession(fd.routes_for(boot, fx, entry))
+    t = [1000.0]
+    client = FPLClient(base_url="https://x/api/", cache_dir=tmp_path / "cache", min_interval=1.0,
+                       session=sess, sleep=lambda s: t.__setitem__(0, t[0] + s), clock=lambda: t[0])
+    conn = db.connect(":memory:")
+    return dict(boot=boot, fx=fx, entry=entry, sess=sess, client=client, conn=conn, t=t, tmp=tmp_path)
+
+
+# ---- client ----
+def test_client_caches_and_rate_limits(world):
+    c, s = world["client"], world["sess"]
+    c.bootstrap(); c.bootstrap()
+    assert s.calls.count("bootstrap-static/") == 1            # second served from cache
+    c.fixtures()
+    assert c.live_requests == 2
+    world["t"][0] += 7200
+    c.bootstrap()
+    assert s.calls.count("bootstrap-static/") == 2            # TTL expired
+
+
+def test_client_spaces_requests(world):
+    sleeps = []
+    c = FPLClient(base_url="https://x/api/", cache_dir=world["tmp"] / "c2", min_interval=2.0,
+                  session=world["sess"], sleep=sleeps.append, clock=lambda: 50.0)
+    c.bootstrap(); c.fixtures()
+    assert sleeps and sleeps[0] == pytest.approx(2.0, abs=0.01) or sleeps[-1] > 0
+
+
+def test_client_stale_fallback_and_error(world):
+    c, s = world["client"], world["sess"]
+    c.bootstrap()
+    world["t"][0] += 7200
+    s.routes["bootstrap-static/"] = lambda: fd.FakeResponse(None)   # HTML maintenance page
+    assert c.bootstrap()["elements"]                                # stale cache served
+    with pytest.raises(FPLError):
+        c.get("entry/999/")                                         # 404, no cache
+
+
+# ---- ingest + gate ----
+def test_ready_gw_gate():
+    ev = [{"id": 1, "finished": True, "data_checked": True}, {"id": 2, "finished": True, "data_checked": False},
+          {"id": 3, "finished": False, "data_checked": False}]
+    assert ingest.ready_gw(ev) == 1
+    assert ingest.ready_gw([]) == 0
+
+
+def test_ingest_stores_snapshots(world):
+    res = ingest.run(world["client"], world["conn"])
+    assert res["ready_gw"] == 12 and res["failed"] == 0 and res["summaries"] > 50
+    assert db.latest_snapshot(world["conn"], "bootstrap")["elements"]
+    assert len(db.all_latest(world["conn"], "element_summary")) == res["summaries"]
+    assert db.get_meta(world["conn"], "ready_gw") == 12
+
+
+# ---- squad ----
+def hist(rows, **kw):
+    return [{"event": i + 2, "event_transfers": n} for i, n in enumerate(rows)]
+
+
+def test_free_transfer_derivation():
+    cur = [{"event": 1, "event_transfers": 15}] + hist([0, 0, 0])      # GW2-4 unused
+    assert squad.derive_free_transfers(cur, [], cap=5, topups={}) == 4  # entering GW5
+    cur = [{"event": 1, "event_transfers": 15}] + hist([0] * 10)
+    assert squad.derive_free_transfers(cur, [], cap=5, topups={}) == 5  # capped
+    cur = [{"event": 1, "event_transfers": 15}] + hist([1, 1])          # used FT each week
+    assert squad.derive_free_transfers(cur, [], cap=5, topups={}) == 1
+    cur = [{"event": 1, "event_transfers": 15}] + hist([3])             # hit: floor at 0 then +1
+    assert squad.derive_free_transfers(cur, [], cap=5, topups={}) == 1
+
+
+def test_free_transfers_chip_gw_uses_none():
+    cur = [{"event": 1, "event_transfers": 15}, {"event": 2, "event_transfers": 11}]
+    chips_used = [{"name": "wildcard", "event": 2}]
+    assert squad.derive_free_transfers(cur, chips_used, cap=5, topups={}) == 2
+
+
+def test_topup():
+    cur = [{"event": 1, "event_transfers": 15}] + hist([1, 1])
+    assert squad.derive_free_transfers(cur, [], cap=5, topups={4: 5}) == 5
+
+
+def test_sell_price():
+    assert squad.sell_price(60, 50) == 55 and squad.sell_price(61, 50) == 55
+    assert squad.sell_price(48, 50) == 48 and squad.sell_price(50, 50) == 50
+
+
+def test_load_squad_pending_transfer(world):
+    boot = world["boot"]
+    ids = fd.pick_squad(boot)
+    out = ids[5]
+    cand = next(e for e in boot["elements"] if e["element_type"] == boot["elements"][out - 1]["element_type"]
+                and e["id"] not in ids)
+    pend = [{"event": 14, "element_in": cand["id"], "element_in_cost": 60, "element_out": out,
+             "element_out_cost": 50, "time": "2026-12-02T10:00:00Z"}]
+    entry = fd.make_entry_data(boot, transfers_made={g: 0 for g in range(1, 14)}, pending=pend)
+    world["sess"].routes.update(fd.routes_for(boot, world["fx"], entry))
+    sq = squad.load_squad(world["client"], 1, boot)
+    got = [p.element for p in sq.picks]
+    assert cand["id"] in got and out not in got and len(got) == 15
+    assert sq.bank == 7 + 50 - 60 and sq.pending_transfers == 1
+    assert sq.next_gw == 14 and sq.picks_gw == 13
+
+
+# ---- recommender ----
+def test_availability_and_scores(world):
+    boot = world["boot"]
+    boot["elements"][0].update(status="i", news="Knee")
+    sc = recommend.score_players(boot, world["fx"], {}, 12, 14, 5)
+    assert sc[1].total == 0 and sc[1].note == "Knee"
+    assert all(len(s.by_gw) == 5 for s in sc.values())
+    assert max(s.total for s in sc.values()) > 0
+
+
+def test_transfers_respect_budget_and_team_limit(world):
+    boot, fx = world["boot"], world["fx"]
+    sq = squad.load_squad(world["client"], 1, boot)
+    sc = recommend.score_players(boot, fx, {}, 12, 14, 5)
+    by_id = {p["id"]: p for p in boot["elements"]}
+    sell = {p.element: p.sell_price for p in sq.picks}
+    moves = recommend.suggest_transfers(boot, sq, sc)
+    assert moves
+    for m in moves:
+        assert m.net == pytest.approx(m.gain - m.hit, abs=0.01)
+        assert m.cost_delta <= sq.bank
+        new = [p.element for p in sq.picks if p.element not in m.outs] + m.ins
+        assert len(set(new)) == 15
+        counts = {}
+        for i in new:
+            counts[by_id[i]["team"]] = counts.get(by_id[i]["team"], 0) + 1
+        assert max(counts.values()) <= 3
+        for o, i in zip(m.outs, m.ins):
+            assert by_id[o]["element_type"] == by_id[i]["element_type"]
+        assert m.hit == 4 * max(0, len(m.outs) - sq.free_transfers)
+    nets = [m.net for m in moves]
+    assert nets == sorted(nets, reverse=True)
+
+
+def test_hit_applied_when_no_free_transfer(world):
+    boot = world["boot"]
+    sq = squad.load_squad(world["client"], 1, boot, ft_override=0)
+    sc = recommend.score_players(boot, world["fx"], {}, 12, 14, 5)
+    assert all(m.hit == 4 * len(m.outs) for m in recommend.suggest_transfers(boot, sq, sc))
+
+
+# ---- chips ----
+def test_chip_availability_halves():
+    used = [{"name": "wildcard", "event": 5}]
+    assert "wildcard" not in chips.available_chips(used, 10)
+    assert "wildcard" in chips.available_chips(used, 21)       # second half resets
+    assert "wildcard" not in chips.available_chips(used, 18) and "wildcard" in chips.available_chips(used, 19)
+
+
+# ---- end to end ----
+def test_service_and_api(world):
+    ingest.run(world["client"], world["conn"])
+    app = create_app(world["conn"], world["client"])
+    tc = TestClient(app)
+    r = tc.get("/api/analysis", params={"team_id": 1})
+    assert r.status_code == 200
+    d = r.json()
+    assert len(d["squad"]) == 15 and d["next_gw"] == 14 and d["free_transfers"] >= 1
+    assert d["suggestions"] and {c["chip"] for c in d["chips"]} == {"wildcard", "freehit", "bboost", "3xc"}
+    r = tc.get("/api/analysis", params={"team_id": 1, "bank": 0.0, "ft": 2})
+    assert r.json()["bank"] == 0 and r.json()["ft_source"] == "manual"
+    page = tc.get("/", params={"team_id": 1})
+    assert page.status_code == 200 and "Suggested transfers" in page.text
+    assert tc.get("/manifest.webmanifest").json()["display"] == "standalone"
+    assert tc.get("/sw.js").status_code == 200 and tc.get("/healthz").json()["ok"]
+
+
+def test_api_errors(world):
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    assert tc.get("/api/analysis").status_code == 400                 # no team id
+    assert tc.get("/api/analysis", params={"team_id": 1}).status_code == 503   # not ingested
+    assert "run" in tc.get("/", params={"team_id": 1}).text.lower()
