@@ -130,5 +130,19 @@
     return `<div class="tk"><table><tr><th style="text-align:left">Club</th>${TK.gws.map(g=>`<th data-gw="${g.gw}" class="${g.gw===o.sel?"selc":""}">GW${g.gw}</th>`).join("")}<th>Avg</th></tr>`+
       rows.map(r=>`<tr class="${r.mine?"mine":""}"><td class="t">${esc(r.short)}${r.mine?` <span class="mut">×${r.mine}</span>`:""}</td>${r.cells.map(c=>`<td>${cell(c)}</td>`).join("")}<td class="mut">${(o.model?r.mavg:r.avg)??"–"}</td></tr>`).join("")+`</table></div>`;
   }
-  window.FPL={esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr,proj,pcard,pitch,recalcBtn,FD,ticker,modalHTML};
+  // headline stats above a played / live pitch (Team and Home share this)
+  function stats(d){
+    const s=d.summary,avg=d.average||null,low=avg!=null&&s.points<avg,live=d.mode==="live",L=d.live||{};
+    const mv=(a,b)=>a&&b?a-b:0,arrow=m=>m?` <span class="arrow ${m>0?"up":"down"}">${m>0?"▲":"▼"} ${Math.abs(m).toLocaleString()}</span>`:"";
+    const orank=mv(s.prev_overall_rank,s.overall_rank),grank=mv(s.prev_rank,s.rank);
+    const bar=live?`<div class="livebar"><span class="lv">LIVE</span>${L.in_play?`<b style="color:var(--acc)">${L.in_play} playing now</b>`:""}${L.yet_to_play?`<span class="mut">${L.yet_to_play} yet to play</span>`:""}${!L.to_play?'<span class="mut">All matches done</span>':""}${L.bonus_pending?'<span class="mut">provisional bonus</span>':""}</div>`:"";
+    return `${bar}<div class="hs">
+    <div class="big main ${low?"low":""}"><span class="k">Points${live?" so far":""}</span><b>${s.points}</b>${avg!=null?`<small>${s.points>=avg?"+":""}${s.points-avg} vs average</small>`:""}</div>
+    <div class="big avg"><span class="k">Average</span><b>${avg??"–"}</b></div>
+    <div class="big hi"><span class="k">Highest</span><b>${d.highest??"–"}</b></div>
+    <div class="big"><span class="k">Overall rank</span><b style="font-size:26px">${s.overall_rank?.toLocaleString()??"–"}</b>${arrow(orank)}</div></div>
+  <div class="sec2"><div class="card"><h3>Points</h3><div class="kv2"><span class="mut">GW rank</span><b>${s.rank?.toLocaleString()??"–"}${arrow(grank)}</b><span class="mut">Total points</span><b>${s.total_points}</b><span class="mut">Bench points</span><b>${s.bench_points}</b></div></div>
+  <div class="card"><h3>Squad</h3><div class="kv2"><span class="mut">Transfers</span><b>${s.transfers}${s.hit?` <span class="neg">(−${s.hit})</span>`:""}</b><span class="mut">In the bank</span><b>£${s.bank.toFixed(1)}m</b><span class="mut">Squad value</span><b>£${s.value.toFixed(1)}m</b></div></div></div>`;
+  }
+  window.FPL={stats,esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr,proj,pcard,pitch,recalcBtn,FD,ticker,modalHTML};
 })();

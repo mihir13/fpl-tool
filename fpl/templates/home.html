@@ -84,6 +84,17 @@ function teamCard(d){
     <a class="btn go" href="/team#gw=${gwn}">Full breakdown →</a></div>`:`<div class="lh"><div><div class="lk">Your team</div><div class="lm"><b style="font-size:18px">GW${gwn} projected</b></div></div><a class="btn go" href="/team#gw=${gwn}">Open in Team →</a></div>`;
   return `<div class="card teamcard">${hero}<div class="pitchwrap">${FPL.pitch(xi,bench,L?"points":"projected",{href})}</div></div>`;
 }
+function liveCard(p){
+  const href=c=>`/players?q=${encodeURIComponent(c.name)}`;
+  return `<div class="card teamcard"><div class="pitchwrap" style="padding:14px"><div class="ctl" style="display:flex;align-items:center;margin:0 0 8px"><b style="font-size:16px">Gameweek ${p.gw}</b><span style="flex:1"></span><a class="btn" href="/team#gw=${p.gw}">Full breakdown →</a></div>${FPL.stats(p)}${FPL.pitch(p.xi,p.bench,"points",{href})}</div></div>`;
+}
+function loadLive(d){
+  if(!d.live)return;
+  const url=`/api/pitch?gw=${d.live.gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:"");
+  const paint=p=>{if(p.mode==="live"&&$("teamcol")){$("teamcol").innerHTML=liveCard(p);$("teamcol").dataset.live=1}};
+  FPL.swr(url,paint).catch(()=>{});
+  clearInterval(window._lv);window._lv=setInterval(async()=>{if(document.hidden)return;try{const r=await fetch(url);if(r.ok)paint(await r.json())}catch(e){}},60000);
+}
 function hero(d){
   const ms=new Date(d.deadline)-Date.now(),urgent=ms<86400e3;
   const have=d.chips_available;
@@ -102,7 +113,9 @@ function render(d){
   $("hero").innerHTML=hero(d);
   const tick=()=>{const el=$("cdv");if(el)el.textContent=FPL.fmtLeft(new Date(d.deadline)-Date.now())};tick();clearInterval(window._cd);window._cd=setInterval(tick,30000);
   const todo=!d.steps.length?`<div class="stack todo-col"><div class="card rhead"><b>Review before the GW${d.next_gw} deadline</b></div><div class="card"><p class="empty" style="margin:0">Working out your review…</p></div></div>`:`<div class="stack todo-col"><div class="card rhead"><b>Review before the GW${d.next_gw} deadline</b></div>${d.steps.map(s=>stepCard(s,d)).join("")}</div>`;
-  $("grid").innerHTML=`<div class="stack">${teamCard(d)}</div>`+todo;
+  const old=$("teamcol"),keep=old&&old.dataset.live?old.innerHTML:null;
+  $("grid").innerHTML=`<div class="stack" id="teamcol">${keep??teamCard(d)}</div>`+todo;if(keep)$("teamcol").dataset.live=1;
+  loadLive(d);
 }
 document.addEventListener("click",e=>{const b=e.target.closest("[data-apply]");if(!b)return;
   const s=D.steps.find(x=>x.id===b.dataset.apply)||{apply:null};applySteps(D.next_gw,[s.apply]);location.href=`/team#gw=${D.next_gw}`});

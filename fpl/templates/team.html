@@ -27,21 +27,6 @@
 .tag.proj{background:#2a3b8f;color:#fff}.tag.live{background:#c4264a;color:#fff}.tag.chip{background:var(--acc);color:#000}
 .tgrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start}
 @media(max-width:900px){.tgrid{grid-template-columns:minmax(0,1fr)}}
-/* stats */
-.hs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:10px}
-@media(max-width:640px){.hs{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.big{border-radius:14px;padding:12px 14px;border:1px solid var(--line);background:var(--card);position:relative}
-.big .k{display:block;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.5px}
-.big b{display:block;font-size:34px;line-height:1.1;font-weight:800;letter-spacing:-1px}
-.big small{display:block;font-size:12px;color:var(--mut)}
-.big.main{background:linear-gradient(135deg,rgba(0,255,135,.2),rgba(27,42,107,.5));border-color:#1f7a4a}.big.main b{font-size:44px}
-.big.main.low{background:linear-gradient(135deg,rgba(255,92,122,.2),rgba(27,42,107,.5));border-color:#a3263f}
-.big.avg b{color:#6db3ff}.big.hi b{color:#ffc400}
-.arrow{font-size:13px;font-weight:700}.arrow.up{color:var(--acc)}.arrow.down{color:var(--bad)}
-.sec2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
-@media(max-width:560px){.sec2{grid-template-columns:1fr}}
-.sec2 .card{padding:10px 14px}.sec2 h3{margin:0 0 6px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px}
-.kv2{display:grid;grid-template-columns:1fr auto;gap:4px 12px}.kv2 b{text-align:right}
 /* player list */
 .plist{padding:6px 8px}.plist h3{margin:6px 8px 4px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px}
 .pr{display:grid;grid-template-columns:minmax(0,1fr) 46px auto;gap:8px;align-items:center;width:100%;background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;text-align:left;padding:5px 8px;cursor:pointer}
@@ -101,7 +86,7 @@ function showTab(t){
   document.querySelectorAll("#tabs .tab").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));setHash();
   if(proj)render();renderScore();
   if(t==="suggest")renderSuggestTab()}
-let BASE=null,SC=null;
+let BASE=null,SC=null,LIVEPTS=null;
 const ring=n=>`<div class="ring" style="--p:${n};--c:${n>=80?"var(--acc)":n>=60?"#ffc400":"var(--bad)"}"><i>${n}</i></div>`;
 const STEPTXT={pitch:"Your current squad with the best XI and captain for this gameweek, before any transfers.",suggest:"Pick the transfers (or chip) that move your team closest to the best possible one.",final:"Your team after the planned transfers."};
 function renderScore(){
@@ -130,16 +115,7 @@ function statsHTML(d){
     <div class="big"><span class="k">Free transfers</span><b>${s.free_transfers}</b></div>
     <div class="big"><span class="k">In the bank</span><b>£${s.bank.toFixed(1)}m</b></div>
     ${s.blanks||s.doubles?`<div class="big"><span class="k">Blank / double</span><b>${s.blanks} / ${s.doubles}</b></div>`:`<div class="big"><span class="k">Deadline</span><b style="font-size:18px">${fmtDate(d.deadline,{weekday:"short",day:"numeric",month:"short"})}</b><small>${fmtDate(d.deadline,{hour:"2-digit",minute:"2-digit"})}</small></div>`}</div>`}
-  const avg=d.average||null,low=avg!=null&&s.points<avg;
-  const move=s.prev_overall_rank&&s.overall_rank?s.prev_overall_rank-s.overall_rank:0;
-  const arrow=move?`<span class="arrow ${move>0?"up":"down"}">${move>0?"▲":"▼"} ${Math.abs(move).toLocaleString()}</span>`:"";
-  return `<div class="hs">
-    <div class="big main ${low?"low":""}"><span class="k">Points${d.mode==="live"?" so far":""}</span><b>${s.points}</b>${avg!=null?`<small>${s.points>=avg?"+":""}${s.points-avg} vs average</small>`:""}</div>
-    <div class="big avg"><span class="k">Average</span><b>${avg??"–"}</b></div>
-    <div class="big hi"><span class="k">Highest</span><b>${d.highest??"–"}</b></div>
-    <div class="big"><span class="k">Overall rank</span><b style="font-size:26px">${s.overall_rank?.toLocaleString()??"–"}</b>${arrow}</div></div>
-  <div class="sec2"><div class="card"><h3>Points</h3><div class="kv2"><span class="mut">GW rank</span><b>${s.rank?.toLocaleString()??"–"}</b><span class="mut">Total points</span><b>${s.total_points}</b><span class="mut">Bench points</span><b>${s.bench_points}</b></div></div>
-  <div class="card"><h3>Squad</h3><div class="kv2"><span class="mut">Transfers</span><b>${s.transfers}${s.hit?` <span class="neg">(−${s.hit})</span>`:""}</b><span class="mut">In the bank</span><b>£${s.bank.toFixed(1)}m</b><span class="mut">Squad value</span><b>£${s.value.toFixed(1)}m</b></div></div></div>`;
+  return FPL.stats(d);
 }
 /* ---------- right-hand player list ---------- */
 function listHTML(d){
@@ -164,6 +140,7 @@ function open(id){
 
 function render(){
   const d=data,mode=d.mode;
+  if(mode==="live"&&d.summary)LIVEPTS={gw:d.gw,points:d.summary.points};
   const tag=mode==="projected"?'<span class="tag proj">Projected</span>':mode==="live"?'<span class="tag live">Live</span>':d.provisional?'<span class="tag">Provisional</span>':"";
   $("title").innerHTML=`Gameweek ${d.gw}${tag}${d.chip?`<span class="tag chip">${esc(d.chip)}</span>`:""}`;
   $("prev").disabled=d.gw<=1;$("next").disabled=d.gw>=38;
@@ -172,7 +149,7 @@ function render(){
   $("strip").innerHTML=d.gws.map(g=>{const fut=g.gw>d.current_gw,L=fut?LEDGER[g.gw]:null,tr=P.transfers.filter(t=>t.gw===g.gw).length,ch=P.chips.find(c=>c.gw===g.gw);
     const mk=ch?`<span class="mk ch">${esc(CHIPS[ch.chip])}</span>`:L&&L.hit?`<span class="mk hit">${tr} tr · −${L.hit}</span>`:tr?`<span class="mk ch">${tr} tr</span>`:`<span class="mk">${g.current?"LIVE":L&&hasPlan()?L.ft_before+" FT":""}</span>`;
     const cmp=!fut&&!g.current&&g.points!=null&&g.average?(g.points>=g.average?"up":"dn"):"";
-    return `<button class="gwb ${cmp} ${g.gw===d.gw?"sel":""} ${g.current?"cur":""} ${fut?"fut":""} ${g.gw===firstFut?"firstfut":""}" data-gw="${g.gw}" title="${g.points!=null?`Scored ${g.points}${g.average?` (average ${g.average})`:""} · `:""}Deadline ${fmtDate(g.deadline,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}"><small>GW${g.gw}</small><b>${g.points??(fut?fmtDate(g.deadline,{day:"numeric",month:"short"}):"·")}</b>${mk}</button>`}).join("");
+    return `<button class="gwb ${cmp} ${g.gw===d.gw?"sel":""} ${g.current?"cur":""} ${fut?"fut":""} ${g.gw===firstFut?"firstfut":""}" data-gw="${g.gw}" title="${g.points!=null?`Scored ${g.points}${g.average?` (average ${g.average})`:""} · `:""}Deadline ${fmtDate(g.deadline,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}"><small>GW${g.gw}</small><b>${(g.current&&LIVEPTS&&LIVEPTS.gw===g.gw?LIVEPTS.points:g.points)??(fut?fmtDate(g.deadline,{day:"numeric",month:"short"}):"·")}</b>${mk}</button>`}).join("");
   const sel=document.querySelector(".gwb.sel");if(sel)$("strip").scrollTo({left:sel.offsetLeft-$("strip").clientWidth/2+sel.offsetWidth/2,behavior:"smooth"});
   const V=(mode==="projected"&&TAB!=="final"&&BASE)?BASE:d;
   $("stats").innerHTML=statsHTML(V);
@@ -273,5 +250,10 @@ document.addEventListener("click",e=>{
 document.addEventListener("keydown",e=>{if($("dlg").open||$("pdlg").open||/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;if(e.key==="ArrowLeft"&&gw>1)load(gw-1);if(e.key==="ArrowRight"&&gw<38)load(gw+1)});
 addEventListener("hashchange",()=>{const g=Number((location.hash.match(/gw=(\d+)/)||[])[1])||gw,t=(location.hash.match(/tab=(\w+)/)||[])[1]||"pitch";
   if(t!==TAB)showTab(t);if(g!==gw)load(g)});
+setInterval(async()=>{          // current GW: keep points fresh without a reload
+  if(document.hidden||!data||data.mode!=="live"||data.gw!==gw||$("dlg").open||$("pdlg").open)return;
+  try{const r=await fetch(`/api/pitch?gw=${gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:""));if(!r.ok)return;const d=await r.json();
+    if(d.gw===gw&&d.mode==="live"){data=d;render()}}catch(e){}
+},60000);
 load(gw);
 </script></body></html>

@@ -1,5 +1,5 @@
-// Service worker: makes the app installable and fast. Images/static: cache-first. Pages: show cached copy, refresh behind.
-const CACHE = "fpl-v14";
+// Service worker: makes the app installable and fast. Images/static: cache-first. Pages: network first (always the latest UI), cache only when offline.
+const CACHE = "fpl-v16";
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => clients.claim())));
@@ -11,7 +11,9 @@ self.addEventListener("fetch", e => {
     e.respondWith(caches.match(req).then(h => h || fetch(req).then(r => put(req, r))));
   } else if (url.pathname.startsWith("/api/")) {              // data: the page does its own stale-while-revalidate
     e.respondWith(fetch(req).then(r => put(req, r)).catch(() => caches.match(req)));
-  } else {                                                    // pages + static: instant from cache, refreshed behind
+  } else if (req.mode === "navigate") {                      // pages: latest version, cached copy only if offline
+    e.respondWith(fetch(req).then(r => put(req, r)).catch(() => caches.match(req)));
+  } else {                                                    // static (versioned by ?v=): instant from cache, refreshed behind
     e.respondWith(caches.match(req).then(h => {
       const net = fetch(req).then(r => put(req, r)).catch(() => h);
       return h || net;

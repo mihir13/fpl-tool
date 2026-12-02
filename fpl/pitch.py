@@ -145,16 +145,40 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
                               pts=st["pts"], minutes=st["minutes"], stats=st["stats"],
                               total=None if st["pts"] is None else st["pts"] * (mult if starter else 0),
                               starter=starter))
+        live_info = None
+        if not events[gw]["finished"]:        # current GW: use real-time points (same source as Home), not FPL's lagging picks totals
+            try:
+                from . import live as livemod      # live imports this module, so import lazily
+                L = livemod.build(conn_data, client, team_id, gw)
+            except Exception:
+                L = None
+            if L:
+                by = {r["id"]: r for r in L["xi"] + L["bench"]}
+                bb = (picks_resp.get("active_chip") or chips_by_gw.get(gw)) == "bboost"
+                for c in cards:
+                    r = by.get(c["id"])
+                    if not r:
+                        continue
+                    c.update(pts=r["pts"], total=r["total"], minutes=r["minutes"], stats=r["stats"], sub=r["sub"],
+                             state=r["state"], multiplier=max(r["mult"], 1) if r["counts"] else 0)
+                    if not bb:
+                        c["starter"] = bool(r["counts"])
+                live_info = {"points": L["gross"], "net": L["total"], "to_play": L["to_play"], "in_play": L.get("in_play", 0),
+                             "yet_to_play": L.get("yet_to_play", 0), "bonus_pending": L["bonus_pending"],
+                             "bench_points": sum(r["pts"] for r in L["xi"] + L["bench"] if not r["counts"] and r["pts"])}
         xi = sorted([c for c in cards if c["starter"]], key=lambda c: (list(POS.values()).index(c["pos"]), c["slot"]))
         bench = sorted([c for c in cards if not c["starter"]], key=lambda c: c["slot"])
         base.update(mode="played" if events[gw]["finished"] else "live",
                     provisional=not events[gw].get("data_checked", False),
                     xi=xi, bench=bench, chip=picks_resp.get("active_chip") or chips_by_gw.get(gw),
-                    summary={"points": eh["points"], "net_points": eh["points"] - eh["event_transfers_cost"],
+                    live=live_info,
+                    summary={"points": live_info["points"] if live_info else eh["points"],
+                             "net_points": live_info["net"] if live_info else eh["points"] - eh["event_transfers_cost"],
                              "hit": eh["event_transfers_cost"], "transfers": eh["event_transfers"],
-                             "bench_points": eh["points_on_bench"], "rank": eh["rank"],
+                             "bench_points": live_info["bench_points"] if live_info else eh["points_on_bench"], "rank": eh["rank"],
                              "overall_rank": eh["overall_rank"], "total_points": eh["total_points"],
                              "prev_overall_rank": (hrows.get(gw - 1) or {}).get("overall_rank"),
+                             "prev_rank": (hrows.get(gw - 1) or {}).get("rank"),
                              "bank": eh["bank"] / 10, "value": eh["value"] / 10})
         return base
 
