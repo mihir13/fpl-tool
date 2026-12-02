@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>News · FPL tool</title>
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
+<link rel="icon" href="/static/icon.svg">
+<style>
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 8px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.it{padding:7px 0;border-bottom:1px solid var(--line)}
+.it.mine{border-left:3px solid var(--acc);padding-left:8px}
+.err{border-color:var(--bad);color:var(--bad)}
+</style></head><body>
+{% set active = 'news' %}{% include '_topbar.html' %}
+<div class="page">
+<h1>Injuries &amp; availability</h1>
+<div id="err"></div>
+<div class="grid"><div class="card" id="cur"></div><div class="card" id="log"></div></div>
+</div>
+<script src="/static/app.js"></script>
+<script>
+let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
+const $=id=>document.getElementById(id),esc=FPL.esc;
+const cls={red:"bad",amber:"warn",green:"good"};
+const when=t=>new Date(t).toLocaleString([],{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+const chance=c=>c==null?"":` ${c}%`;
+(async()=>{
+  try{const r=await fetch("/api/news"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""));
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);
+    $("cur").innerHTML=`<h2>Flagged now <span class="mut">your players first, then anyone owned by 3%+</span></h2>`+(j.current.map(p=>
+      `<div class="it ${p.mine?"mine":""}"><b>${esc(p.name)}</b> <span class="mut">${esc(p.team)} · ${p.owned}%</span> ${p.mine?`<span class="tag good">yours</span>`:""}<span class="tag ${cls[p.severity]}">${esc(p.status_label)}${chance(p.chance)}</span><div class="mut">${esc(p.news)}</div></div>`).join("")||`<span class="mut">No flags.</span>`);
+    $("log").innerHTML=`<h2>Change log <span class="mut">recorded when this server sees a status change</span></h2>`+(j.log.map(p=>
+      `<div class="it ${p.mine?"mine":""}"><b>${esc(p.name)}</b> <span class="mut">${esc(p.team)} · ${when(p.ts)}</span> ${p.mine?`<span class="tag good">yours</span>`:""}<span class="tag ${cls[p.severity]}">${esc(p.old_status||"?")}${chance(p.old_chance)} → ${esc(p.status)}${chance(p.chance)}</span><div class="mut">${esc(p.news)}</div></div>`).join("")||`<span class="mut">Nothing logged yet. Changes are recorded every 30 minutes from now on.</span>`);
+  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
+})();
+</script></body></html>

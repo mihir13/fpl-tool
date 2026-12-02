@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Live · FPL tool</title>
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
+<link rel="icon" href="/static/icon.svg">
+<style>
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 2px}
+.kpis{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px;min-width:130px}
+.kpi span{display:block;color:var(--mut);font-size:12px}.kpi b{font-size:24px}
+.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{color:var(--mut);font-weight:500;font-size:12px}.num{text-align:right}
+.fxc{padding:8px 0;border-bottom:1px solid var(--line)}
+.fxh{display:flex;justify-content:space-between;gap:8px}
+.fxh .sc{font-weight:700}.live{color:var(--bad)}
+.mine{font-size:12px;margin-top:2px}.mine span{display:inline-block;margin-right:8px}
+.day{margin:12px 0 2px;font-weight:650}
+.dim{opacity:.55}
+.err{border-color:var(--bad);color:var(--bad)}
+</style></head><body>
+{% set active = 'live' %}{% include '_topbar.html' %}
+<div class="page">
+<div style="display:flex;gap:10px;align-items:center"><button class="btn" id="prev">‹</button><h1 id="hi">Live</h1><button class="btn" id="next">›</button><span class="mut" id="sub"></span><span style="flex:1"></span><button class="btn" id="refresh">Refresh</button></div>
+<div id="err"></div>
+<div class="kpis" id="kpis"></div>
+<div class="grid"><div class="card" id="squad"></div><div class="card" id="days"></div></div>
+<p class="mut">Points are FPL's live figures plus provisional bonus (3/2/1 from BPS) where it isn't official yet. Auto-subs are projected once a player's club has finished and he didn't play. Data refreshes at most every 2 minutes, only when you open or refresh this page.</p>
+</div>
+<script src="/static/app.js"></script>
+<script>
+let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
+const $=id=>document.getElementById(id),esc=FPL.esc;
+let gw=Number((location.hash.match(/gw=(\d+)/)||[])[1])||null,D=null;
+const ST={pending:"",playing:"▶",done:"✓",dnp:"✗",blank:"–"};
+const stats=s=>Object.entries(s).map(([k,v])=>`${k.replace(/_/g," ")} ${v}`).join(", ");
+const fxs=p=>p.fixtures.map(f=>esc(f.opp)+(f.home?" (H)":" (A)")).join(", ")||"blank";
+function row(r){
+  return `<tr class="${r.counts?"":"dim"}"><td>${esc(r.name)} <span class="mut">${r.pos}</span>${r.captain?" <b>(C)</b>":r.vice?" (V)":""}${r.captain_cover?" <span class='tag good'>cover</span>":""}${r.sub==="in"?" <span class='tag good'>auto-sub in</span>":r.sub==="out"?" <span class='tag bad'>auto-sub out</span>":""}</td>
+  <td>${ST[r.state]} <span class="mut">${r.state==="pending"?fxs(r):r.minutes+"'"}</span></td><td class="mut">${esc(stats(r.stats))}${r.bonus_prov?` bonus ~${r.bonus_prov}`:""}</td><td class="num"><b>${r.total}</b></td></tr>`}
+function render(d){
+  D=d;gw=d.gw;history.replaceState(null,"",`#gw=${gw}`);
+  $("hi").textContent=`GW${d.gw}`;$("prev").disabled=gw<=1;$("next").disabled=gw>=d.current_gw;
+  $("sub").textContent=(d.finished?"Finished":"In progress")+(d.chip?` · ${d.chip}`:"")+` · updated ${new Date(d.as_of).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}`;
+  $("kpis").innerHTML=`<div class="kpi"><span>Points${d.bonus_pending?" (incl. provisional bonus)":""}</span><b>${d.total}</b>${d.hit?` <small class="neg">−${d.hit} hit</small>`:""}</div>
+   <div class="kpi"><span>GW average</span><b>${d.average??"–"}</b></div>
+   <div class="kpi"><span>Players still to play</span><b>${d.to_play}</b></div>`;
+  $("squad").innerHTML=`<h2>Your team</h2><table><tr><th>Player</th><th>Status</th><th>Events</th><th class="num">Pts</th></tr>${d.xi.map(row).join("")}<tr><td colspan="4" class="mut">Bench</td></tr>${d.bench.map(row).join("")}</table>`;
+  $("days").innerHTML=`<h2>Fixtures by day</h2>`+d.days.map(x=>`<div class="day">${esc(x.day)}</div>`+x.fixtures.map(f=>
+    `<div class="fxc"><div class="fxh"><span>${esc(f.home)} v ${esc(f.away)} <span class="mut">${f.time}</span></span><span class="sc ${f.state==="live"?"live":""}">${f.score??""}${f.state==="live"?" ●":f.state==="done"?"":""}</span></div>
+     ${f.mine.length?`<div class="mine">${f.mine.map(m=>`<span class="${m.starter?"":"mut"}">${esc(m.name)}${m.captain?" (C)":""} <b>${m.pts}</b></span>`).join("")}</div>`:""}</div>`).join("")).join("");
+}
+async function load(g){
+  $("err").innerHTML="";
+  try{const r=await fetch(`/api/live?${g?`gw=${g}&`:""}${TEAM?`team_id=${encodeURIComponent(TEAM)}`:""}`);
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);render(j);
+  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
+}
+$("prev").onclick=()=>load(gw-1);$("next").onclick=()=>load(gw+1);$("refresh").onclick=()=>load(gw);
+load(gw);
+</script></body></html>

@@ -20,6 +20,8 @@ TTL = {  # seconds
     "fixtures": 3600,
     "element-summary": 6 * 3600,
     "entry": 600,
+    "event": 120,         # live points
+    "event-status": 120,
 }
 
 
@@ -109,6 +111,8 @@ class FPLClient:
     def bootstrap(self, **kw): return self.get("bootstrap-static/", **kw)
     def fixtures(self, **kw): return self.get("fixtures/", **kw)
     def element_summary(self, pid, **kw): return self.get(f"element-summary/{pid}/", **kw)
+    def live(self, gw, **kw): return self.get(f"event/{gw}/live/", **kw)
+    def event_status(self, **kw): return self.get("event-status/", **kw)
     def entry(self, team_id, **kw): return self.get(f"entry/{team_id}/", **kw)
     def history(self, team_id, **kw): return self.get(f"entry/{team_id}/history/", **kw)
     def picks(self, team_id, gw, **kw): return self.get(f"entry/{team_id}/event/{gw}/picks/", **kw)

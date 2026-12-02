@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import logging
 
-from . import db, prices
+from . import db, news, prices
 from .client import FPLClient, FPLError
 
 log = logging.getLogger(__name__)
@@ -29,7 +29,9 @@ def relevant_players(elements: list[dict], min_minutes=1, min_selected=1.0) -> l
 
 def run(client: FPLClient, conn, summaries=True, force=False) -> dict:
     boot = client.bootstrap(force=force)
-    prices.record_changes(conn, db.latest_snapshot(conn, "bootstrap"), boot)
+    prev = db.latest_snapshot(conn, "bootstrap")
+    prices.record_changes(conn, prev, boot)
+    news.record_changes(conn, prev, boot)
     db.put_snapshot(conn, "bootstrap", boot)
     gw = ready_gw(boot["events"])
     db.set_meta(conn, "ready_gw", gw)
@@ -52,7 +54,9 @@ def run(client: FPLClient, conn, summaries=True, force=False) -> dict:
 def run_prices(client: FPLClient, conn) -> dict:
     """Cheap refresh (one request): new bootstrap -> price-change log + current prices for every page."""
     boot = client.bootstrap(force=True)
-    changed = prices.record_changes(conn, db.latest_snapshot(conn, "bootstrap"), boot)
+    prev = db.latest_snapshot(conn, "bootstrap")
+    changed = prices.record_changes(conn, prev, boot)
+    news.record_changes(conn, prev, boot)
     db.put_snapshot(conn, "bootstrap", boot)
     db.set_meta(conn, "ready_gw", ready_gw(boot["events"]))
     result = {"price_changes": changed}

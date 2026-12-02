@@ -14,6 +14,10 @@ CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS price_changes (
   element INTEGER NOT NULL, ts TEXT NOT NULL, old INTEGER NOT NULL, new INTEGER NOT NULL,
   PRIMARY KEY (element, ts));
+CREATE TABLE IF NOT EXISTS news_log (
+  element INTEGER NOT NULL, ts TEXT NOT NULL, status TEXT, chance INTEGER, news TEXT,
+  old_status TEXT, old_chance INTEGER,
+  PRIMARY KEY (element, ts));
 """
 
 

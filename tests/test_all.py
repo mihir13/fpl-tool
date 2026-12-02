@@ -440,3 +440,50 @@ def test_ticker(world):
     assert d["rows"][0]["mine"] >= d["rows"][-1]["mine"] and d["rows"][0]["mine"] > 0
     assert tc.get("/api/ticker", params={"start": 99}).status_code == 400
     assert tc.get("/api/ticker").status_code == 200          # works without a team (nothing pinned)
+
+
+def test_provisional_bonus_ties():
+    from fpl import live
+    f = lambda vals: {"stats": [{"identifier": "bps", "h": [{"element": i, "value": v} for i, v in enumerate(vals)], "a": []}]}
+    assert live.provisional_bonus(f([30, 25, 20, 10])) == {0: 3, 1: 2, 2: 1}
+    assert live.provisional_bonus(f([30, 30, 20, 10])) == {0: 3, 1: 3, 2: 1}       # tie for first: 3,3,1
+    assert live.provisional_bonus(f([30, 25, 25, 10])) == {0: 3, 1: 2, 2: 2}       # tie for second: 3,2,2
+    assert live.provisional_bonus(f([30, 25, 20, 20])) == {0: 3, 1: 2, 2: 1, 3: 1}  # tie for third: all get 1
+    assert live.provisional_bonus({"stats": []}) == {}
+
+
+def test_news_log_and_page(world):
+    import copy
+    from fpl import news
+    old = world["boot"]
+    new = copy.deepcopy(old)
+    new["elements"][0].update(status="i", chance_of_playing_next_round=0, news="Knee injury")
+    assert news.record_changes(world["conn"], None, new) == 0
+    assert news.record_changes(world["conn"], old, new) == 1
+    assert news.record_changes(world["conn"], new, new) == 0
+    d = news.build(world["conn"], new, {new["elements"][0]["id"]})
+    assert d["log"][0]["severity"] == "red" and d["log"][0]["mine"] and d["current"][0]["mine"]
+    db.put_snapshot(world["conn"], "bootstrap", new)
+    db.put_snapshot(world["conn"], "fixtures", world["fx"])
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    assert tc.get("/api/news", params={"team_id": 1}).json()["log"][0]["news"] == "Knee injury"
+    assert tc.get("/news").status_code == 200 and tc.get("/live").status_code == 200
+
+
+def test_live_view(world):
+    ingest.run(world["client"], world["conn"])
+    squad_ids = [p["element"] for p in world["entry"]["picks"]["picks"]]
+    els = [{"id": e, "stats": {"minutes": 90 if i != 3 else 0, "total_points": 5 if i != 3 else 0, "goals_scored": 1 if i == 0 else 0},
+            "explain": []} for i, e in enumerate(squad_ids)]
+    world["sess"].routes["event/13/live/"] = {"elements": els}
+    # finish GW13 fixtures so the player with 0 minutes is auto-subbed
+    for f in world["sess"].routes["fixtures/"]:
+        if f["event"] == 13:
+            f.update(finished=True, finished_provisional=True, team_h_score=1, team_a_score=0, kickoff_time="2026-11-28T15:00:00Z")
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    d = tc.get("/api/live", params={"team_id": 1}).json()
+    assert d["gw"] == 13 and len(d["xi"]) == 11 and len(d["bench"]) == 4 and d["days"]
+    assert d["total"] > 0 and d["xi"][0]["stats"] == {"goals_scored": 1}
+    out = [r for r in d["xi"] if r["sub"] == "out"]
+    assert all(r["total"] == 0 for r in out)
+    assert tc.get("/api/live", params={"team_id": 1, "gw": 14}).status_code == 400

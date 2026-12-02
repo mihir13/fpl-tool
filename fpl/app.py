@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, home, pitch, planner, prices, service, strategy, ticker
+from . import config, db, home, live, news, pitch, planner, prices, service, strategy, ticker
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -60,6 +60,33 @@ def create_app(conn=None, client=None) -> FastAPI:
     @app.post("/api/pitch")
     def api_pitch_plan(body: dict = Body(...), team_id: str | None = None):
         return pitch_call(pitch.build, team_id, body.get("gw"), body.get("transfers") or [], body.get("chips") or [])
+
+    @app.get("/api/live")
+    def api_live(gw: int | None = None, team_id: str | None = None):
+        return pitch_call(live.build, team_id, gw)
+
+    @app.get("/api/news")
+    def api_news(team_id: str | None = None):
+        tid = team_id or config.TEAM_ID
+        try:
+            boot = service.load_ingested(app.state.conn)[0]
+            ids = set()
+            if tid:
+                from .squad import load_squad
+                ids = {p.element for p in load_squad(app.state.client, int(tid), boot).picks}
+            return news.build(app.state.conn, boot, ids)
+        except service.NoDataError as e:
+            raise HTTPException(503, str(e))
+        except FPLError as e:
+            raise HTTPException(502, f"FPL API problem: {e}")
+
+    @app.get("/live", response_class=HTMLResponse)
+    def live_page(request: Request, team_id: str | None = None):
+        return templates.TemplateResponse(request, "live.html", {"team_id": team_id or config.TEAM_ID or ""})
+
+    @app.get("/news", response_class=HTMLResponse)
+    def news_page(request: Request, team_id: str | None = None):
+        return templates.TemplateResponse(request, "news.html", {"team_id": team_id or config.TEAM_ID or ""})
 
     @app.get("/api/ticker")
     def api_ticker(start: int | None = None, n: int = 8, team_id: str | None = None):

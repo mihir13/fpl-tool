@@ -4,8 +4,10 @@
   <nav>
     <a href="/"{% if active == 'home' %} class="on"{% endif %}>Home</a>
     <a href="/planner"{% if active == 'planner' %} class="on"{% endif %}>Planner</a>
+    <a href="/live"{% if active == 'live' %} class="on"{% endif %}>Live</a>
     <a href="/strategies"{% if active == 'strategies' %} class="on"{% endif %}>Strategies</a>
     <a href="/prices"{% if active == 'prices' %} class="on"{% endif %}>Market</a>
+    <a href="/news"{% if active == 'news' %} class="on"{% endif %}>News</a>
     <a href="/analysis{{ '?team_id=' ~ team_id if team_id else '' }}"{% if active == 'classic' %} class="on"{% endif %}>Classic</a>
   </nav>
   <span class="dl" id="dl"></span>
