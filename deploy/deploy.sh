@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 
 ssh "$HOST" "mkdir -p $DIR"
 rsync -az --delete --exclude .venv --exclude data --exclude .git --exclude __pycache__ \
-  --exclude .pytest_cache ./ "$HOST:$DIR/"
+  --exclude .pytest_cache --exclude .env --exclude tests/fixtures/real ./ "$HOST:$DIR/"
 
 ssh "$HOST" bash -s <<REMOTE
 set -euo pipefail
