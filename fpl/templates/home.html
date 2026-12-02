@@ -84,21 +84,6 @@ function teamCard(d){
     <a class="btn go" href="/team#gw=${gwn}">Full breakdown →</a></div>`:`<div class="lh"><div><div class="lk">Your team</div><div class="lm"><b style="font-size:18px">GW${gwn} projected</b></div></div><a class="btn go" href="/team#gw=${gwn}">Open in Team →</a></div>`;
   return `<div class="card teamcard">${hero}<div class="pitchwrap">${FPL.pitch(xi,bench,L?"points":"projected",{href})}</div></div>`;
 }
-const scol=n=>n>=80?"var(--acc)":n>=60?"#ffc400":"var(--bad)";
-function wfCard(d){
-  const w=d.workflow;if(!w)return "";
-  const [a,b,c]=w.stages,nm=id=>(a.players[id]||c.players[id]||{}).name||"";
-  const ring=(n)=>`<div class="ring" style="--p:${n};--c:${scol(n)}"><i>${n}</i></div>`;
-  const lineup=a.changed?`Best XI adds <b>+${a.gain}</b> xP with captain ${esc(nm(a.captain))}.`:`Your XI and captain are already the best this squad can field.`;
-  const trans=b.roll?"No transfer is worth making. Roll it.":b.moves.map(m=>`${esc(m.out_name)} → ${esc(m.in_name)}`).join(", ");
-  return `<div class="card"><div class="score">${ring(w.score)}<div style="flex:1"><b style="font-size:16px">Team score</b><div class="mut" style="font-size:13px">${w.score}/100 vs the best possible team now${w.score_final>w.score?` · <b style="color:var(--acc)">${w.score_final}/100</b> after the plan`:""}</div>
-   <div class="parts"><div><span class="mut">This GW</span><span class="bar2"><i style="width:${w.score}%"></i></span><span>${w.xp_now}/${w.ideal_xp}</span></div><div><span class="mut">Next 5 GWs</span><span class="bar2"><i style="width:${w.outlook}%"></i></span><span>${w.outlook}/100</span></div></div></div></div>
-  ${w.gaps.length?`<div class="card" style="padding:12px 16px"><b style="font-size:13px">Where you lose points vs the best possible team</b>${w.gaps.map(g=>`<div class="okrow" style="padding:4px 0"><span>${esc(g.out_name)} <span class="mut">${g.out_xp}</span> → <b>${esc(g.in_name)}</b> <span class="mut">${g.in_xp}</span></span><b class="pos" style="margin-left:auto">+${g.gap}</b></div>`).join("")}</div>`:""}
-  <div class="card stack" style="gap:12px;padding:14px 16px">
-   <div class="stage"><span class="n">1</span><div><h3>Best lineup, no transfers</h3><p>${lineup}</p></div><a class="btn" href="/team#gw=${w.gw}">Open</a></div>
-   <div class="stage"><span class="n">2</span><div><h3>Best transfer${b.roll?"":": "+esc(b.label)}</h3><p>${trans}${b.roll?"":` · +${b.gain} xP over 5 GWs${b.hit?` (−${b.hit} hit)`:""}`}</p></div>${b.apply&&!b.roll?`<button class="btn pri" data-apply="${d.recommendation.id}">Apply</button>`:`<a class="btn" href="/team#gw=${w.gw}&tab=suggest">Options</a>`}</div>
-   <div class="stage"><span class="n">3</span><div><h3>Final team</h3><p>Projected ${c.xp} xP in GW${w.gw}, score <b style="color:${scol(c.score)}">${c.score}/100</b>.</p></div><a class="btn" href="/team#gw=${w.gw}&tab=final">Open</a></div></div>`;
-}
 function hero(d){
   const ms=new Date(d.deadline)-Date.now(),urgent=ms<86400e3;
   const have=d.chips_available;
@@ -112,15 +97,15 @@ function hero(d){
   </div>`;
 }
 function render(d){
-  if(D&&D.workflow&&!d.workflow)return;       // a slower full payload already painted; ignore the light one
+  if(D&&D.steps.length&&!d.steps.length)return;       // a slower full payload already painted; ignore the light one
   D=d;
   $("hero").innerHTML=hero(d);
   const tick=()=>{const el=$("cdv");if(el)el.textContent=FPL.fmtLeft(new Date(d.deadline)-Date.now())};tick();clearInterval(window._cd);window._cd=setInterval(tick,30000);
-  const todo=!d.workflow?`<div class="stack todo-col"><div class="card rhead"><b>Review before the GW${d.next_gw} deadline</b></div><div class="card"><p class="empty" style="margin:0">Working out your review…</p></div></div>`:`<div class="stack todo-col"><div class="card rhead"><b>Review before the GW${d.next_gw} deadline</b></div>${wfCard(d)}${d.steps.map(s=>stepCard(s,d)).join("")}</div>`;
+  const todo=!d.steps.length?`<div class="stack todo-col"><div class="card rhead"><b>Review before the GW${d.next_gw} deadline</b></div><div class="card"><p class="empty" style="margin:0">Working out your review…</p></div></div>`:`<div class="stack todo-col"><div class="card rhead"><b>Review before the GW${d.next_gw} deadline</b></div>${d.steps.map(s=>stepCard(s,d)).join("")}</div>`;
   $("grid").innerHTML=`<div class="stack">${teamCard(d)}</div>`+todo;
 }
 document.addEventListener("click",e=>{const b=e.target.closest("[data-apply]");if(!b)return;
-  const s=D.steps.find(x=>x.id===b.dataset.apply)||{apply:D.workflow.stages[1].apply};applySteps(D.next_gw,[s.apply]);location.href=`/team#gw=${D.next_gw}`});
+  const s=D.steps.find(x=>x.id===b.dataset.apply)||{apply:null};applySteps(D.next_gw,[s.apply]);location.href=`/team#gw=${D.next_gw}`});
 const Q=TEAM?`team_id=${encodeURIComponent(TEAM)}`:"",fail=e=>{$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`};
 FPL.swr("/api/home"+(Q?"?"+Q:""),render).catch(fail);                 // current state: instant
 FPL.swr("/api/home?full=1"+(Q?"&"+Q:""),render).catch(()=>{});       // score + review checklist: fills in when ready

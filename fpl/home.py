@@ -81,7 +81,7 @@ def build(conn_data, client, team_id: int, last_ingest=None, light: bool = False
             strat, wf = hit[1], hit[2]
         else:
             strat = strategy.build(conn_data, client, team_id, nxt, None, None, 5)
-            wf = workflow.build(boot, scores, squad, strat, nxt)
+            wf = None
             _CACHE.clear()
             _CACHE[key] = (time.time(), strat, wf)
         top = strat["strategies"][0]
