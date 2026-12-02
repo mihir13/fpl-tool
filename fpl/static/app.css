@@ -27,7 +27,7 @@
 .btn.pri{background:var(--acc);color:#000;border:0;font-weight:650}
 .tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:600;background:var(--line);margin-right:4px}
 .tag.bad{background:#7a2a3a;color:#fff}.tag.warn{background:#6b5300;color:#fff}.tag.good{background:var(--acc);color:#000}
-.fdr{display:inline-block;min-width:44px;text-align:center;border-radius:4px;padding:1px 5px;font-size:11px;font-weight:650;margin-right:2px}
+.fdr{display:inline-block;min-width:40px;text-align:center;border-radius:4px;padding:1px 5px;font-size:11px;font-weight:650;margin-right:2px}
 .fdr1,.fdr2{background:#00ff87;color:#000}.fdr3{background:#e7e7e7;color:#000}.fdr4{background:#ff1751;color:#fff}.fdr5{background:#80072d;color:#fff}.fdr0{background:#444;color:#ddd}
 
 /* ---- shared components (all pages) ---- */
@@ -60,3 +60,19 @@ dialog.drawer .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-
 .step h3{margin:0;font-size:15px}.step p{margin:2px 0 0;color:var(--mut)}
 .step.todo{border-color:var(--acc)}
 @media(max-width:640px){.step{grid-template-columns:1fr auto}.step .pill{justify-self:start;grid-column:1/-1}}
+
+/* ---- images ---- */
+.av{border-radius:50%;object-fit:cover;object-position:top;background:var(--card2);flex:0 0 auto;display:inline-block;vertical-align:middle}
+.av.s{width:36px;height:36px}.av.l{width:auto;height:64px;border-radius:0;background:none;object-fit:contain}
+.bd{width:20px;height:20px;object-fit:contain;vertical-align:middle;flex:0 0 auto}
+.who{display:flex;align-items:center;gap:10px;min-width:0}.who b{display:block}.who .mut{font-size:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;min-width:150px;flex:1}
+.tile .k{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.5px}.tile .v{font-size:26px;font-weight:700;line-height:1.15;margin-top:2px}
+.tile .v small{font-size:13px;font-weight:400;color:var(--mut)}
+.tiles{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+@media(max-width:700px){
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .tile{min-width:0;padding:10px 12px}.tile .v{font-size:22px}
+  .tile[style*="flex:2"]{grid-column:1/-1}
+}
+@media(max-width:640px){.step{grid-template-columns:minmax(0,1fr)}.step .btn{box-sizing:border-box;width:100%;text-align:center;margin-top:6px}}

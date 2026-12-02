@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, home, ingest, live, news, pitch, players, squad as squadmod, planner, prices, service, strategy, ticker
+from . import config, db, home, ingest, media, live, news, pitch, players, squad as squadmod, planner, prices, service, strategy, ticker
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -25,6 +25,7 @@ def create_app(conn=None, client=None) -> FastAPI:
     ov = db.get_meta(app.state.conn, "overrides", {}) or {}
     squadmod.OVERRIDES.update(bank=ov.get("bank"), ft=ov.get("ft"))      # tenths of £m / free transfers
     templates = Jinja2Templates(directory=str(HERE / "templates"))
+    templates.env.globals["meta"] = lambda: media.meta_json(app.state.conn)
     templates.env.globals["v"] = int(time.time())      # cache-buster for static css/js after each deploy/restart
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 

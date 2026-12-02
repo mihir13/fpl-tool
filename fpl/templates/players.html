@@ -55,7 +55,7 @@ function renderAll(){
   rows.sort((a,b)=>{const x=a[sort],y=b[sort];return (typeof x==="string"?x.localeCompare(y):x-y)*dir});
   $("cnt").textContent=`${rows.length} players${rows.length>150?" · top 150 shown":""}`;
   $("t").innerHTML=`<tr>${COLS.map(([k,l,n])=>`<th data-k="${k}" class="${k===sort?"s":""} ${n?"num":""}">${l}${k===sort?(dir<0?" ▼":" ▲"):""}</th>`).join("")}</tr>`+
-   rows.slice(0,150).map(p=>`<tr class="row ${p.mine?"mine":""}" data-id="${p.id}"><td><b>${esc(p.name)}</b>${p.flag?` <span class="${p.flag==="rise"?"pos":"neg"}" style="font-size:11px">${p.flag==="rise"?"▲":"▼"}</span>`:""}</td><td>${esc(p.team)}</td><td>${p.pos}</td>
+   rows.slice(0,150).map(p=>`<tr class="row ${p.mine?"mine":""}" data-id="${p.id}"><td><span class="who">${FPL.av(p.id,"s")}<b>${esc(p.name)}</b></span>${p.flag?` <span class="${p.flag==="rise"?"pos":"neg"}" style="font-size:11px">${p.flag==="rise"?"▲":"▼"}</span>`:""}</td><td>${FPL.badgeOf(p.id)} ${esc(p.team)}</td><td>${p.pos}</td>
     <td class="num">${p.price.toFixed(1)}</td><td class="num"><b>${p.xp1.toFixed(1)}</b></td><td class="num"><b>${p.xp5.toFixed(1)}</b></td><td class="num">${p.form}</td><td class="num">${p.selected}</td><td>${fxs(p.fixtures)}</td>
     <td>${p.status!=="a"||p.news?`<span class="pill ${SEV(p)?"todo":"watch"}" style="${SEV(p)?"background:var(--bad);color:#fff":""}" title="${esc(p.news)}">${p.chance!=null?p.chance+"%":p.status==="a"?"!":p.status}</span>`:""}</td></tr>`).join("");
 }
@@ -64,7 +64,7 @@ function renderAll(){
 const eta=r=>r.eta===0?"next window":r.eta===1?"in 2 windows":"in 3 windows";
 function prTable(rows,none){
   if(!rows.length)return `<p class="empty" style="margin:0">${none}</p>`;
-  return `<table class="tbl">${rows.map(r=>`<tr class="row" data-id="${r.id}"><td><b>${esc(r.name)}</b> <span class="mut">${esc(r.team)} ${r.pos}</span></td><td class="num">${r.price.toFixed(1)}</td>
+  return `<table class="tbl">${rows.map(r=>`<tr class="row" data-id="${r.id}"><td><span class="who">${FPL.av(r.id,"s")}<span><b>${esc(r.name)}</b> <span class="mut">${esc(r.team)} ${r.pos}</span></span></span></td><td class="num">${r.price.toFixed(1)}</td>
    <td><span class="prog"><i class="${r.pct>=0?"up":"dn"}" style="width:${Math.min(Math.abs(r.pct),100)}%"></i></span><span class="mut">${eta(r)}</span></td></tr>`).join("")}</table>`}
 function renderPrices(){
   const d=PR,mv=d.squad.filter(r=>r.dir);
@@ -88,7 +88,7 @@ function renderInjuries(){
 /* ---------- player panel ---------- */
 async function openPlayer(id){
   const p=byId(id);if(!p)return;
-  $("dlg").innerHTML=`<form method="dialog" style="float:right"><button class="btn">Close</button></form><h2 style="margin:0">${esc(p.name)}</h2><div class="mut">${esc(p.team)} · ${p.pos} · £${p.price.toFixed(1)}m${p.mine?" · in your squad":""}</div>
+  $("dlg").innerHTML=`<form method="dialog" style="float:right"><button class="btn">Close</button></form><div class="who" style="margin-bottom:6px">${FPL.av(p.id,"l")}<div><h2 style="margin:0">${esc(p.name)}</h2><div class="mut">${FPL.badgeOf(p.id)} ${esc(p.team)} · ${p.pos} · £${p.price.toFixed(1)}m${p.mine?" · in your squad":""}</div></div></div>
   <p style="margin:10px 0 4px">${fxs(p.fixtures)}</p>
   <p style="margin:6px 0">Projected <b>${p.xp1.toFixed(1)}</b> next GW · <b>${p.xp5.toFixed(1)}</b> over five · form ${p.form}</p>
   ${p.news?`<p style="color:var(--warn);margin:6px 0">${esc(p.news)}</p>`:""}<div id="hist" class="mut" style="margin-top:8px">Loading price history…</div>`;
@@ -100,6 +100,7 @@ async function openPlayer(id){
 }
 
 /* ---------- wiring ---------- */
+document.addEventListener('keydown',e=>{if(e.key==='/'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();$('q').focus()}});
 async function get(u){const r=await fetch(u);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);return j}
 async function show(t){
   TAB=["all","prices","injuries"].includes(t)?t:"all";history.replaceState(null,"","#"+TAB);

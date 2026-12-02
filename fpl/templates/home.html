@@ -5,29 +5,49 @@
 <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
 <link rel="icon" href="/static/icon.svg">
 <style>
-.layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
-@media(max-width:900px){.layout{grid-template-columns:1fr}}
-.glance{display:flex;gap:18px;flex-wrap:wrap;color:var(--mut)}.glance b{color:var(--fg)}
+.layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}}
+.hero{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:14px}
+.hero h1{font-size:28px}
+.cd{font-size:15px;color:var(--mut)}.cd b{color:var(--fg)}
+.chipset{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.cp{font-size:12px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}.cp.on{background:var(--acc);color:#000;border-color:var(--acc);font-weight:650}
 .livebig{font-size:34px;font-weight:700;line-height:1}
 .mine{font-size:12px;margin-top:2px;color:var(--mut)}.mine span{margin-right:8px}
 .fxc{padding:6px 0;border-bottom:1px solid var(--line)}.fxh{display:flex;justify-content:space-between;gap:8px}
 .day{margin:10px 0 2px;font-weight:650}
 details summary{cursor:pointer;color:var(--mut);padding:6px 0}
 .pl{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid var(--line)}.pl.dim{opacity:.5}
-.fxrow{display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px solid var(--line)}
+.faces{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
+.swap{display:flex;align-items:center;gap:10px;background:var(--card2);border-radius:12px;padding:8px 12px;margin-top:8px}
+.swap .arr{color:var(--mut);font-size:18px}
+.pitchmini{background:repeating-linear-gradient(180deg,#2e8b3d 0 44px,#2a8038 44px 88px);border-radius:14px;padding:14px 6px 8px;border:1px solid #1d5a28}
+.pitchmini .r{display:flex;justify-content:space-evenly;margin:4px 0 12px}
+.pm{width:min(78px,18vw);text-align:center;position:relative;color:#fff}
+.pm .av.l{height:60px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+.pm .n{background:#fff;color:#111;font-weight:650;font-size:11.5px;border-radius:5px 5px 0 0;padding:1px 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:-4px;position:relative}
+.pm .f{font-size:10.5px;font-weight:650;border-radius:0 0 5px 5px;padding:1px;color:#000}
+.pm .x{position:absolute;top:0;right:6px;background:#111;border:2px solid #fff;color:#fff;font-size:10.5px;font-weight:700;border-radius:10px;padding:0 4px}
+.pm .c{position:absolute;top:0;left:6px;background:#000;border:2px solid #fff;color:#fff;font-size:10px;font-weight:700;border-radius:50%;width:18px;height:18px;display:flex;align-items:center;justify-content:center}
+.pm .w{position:absolute;top:26px;right:8px;width:16px;height:16px;border-radius:50%;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;color:#000}
+.pm .w.red{background:var(--bad);color:#fff}.pm .w.amber{background:var(--warn)}
+.benchmini{background:var(--card2);border-radius:12px;margin-top:8px;padding:8px 4px;display:flex;justify-content:space-evenly;opacity:.9}
+.benchmini .pm{color:var(--fg)}
 </style></head><body>
 {% set active = 'home' %}{% include '_topbar.html' %}
 <script src="/static/app.js?v={{ v }}"></script>
 <div class="page">
-<div class="ph"><h1 id="hi">Home</h1><span class="sub" id="sub">Loading your team…</span></div>
+<div id="hero"></div>
 <div id="err"></div>
 <div class="layout" id="grid"></div>
 </div>
 <script>
 let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
-const $=id=>document.getElementById(id),esc=FPL.esc;
-const fx=l=>l.length?l.map(f=>`<span class="fdr fdr${f.fdr||0}">${esc(f.opp)} ${f.home?"H":"A"}</span>`).join(""):`<span class="fdr fdr0">BLANK</span>`;
+const $=id=>document.getElementById(id),esc=FPL.esc,AV=FPL.av;
+const FDRC={1:["#375523","#fff"],2:["#00fc7a","#000"],3:["#e7e7e7","#000"],4:["#ff1751","#fff"],5:["#80072d","#fff"]};
+const fxc=l=>l.length?l.map(f=>{const[c,t]=FDRC[f.fdr]||FDRC[3];return `<span class="fdr" style="background:${c};color:${t}">${esc(f.opp)} ${f.home?"H":"A"}</span>`}).join(""):`<span class="fdr fdr0">BLANK</span>`;
 const LABEL={todo:"To do",watch:"Watch",ok:"All good"};
+const CHIPN={wildcard:"Wildcard",freehit:"Free Hit",bboost:"Bench Boost","3xc":"Triple Captain"};
 let D=null;
 function applySteps(gw,list){
   const P={transfers:[],chips:[]};
@@ -36,27 +56,52 @@ function applySteps(gw,list){
   list.forEach(a=>{P.transfers.push(...a.transfers);P.chips.push(...a.chips)});
   localStorage.setItem("fpl-plan2",JSON.stringify(P));
 }
-function stepCard(s){
+const face=(id,name)=>`<div class="who">${AV(id,"s")}<div><b>${esc(name)}</b></div></div>`;
+function stepCard(s,d){
   const act=s.apply?`<button class="btn pri" data-apply="${s.id}">Apply in Team</button>`:(s.cta?`<a class="btn" href="${s.cta.href}">${esc(s.cta.label)}</a>`:"");
-  return `<div class="card step ${s.status}"><span class="pill ${s.status}">${LABEL[s.status]}</span><div><h3>${esc(s.title)}</h3>${s.detail?`<p>${esc(s.detail)}</p>`:""}</div><div>${act}</div></div>`;
+  let extra="";
+  if(s.moves)extra=s.moves.map(m=>`<div class="swap"><div class="who">${AV(m.out,"s")}<div><b>${esc(m.out_name)}</b><span class="mut">out</span></div></div><span class="arr">→</span><div class="who">${AV(m.in,"s")}<div><b>${esc(m.in_name)}</b><span class="mut">in · £${m.price.toFixed(1)}m</span></div></div></div>`).join("");
+  else if(s.players&&s.players.length&&s.id!=="chip"){
+    const nm=id=>(d.lineup.find(x=>x.id===id)||{}).name||"";
+    extra=`<div class="faces">${s.players.slice(0,4).map(id=>face(id,nm(id)||(d.alert_names||{})[id]||"")).join("")}</div>`}
+  return `<div class="card step ${s.status}"><span class="pill ${s.status}">${LABEL[s.status]}</span><div><h3>${esc(s.title)}</h3>${s.detail?`<p>${esc(s.detail)}</p>`:""}${extra}</div><div>${act}</div></div>`;
+}
+function mini(p){
+  const f=p.fixtures[0],[c,t]=f?(FDRC[f.fdr]||FDRC[3]):["#444","#ddd"];
+  return `<div class="pm" title="${esc(p.name)}">${p.captain?'<div class="c">C</div>':p.vice?'<div class="c" style="background:#555">V</div>':""}<div class="x">${p.xp.toFixed(1)}</div>${p.flag?`<div class="w ${p.flag}">!</div>`:""}${AV(p.id,"l")}<div class="n">${esc(p.name)}</div><div class="f" style="background:${c};color:${t}">${f?`${esc(f.opp)} ${f.home?"H":"A"}`:"BLANK"}</div></div>`;
+}
+function lineupCard(d){
+  const xi=d.lineup.filter(p=>p.slot<=11),bench=d.lineup.filter(p=>p.slot>11).sort((a,b)=>a.slot-b.slot);
+  const row=k=>`<div class="r">${xi.filter(p=>p.pos===k).map(mini).join("")}</div>`;
+  return `<div class="card"><h2>Your team for GW${d.next_gw} <span class="mut" style="font-weight:400">· projected points on each player</span></h2><div class="pitchmini">${["GK","DEF","MID","FWD"].map(row).join("")}</div><div class="benchmini">${bench.map(mini).join("")}</div><div style="margin-top:10px"><a class="btn" href="/team#gw=${d.next_gw}">Open in Team</a></div></div>`;
 }
 function liveCard(l){
-  const today=l.days.map(x=>`<div class="day">${esc(x.day)}</div>`+x.fixtures.map(f=>`<div class="fxc"><div class="fxh"><span>${esc(f.home)} v ${esc(f.away)} <span class="mut">${f.time}</span></span><b ${f.state==="live"?'class="neg"':""}>${f.score??""}</b></div>${f.mine.length?`<div class="mine">${f.mine.map(m=>`<span>${esc(m.name)}${m.captain?" (C)":""} <b>${m.pts}</b></span>`).join("")}</div>`:""}</div>`).join("")).join("");
-  const row=r=>`<div class="pl ${r.counts?"":"dim"}"><span>${esc(r.name)}${r.captain?" (C)":""}${r.sub==="in"?" ↑":r.sub==="out"?" ↓":""} <span class="mut">${r.state==="pending"?"to play":r.state==="dnp"?"didn't play":r.minutes+"'"}</span></span><b>${r.total}</b></div>`;
+  const today=l.days.map(x=>`<div class="day">${esc(x.day)}</div>`+x.fixtures.map(f=>`<div class="fxc"><div class="fxh"><span>${FPL.badgeShort(f.home)} ${esc(f.home)} v ${esc(f.away)} ${FPL.badgeShort(f.away)} <span class="mut">${f.time}</span></span><b ${f.state==="live"?'class="neg"':""}>${f.score??""}</b></div>${f.mine.length?`<div class="mine">${f.mine.map(m=>`<span>${esc(m.name)}${m.captain?" (C)":""} <b>${m.pts}</b></span>`).join("")}</div>`:""}</div>`).join("")).join("");
+  const row=r=>`<div class="pl ${r.counts?"":"dim"}"><span class="who">${AV(r.id,"s")}<span>${esc(r.name)}${r.captain?" (C)":""}${r.sub==="in"?" ↑":r.sub==="out"?" ↓":""} <span class="mut">${r.state==="pending"?"to play":r.state==="dnp"?"didn't play":r.minutes+"'"}</span></span></span><b>${r.total}</b></div>`;
   return `<div class="card"><div class="mut">GW${l.gw} live${l.bonus_pending?" · includes provisional bonus":""}</div>
     <div class="livebig">${l.total} <span class="mut" style="font-size:14px;font-weight:400">pts${l.average?` · average ${l.average}`:""}</span></div>
     <div class="mut" style="margin:4px 0 6px">${l.to_play?`${l.to_play} player${l.to_play>1?"s":""} still to play`:"All your players are done"}</div>
     <details><summary>Your players</summary>${l.xi.map(row).join("")}<div class="mut" style="margin-top:6px">Bench</div>${l.bench.map(row).join("")}</details>
     <details><summary>Fixtures by day</summary>${today}</details></div>`;
 }
+function hero(d){
+  const used=d.chips_available;
+  const chips=Object.keys(CHIPN).map(c=>`<span class="cp ${used.includes(c)?"on":""}">${CHIPN[c]}</span>`).join("");
+  return `<div class="ph" style="margin-bottom:10px"><h1>Gameweek ${d.next_gw}</h1><span class="sub">${esc(d.manager||"")}</span><span class="sp"></span></div>
+  <div class="tiles">
+   <div class="tile"><div class="k">Deadline</div><div class="v" id="cdv">–</div><div class="mut" style="font-size:12px">${new Date(d.deadline).toLocaleString([],{weekday:"long",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</div></div>
+   <div class="tile"><div class="k">Free transfers</div><div class="v">${d.free_transfers}<small> banked</small></div></div>
+   <div class="tile"><div class="k">Bank</div><div class="v">£${d.bank.toFixed(1)}m</div>${d.value?`<div class="mut" style="font-size:12px">team value £${d.value.toFixed(1)}m</div>`:""}</div>
+   <div class="tile" style="flex:2"><div class="k">Chips available</div><div class="chipset">${chips}</div></div>
+   ${d.last?`<div class="tile"><div class="k">Last GW</div><div class="v">${d.last.points}<small> pts${d.last.average?` · avg ${d.last.average}`:""}</small></div>${d.last.overall_rank?`<div class="mut" style="font-size:12px">rank ${d.last.overall_rank.toLocaleString()}</div>`:""}</div>`:""}
+  </div>`;
+}
 function render(d){
-  D=d;$("hi").textContent=`Gameweek ${d.next_gw}`;
-  $("sub").textContent=d.manager||"";
-  const left=`<div class="stack"><div class="card" style="padding:12px 16px"><b style="font-size:16px">${esc(d.headline)}</b></div>${d.steps.map(stepCard).join("")}</div>`;
-  const right=`<div class="stack">${d.live?liveCard(d.live):""}
-    <div class="card"><h2>Your team at a glance</h2><div class="glance"><span><b>${d.free_transfers}</b> free transfer${d.free_transfers!==1?"s":""}</span><span><b>£${d.bank.toFixed(1)}m</b> bank</span><span><b>${d.chips_available.length}</b> chip${d.chips_available.length!==1?"s":""} left</span></div>
-      ${d.last?`<p class="mut" style="margin:10px 0 0">Last gameweek: <b style="color:var(--fg)">${d.last.points} pts</b>${d.last.average?` (average ${d.last.average})`:""}${d.last.overall_rank?` · rank ${d.last.overall_rank.toLocaleString()}`:""}</p>`:""}</div>
-    <div class="card"><details><summary>Your GW${d.next_gw} fixtures</summary>${d.fixtures.map(p=>`<div class="fxrow" style="${p.starter?"":"opacity:.55"}"><span>${esc(p.name)} <span class="mut">${p.pos}</span></span><span>${fx(p.fixtures)}</span></div>`).join("")}</details></div></div>`;
+  D=d;
+  $("hero").innerHTML=hero(d);
+  const tick=()=>{const el=$("cdv");if(el)el.textContent=FPL.fmtLeft(new Date(d.deadline)-Date.now())};tick();setInterval(tick,30000);
+  const left=`<div class="stack"><div class="card" style="padding:12px 16px"><b style="font-size:16px">${esc(d.headline)}</b></div>${d.steps.map(s=>stepCard(s,d)).join("")}</div>`;
+  const right=`<div class="stack">${d.live?liveCard(d.live):""}${lineupCard(d)}</div>`;
   $("grid").innerHTML=left+right;
 }
 document.addEventListener("click",e=>{const b=e.target.closest("[data-apply]");if(!b)return;
@@ -64,6 +109,6 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-apply]");i
 (async()=>{
   try{const r=await fetch("/api/home"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""));
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);render(j);
-  }catch(e){$("sub").textContent="";$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
+  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
 })();
 </script></body></html>

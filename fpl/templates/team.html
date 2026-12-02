@@ -29,7 +29,7 @@
 .bench{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:10px;padding:8px 4px}
 .bench .row{margin:0}.bench .lbl{font-size:11px;color:var(--mut);padding:0 8px 4px}
 .pl{width:84px;text-align:center;position:relative;cursor:pointer;background:none;border:0;color:inherit;font:inherit;padding:0}
-.pl svg{width:46px;height:46px;display:block;margin:0 auto -6px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+.pl .av{height:58px;display:block;margin:0 auto -4px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
 .nm{background:#fff;color:#111;border-radius:5px 5px 0 0;font-weight:650;font-size:12px;padding:2px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fx{display:flex;flex-direction:column;font-size:10.5px;font-weight:650;border-radius:0 0 5px 5px;overflow:hidden}
 .fx span{padding:1px 2px}.fx .blank{background:#444;color:#ddd}
@@ -56,7 +56,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h3{margin:0 0 4px}dialog butt
 #pdlg{max-width:520px}#pdlg .list{max-height:55vh;overflow:auto;margin-top:8px}#pdlg input{width:100%;font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
 .pf.rise{color:#0a8f4f}.pf.fall{color:#c4264a}.nm .pf{font-size:10px}
 .gwb .mk{display:block;font-size:10px;min-height:12px;color:var(--mut)}.gwb .mk.ch{color:var(--acc);font-weight:700}.gwb .mk.hit{color:var(--bad)}
-.gwb{min-width:60px}.gwb .dl{display:block;color:var(--mut);font-size:10px}
+.gwb{min-width:56px;padding:3px 5px}.strip{padding-bottom:4px}.gwb .dl{display:block;color:var(--mut);font-size:10px}
 .tk{overflow-x:auto}.tk table{width:auto;min-width:100%}.tk td,.tk th{padding:2px 3px;text-align:center}.tk td.t{text-align:left;font-weight:600;position:sticky;left:0;background:var(--card)}
 .tk .c{display:inline-block;min-width:46px;border-radius:4px;padding:2px 3px;font-size:11px;font-weight:650;margin:1px}
 .tk tr.mine td.t{color:var(--acc)}.tk th.selc{outline:2px solid var(--acc);outline-offset:-2px}.tk th{cursor:pointer}
@@ -118,11 +118,11 @@ function player(p,mode){
   const flag=p.status!=="a"||(p.chance!=null&&p.chance<100)?`<div class="fl ${p.chance===0||["i","s","u"].includes(p.status)?"r":"y"}">!</div>`:"";
   const cv=p.captain?`<div class="cv c">C</div>`:p.vice?`<div class="cv v">V</div>`:"";
   const sb=p.sub?`<div class="sb ${p.sub}">${p.sub==="in"?"▲":"▼"}</div>`:"";
-  return `<button class="pl ${p.new?"new":""}" data-id="${p.id}" aria-label="${esc(p.name)}">${cv}${sb}${flag}${badge(p,mode)}${shirt(p.team_code)}<div class="nm">${esc(p.name)}${pfl(p.price_flag)}</div>${fx(p)}</button>`}
+  return `<button class="pl ${p.new?"new":""}" data-id="${p.id}" aria-label="${esc(p.name)}">${cv}${sb}${flag}${badge(p,mode)}${FPL.av(p.id,'l')}<div class="nm">${esc(p.name)}${pfl(p.price_flag)}</div>${fx(p)}</button>`}
 function open(id){
   const p=[...data.xi,...data.bench].find(x=>x.id===id);if(!p)return;
   const st=Object.entries(p.stats||{}).map(([k,v])=>`${k.replace(/_/g," ")}: ${v}`).join(", ");
-  $("dlg").innerHTML=`<form method="dialog"><button>Close</button></form><h3>${esc(p.name)} <span class="mut">${esc(p.team)} · ${p.pos}</span></h3>
+  $("dlg").innerHTML=`<form method="dialog"><button>Close</button></form><div class="who" style="margin:4px 0 8px">${FPL.av(p.id,"l")}<div><h3 style="margin:0">${esc(p.name)}</h3><span class="mut">${FPL.badgeShort(p.team)} ${esc(p.team)} · ${p.pos}</span></div></div>
   <div class="kv"><span class="mut">Price</span><b>£${p.price.toFixed(1)}m</b>${p.sell!=null?`<span class="mut">Sell price</span><b>£${p.sell.toFixed(1)}m</b>`:""}
   ${p.price_flag&&p.price_flag.dir?`<span class="mut">Price</span><b class="${p.price_flag.dir==="rise"?"pos":"neg"}">${p.price_flag.dir==="rise"?"rise":"fall"} ${p.price_flag.eta===0?"next window":"in ~"+(p.price_flag.eta+1)+" windows"}</b>`:""}
   <span class="mut">Form</span><b>${p.form}</b><span class="mut">Selected by</span><b>${esc(p.selected)}%</b>
