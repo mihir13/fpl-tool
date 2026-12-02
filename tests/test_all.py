@@ -419,7 +419,7 @@ def test_home_and_status(world):
     tc = TestClient(create_app(world["conn"], world["client"]))
     s = tc.get("/api/status").json()
     assert s["next_gw"] == 14 and s["deadline"]
-    d = tc.get("/api/home", params={"team_id": 1}).json()
+    d = tc.get("/api/home", params={"team_id": 1, "full": 1}).json()
     assert d["next_gw"] == 14 and len(d["captains"]) == 3 and len(d["fixtures"]) == 15
     assert d["recommendation"]["label"] and "apply" in d["recommendation"] and d["last"]["gw"] == 13
     assert all({"name", "status_label", "severe"} <= set(a) for a in d["alerts"])

@@ -35,7 +35,7 @@ def create_app(conn=None, client=None) -> FastAPI:
             tid = config.TEAM_ID
             if tid:
                 d = home.build(service.load_ingested(app.state.conn), app.state.client, int(tid),
-                               last_ingest=db.get_meta(app.state.conn, "last_ingest"))
+                               last_ingest=db.get_meta(app.state.conn, "last_ingest"), light=True)
                 m = json.loads(media.meta_json(app.state.conn))
                 for p in d.get("lineup", []):                       # warm the image cache for your squad + all badges
                     imgcache.get("p", (m["p"].get(str(p["id"])) or [""])[0])
@@ -264,8 +264,8 @@ def create_app(conn=None, client=None) -> FastAPI:
             raise HTTPException(503, str(e))
 
     @app.get("/api/home")
-    def api_home(team_id: str | None = None):
-        return pitch_call(home.build, team_id, last_ingest=db.get_meta(app.state.conn, "last_ingest"))
+    def api_home(team_id: str | None = None, full: bool = False):
+        return pitch_call(home.build, team_id, last_ingest=db.get_meta(app.state.conn, "last_ingest"), light=not full)
 
     @app.get("/strategy", response_class=HTMLResponse)
     def strategy_page(request: Request, team_id: str | None = None):

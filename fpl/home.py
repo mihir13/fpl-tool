@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from . import live as livemod, recommend, strategy, workflow
+from . import chips as chipmod, live as livemod, recommend, strategy, workflow
 from .pitch import POS, _pflag, team_fixtures
 from .squad import gw_context, load_squad
 
@@ -21,7 +21,7 @@ def status(conn_data_boot: dict, conn=None) -> dict:
     return {"current_gw": cur, "next_gw": nxt, "deadline": ev[nxt]["deadline_time"] if nxt in ev else None}
 
 
-def build(conn_data, client, team_id: int, last_ingest=None) -> dict:
+def build(conn_data, client, team_id: int, last_ingest=None, light: bool = False) -> dict:
     boot, fixtures, summaries, ready_gw = conn_data
     cur, nxt = gw_context(boot["events"])
     players = {e["id"]: e for e in boot["elements"]}
@@ -69,27 +69,33 @@ def build(conn_data, client, team_id: int, last_ingest=None) -> dict:
     blanks = [players[k.element]["web_name"] for k in squad.picks[:11] if not tf.get(players[k.element]["team"])]
     doubles = [players[k.element]["web_name"] for k in squad.picks if len(tf.get(players[k.element]["team"], [])) > 1]
 
-    key = (team_id, nxt, squad.free_transfers, squad.bank, tuple(k.element for k in squad.picks))
-    hit = _CACHE.get(key)
-    if hit and (recommend.PROJ["hold"] or time.time() - hit[0] < CACHE_TTL):
-        strat, wf = hit[1], hit[2]
+    if light:       # current state only: no strategy search, so Home loads instantly
+        used = [{"name": c["name"], "event": c["event"]} for c in squad.chips_used]
+        strat = {"chips_available": chipmod.available_chips(used, nxt)}
+        rec = wf = steps = None
+        steps = {"steps": [], "todo": 0, "headline": ""}
     else:
-        strat = strategy.build(conn_data, client, team_id, nxt, None, None, 5)
-        wf = workflow.build(boot, scores, squad, strat, nxt)
-        _CACHE.clear()
-        _CACHE[key] = (time.time(), strat, wf)
-    top = strat["strategies"][0]
-    rec = {"label": top["label"], "why": top["why"], "score": top["score"], "kind": top["kind"], "chip": top.get("chip"),
-           "moves": top["moves"], "hit": top["hit"], "apply": top["apply"], "id": top["id"],
-           "alternatives": [{"label": s["label"], "score": s["score"], "why": s["why"], "id": s["id"]}
-                            for s in strat["strategies"][1:4]],
-           "chip_notes": [{"label": c["label"], "verdict": c["verdict"], "best_gw": c["best_gw"]}
-                          for c in strat["chips"] if c["available"]]}
+        key = (team_id, nxt, squad.free_transfers, squad.bank, tuple(k.element for k in squad.picks))
+        hit = _CACHE.get(key)
+        if hit and (recommend.PROJ["hold"] or time.time() - hit[0] < CACHE_TTL):
+            strat, wf = hit[1], hit[2]
+        else:
+            strat = strategy.build(conn_data, client, team_id, nxt, None, None, 5)
+            wf = workflow.build(boot, scores, squad, strat, nxt)
+            _CACHE.clear()
+            _CACHE[key] = (time.time(), strat, wf)
+        top = strat["strategies"][0]
+        rec = {"label": top["label"], "why": top["why"], "score": top["score"], "kind": top["kind"], "chip": top.get("chip"),
+               "moves": top["moves"], "hit": top["hit"], "apply": top["apply"], "id": top["id"],
+               "alternatives": [{"label": s["label"], "score": s["score"], "why": s["why"], "id": s["id"]}
+                                for s in strat["strategies"][1:4]],
+               "chip_notes": [{"label": c["label"], "verdict": c["verdict"], "best_gw": c["best_gw"]}
+                              for c in strat["chips"] if c["available"]]}
 
-    cap_pick = next((k for k in squad.picks if k.is_captain), None)
-    cap_xp = scores[cap_pick.element].by_gw.get(nxt, 0) if cap_pick else 0
-    steps = build_steps(strat, alerts, caps, cap_pick and players[cap_pick.element]["web_name"], cap_xp, pflags,
-                        squad.pending_transfers, squad.free_transfers, nxt)
+        cap_pick = next((k for k in squad.picks if k.is_captain), None)
+        cap_xp = scores[cap_pick.element].by_gw.get(nxt, 0) if cap_pick else 0
+        steps = build_steps(strat, alerts, caps, cap_pick and players[cap_pick.element]["web_name"], cap_xp, pflags,
+                            squad.pending_transfers, squad.free_transfers, nxt)
     live = None
     if cur >= 1 and not events[cur]["finished"]:
         try:
