@@ -7,7 +7,7 @@ projected gw > current: the current squad (plus transfers already made), best le
 """
 from __future__ import annotations
 
-from . import config, recommend
+from . import planner, recommend, rules
 from .squad import gw_context, load_squad
 
 POS = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
@@ -75,7 +75,7 @@ def _stats_for(summary: dict | None, gw: int) -> dict:
             "stats": {k: v for k, v in stats.items() if v}}
 
 
-def build(conn_data, client, team_id: int, gw: int | None = None) -> dict:
+def build(conn_data, client, team_id: int, gw: int | None = None, transfers: list[dict] | None = None) -> dict:
     """conn_data = (boot, fixtures, summaries, ready_gw) from service.load_ingested."""
     boot, fixtures, summaries, ready_gw = conn_data
     cur, nxt = gw_context(boot["events"])
@@ -138,29 +138,102 @@ def build(conn_data, client, team_id: int, gw: int | None = None) -> dict:
                              "bank": eh["bank"] / 10, "value": eh["value"] / 10})
         return base
 
-    # projected: current squad (incl. transfers already made for next GW), best XI
+    # projected: current squad (incl. transfers already made for next GW) + planned transfers
     scores = recommend.score_players(boot, fixtures, summaries, ready_gw, nxt, 38 - nxt + 1)
-    pool = []
-    for pk in squad.picks:
-        s = scores[pk.element]
-        pool.append({"pos": players[pk.element]["element_type"], "xp": s.by_gw.get(gw, 0.0), "pk": pk, "score": s})
+    states, ledger = planner.simulate(squad, players, transfers or [], nxt)
+    base_ids = [p.element for p in squad.picks]
+
+    def pool_for(picks: dict[int, int], g: int):
+        return [{"pos": players[e]["element_type"], "xp": scores[e].by_gw.get(g, 0.0), "id": e,
+                 "sell": sp, "score": scores[e]} for e, sp in picks.items()]
+
+    def xi_total(pool):
+        xi_, _ = best_xi(pool)
+        return sum(p["xp"] for p in xi_) + (max((p["xp"] for p in xi_), default=0))
+
+    last_move = max([t["gw"] for t in ledger if t["moves"]], default=nxt)
+    end = min(38, max(nxt + 4, last_move + 4))
+    base_picks = {p.element: p.sell_price for p in squad.picks}
+    base_xp = sum(xi_total(pool_for(base_picks, g)) for g in range(nxt, end + 1))
+    plan_xp = sum(xi_total(pool_for(states[g]["picks"], g)) for g in range(nxt, end + 1))
+    hits = sum(r["hit"] for r in ledger if r["gw"] <= end)
+
+    state = states[gw]
+    pool = pool_for(state["picks"], gw)
     xi_raw, bench_raw = best_xi(pool)
-    cap_id = max(xi_raw, key=lambda p: p["xp"])["pk"].element if xi_raw else None
-    vice_id = next((p["pk"].element for p in sorted(xi_raw, key=lambda p: -p["xp"]) if p["pk"].element != cap_id), None)
+    cap_id = max(xi_raw, key=lambda p: p["xp"])["id"] if xi_raw else None
+    vice_id = next((p["id"] for p in sorted(xi_raw, key=lambda p: -p["xp"]) if p["id"] != cap_id), None)
 
     def pcard(p, starter, slot):
-        pid = p["pk"].element
+        pid = p["id"]
         mult = 2 if pid == cap_id else 1
         return card(pid, slot=slot, captain=pid == cap_id, vice=pid == vice_id, starter=starter,
                     multiplier=mult if starter else 0, xp=round(p["xp"], 2), p_play=p["score"].p_play,
-                    total=round(p["xp"] * mult, 2) if starter else 0, sell=p["pk"].sell_price / 10)
+                    total=round(p["xp"] * mult, 2) if starter else 0, sell=p["sell"] / 10,
+                    new=pid not in base_ids)
 
     xi = [pcard(p, True, i + 1) for i, p in enumerate(xi_raw)]
     bench = [pcard(p, False, 12 + i) for i, p in enumerate(bench_raw)]
-    proj_total = round(sum(c["total"] for c in xi), 1)
+    planned = [dict(m, out_name=players[m["out"]]["web_name"], in_name=players[m["in"]]["web_name"])
+               for r in ledger for m in r["moves"]]
+    gl = states[gw]
     base.update(mode="projected", xi=xi, bench=bench, chip=None,
-                summary={"xpoints": proj_total, "bank": squad.bank / 10, "free_transfers": squad.free_transfers,
+                summary={"xpoints": round(sum(c["total"] for c in xi), 1), "bank": gl["bank"] / 10,
+                         "free_transfers": ledger[gw - nxt]["ft_before"],
                          "pending_transfers": squad.pending_transfers,
                          "blanks": sum(1 for c in xi + bench if not c["fixtures"]),
-                         "doubles": sum(1 for c in xi + bench if len(c["fixtures"]) > 1)})
+                         "doubles": sum(1 for c in xi + bench if len(c["fixtures"]) > 1)},
+                plan={"transfers": planned, "horizon": [nxt, end], "hits": hits,
+                      "base_xp": round(base_xp, 1), "plan_xp": round(plan_xp, 1),
+                      "net": round(plan_xp - base_xp - hits, 1),
+                      "ledger": [{"gw": r["gw"], "ft_before": r["ft_before"], "transfers": r["transfers"],
+                                  "hit": r["hit"], "bank": r["bank"]} for r in ledger if r["gw"] <= max(end, last_move)]})
     return base
+
+
+def candidates(conn_data, client, team_id: int, gw: int, transfers: list[dict], out_id: int,
+               q: str = "", limit: int = 40) -> dict:
+    """Replacement options for `out_id` in `gw` given the plan so far, best projected points first."""
+    boot, fixtures, summaries, ready_gw = conn_data
+    cur, nxt = gw_context(boot["events"])
+    if not nxt <= gw <= 38:
+        raise ValueError(f"gw must be {nxt}-38")
+    players = {e["id"]: e for e in boot["elements"]}
+    teams = {t["id"]: t for t in boot["teams"]}
+    squad = load_squad(client, team_id, boot)
+    scores = recommend.score_players(boot, fixtures, summaries, ready_gw, nxt, 38 - nxt + 1)
+    prior = [t for t in transfers if int(t["gw"]) < gw]
+    states, _ = planner.simulate(squad, players, prior, nxt)
+    st = states[gw - 1] if gw - 1 >= nxt else {"picks": {p.element: p.sell_price for p in squad.picks}, "bank": squad.bank}
+    if out_id not in st["picks"]:
+        raise ValueError("Player is not in the squad at that point")
+    po = players[out_id]
+    budget = st["bank"] + st["picks"][out_id]
+    team_counts: dict[int, int] = {}
+    for e in st["picks"]:
+        if e != out_id:
+            team_counts[players[e]["team"]] = team_counts.get(players[e]["team"], 0) + 1
+    end = min(38, gw + 4)
+    fx = {g: team_fixtures(fixtures, teams, g) for g in range(gw, min(38, gw + 2) + 1)}
+    ql = q.strip().lower()
+    out = []
+    for e, p in players.items():
+        if e in st["picks"] or p["element_type"] != po["element_type"] or p["now_cost"] > budget:
+            continue
+        if team_counts.get(p["team"], 0) >= rules.MAX_PER_TEAM or p.get("status") == "u":
+            continue
+        if ql and ql not in p["web_name"].lower() and ql not in teams[p["team"]]["short_name"].lower():
+            continue
+        sc = scores[e]
+        xp5 = sum(sc.by_gw.get(g, 0) for g in range(gw, end + 1))
+        out.append({"id": e, "name": p["web_name"], "team": teams[p["team"]]["short_name"],
+                    "team_code": p.get("team_code", p["team"]), "price": p["now_cost"] / 10,
+                    "xp_gw": round(sc.by_gw.get(gw, 0), 2), "xp_5": round(xp5, 1), "form": float(p.get("form") or 0),
+                    "selected": p.get("selected_by_percent"), "chance": p.get("chance_of_playing_next_round"),
+                    "news": p.get("news") or "",
+                    "fixtures": [[f["opp"], f["home"], f["fdr"]] for g in fx for f in fx[g].get(p["team"], [])]})
+    out.sort(key=lambda r: -r["xp_5"])
+    cur_out = scores[out_id]
+    return {"out": {"id": out_id, "name": po["web_name"], "sell": st["picks"][out_id] / 10,
+                    "xp_5": round(sum(cur_out.by_gw.get(g, 0) for g in range(gw, end + 1)), 1)},
+            "budget": budget / 10, "window": [gw, end], "candidates": out[:limit]}

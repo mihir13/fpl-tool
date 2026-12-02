@@ -3,12 +3,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, pitch, service
+from . import config, db, pitch, planner, service
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -40,19 +40,31 @@ def create_app(conn=None, client=None) -> FastAPI:
     def api_analysis(team_id: str | None = None, bank: float | None = None, ft: int | None = None):
         return run(team_id or config.TEAM_ID, bank, ft)
 
-    @app.get("/api/pitch")
-    def api_pitch(gw: int | None = None, team_id: str | None = None):
+    def pitch_call(fn, team_id, *args, **kw):
         tid = team_id or config.TEAM_ID
         if not tid:
             raise HTTPException(400, "Set FPL_TEAM_ID or pass ?team_id=")
         try:
-            return pitch.build(service.load_ingested(app.state.conn), app.state.client, int(tid), gw)
+            return fn(service.load_ingested(app.state.conn), app.state.client, int(tid), *args, **kw)
         except service.NoDataError as e:
             raise HTTPException(503, str(e))
-        except ValueError as e:
+        except (ValueError, KeyError, TypeError) as e:   # includes planner.PlanError
             raise HTTPException(400, str(e))
         except FPLError as e:
             raise HTTPException(502, f"FPL API problem: {e}")
+
+    @app.get("/api/pitch")
+    def api_pitch(gw: int | None = None, team_id: str | None = None):
+        return pitch_call(pitch.build, team_id, gw)
+
+    @app.post("/api/pitch")
+    def api_pitch_plan(body: dict = Body(...), team_id: str | None = None):
+        return pitch_call(pitch.build, team_id, body.get("gw"), body.get("transfers") or [])
+
+    @app.post("/api/candidates")
+    def api_candidates(body: dict = Body(...), team_id: str | None = None):
+        return pitch_call(pitch.candidates, team_id, int(body["gw"]), body.get("transfers") or [],
+                          int(body["out"]), body.get("q") or "")
 
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request, team_id: str | None = None):

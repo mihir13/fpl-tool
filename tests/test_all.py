@@ -211,3 +211,45 @@ def test_best_xi_formation_rules():
     c = {k: sum(1 for p in xi if p["pos"] == k) for k in (1, 2, 3, 4)}
     assert len(xi) == 11 and c[1] == 1 and 3 <= c[2] <= 5 and 2 <= c[3] <= 5 and 1 <= c[4] <= 3
     assert bench[0]["pos"] == 1 and len(bench) == 4
+
+
+def test_planner_rules(world):
+    from fpl import planner
+    boot = world["boot"]; players = {e["id"]: e for e in boot["elements"]}
+    ingest.run(world["client"], world["conn"])
+    sq = squad.load_squad(world["client"], 1, boot)
+    sq.bank, sq.free_transfers = 100, 1
+    pick = next(p for p in sq.picks if players[p.element]["element_type"] == 3)
+    pos_pool = [e for e in players.values() if e["element_type"] == 3 and e["id"] not in [p.element for p in sq.picks]
+                and e["team"] not in {players[p.element]["team"] for p in sq.picks}]
+    cand = min(pos_pool, key=lambda e: e["now_cost"])
+    st, led = planner.simulate(sq, players, [{"gw": 14, "out": pick.element, "in": cand["id"]}], 14)
+    assert cand["id"] in st[14]["picks"] and pick.element not in st[15]["picks"]
+    assert led[0]["hit"] == 0 and led[1]["ft_before"] == 1          # used the free one, +1 next GW
+    assert led[2]["ft_before"] == 2
+    two = [{"gw": 14, "out": pick.element, "in": cand["id"]}]
+    with pytest.raises(planner.PlanError):
+        planner.simulate(sq, players, [{"gw": 14, "out": 999999, "in": cand["id"]}], 14)
+    with pytest.raises(planner.PlanError):
+        planner.simulate(sq, players, [{"gw": 3, "out": pick.element, "in": cand["id"]}], 14)
+    sq.bank = 0
+    pricey = max(pos_pool, key=lambda e: e["now_cost"])
+    if pricey["now_cost"] > pick.sell_price:
+        with pytest.raises(planner.PlanError):
+            planner.simulate(sq, players, [{"gw": 14, "out": pick.element, "in": pricey["id"]}], 14)
+
+
+def test_plan_api_and_candidates(world):
+    ingest.run(world["client"], world["conn"])
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    base = tc.get("/api/pitch", params={"team_id": 1, "gw": 16}).json()
+    assert base["plan"]["transfers"] == [] and base["plan"]["net"] == 0
+    out = base["xi"][5]
+    c = tc.post("/api/candidates", params={"team_id": 1}, json={"gw": 16, "transfers": [], "out": out["id"]}).json()
+    assert c["candidates"] and all(x["price"] <= c["budget"] for x in c["candidates"])
+    pick = c["candidates"][0]
+    r = tc.post("/api/pitch", params={"team_id": 1}, json={"gw": 17, "transfers": [{"gw": 16, "out": out["id"], "in": pick["id"]}]})
+    d = r.json()
+    assert r.status_code == 200 and d["plan"]["transfers"][0]["in_name"] and pick["id"] in [p["id"] for p in d["xi"] + d["bench"]]
+    bad = tc.post("/api/pitch", params={"team_id": 1}, json={"gw": 17, "transfers": [{"gw": 16, "out": 1, "in": 2}]})
+    assert bad.status_code == 400

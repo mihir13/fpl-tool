@@ -53,6 +53,13 @@ table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;border-bottom:1p
 dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:16px;max-width:380px;width:92vw}
 dialog::backdrop{background:rgba(0,0,0,.55)}dialog h3{margin:0 0 4px}dialog button{float:right;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer}
 .fxl span{display:inline-block;border-radius:5px;padding:1px 7px;margin:2px 4px 2px 0;font-weight:650;font-size:12px}
+.pl.new .nm{background:var(--acc);color:#000}
+.btn{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}
+.btn.pri{background:var(--acc);color:#000;border:0;font-weight:650}.btn.sm{padding:1px 8px}
+.cand{display:grid;grid-template-columns:1fr auto auto;gap:2px 10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;color:inherit;font:inherit;text-align:left}
+.cand:hover{background:var(--bg)}.cand .sub{grid-column:1/-1;font-size:12px}
+#pdlg{max-width:520px}#pdlg .list{max-height:55vh;overflow:auto;margin-top:8px}#pdlg input{width:100%;font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.net{font-size:20px;font-weight:700}.pos{color:var(--acc)}.neg{color:var(--bad)}
 </style></head><body>
 <div class="wrap">
 <header>
@@ -65,12 +72,13 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h3{margin:0 0 4px}dialog butt
 <div id="err"></div>
 <div class="grid">
   <div><div class="pitch" id="pitch"></div><div class="bench"><div class="lbl">Bench</div><div class="row" id="bench"></div></div></div>
-  <div><div class="card" id="sum"></div><div class="card" id="plist"></div></div>
+  <div><div class="card" id="sum"></div><div class="card" id="plan"></div><div class="card" id="plist"></div></div>
 </div>
 </div>
-<dialog id="dlg"></dialog>
+<dialog id="dlg"></dialog><dialog id="pdlg"></dialog>
 <script>
-const TEAM="{{ team_id }}";
+let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";   // raw file preview: no server-side render
+let plan=JSON.parse(localStorage.getItem("fpl-plan")||"[]");const savePlan=()=>localStorage.setItem("fpl-plan",JSON.stringify(plan));
 const FDR={1:["#375523","#fff"],2:["#00fc7a","#000"],3:["#e7e7e7","#000"],4:["#ff1751","#fff"],5:["#80072d","#fff"]};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -91,7 +99,7 @@ function player(p,mode){
   const flag=p.status!=="a"||(p.chance!=null&&p.chance<100)?`<div class="fl ${p.chance===0||["i","s","u"].includes(p.status)?"r":"y"}">!</div>`:"";
   const cv=p.captain?`<div class="cv c">C</div>`:p.vice?`<div class="cv v">V</div>`:"";
   const sb=p.sub?`<div class="sb ${p.sub}">${p.sub==="in"?"▲":"▼"}</div>`:"";
-  return `<button class="pl" data-id="${p.id}" aria-label="${esc(p.name)}">${cv}${sb}${flag}${badge(p,mode)}${shirt(p.team_code)}<div class="nm">${esc(p.name)}</div>${fx(p)}</button>`}
+  return `<button class="pl ${p.new?"new":""}" data-id="${p.id}" aria-label="${esc(p.name)}">${cv}${sb}${flag}${badge(p,mode)}${shirt(p.team_code)}<div class="nm">${esc(p.name)}</div>${fx(p)}</button>`}
 function open(id){
   const p=[...data.xi,...data.bench].find(x=>x.id===id);if(!p)return;
   const st=Object.entries(p.stats||{}).map(([k,v])=>`${k.replace(/_/g," ")}: ${v}`).join(", ");
@@ -100,6 +108,7 @@ function open(id){
   <span class="mut">Form</span><b>${p.form}</b><span class="mut">Selected by</span><b>${esc(p.selected)}%</b>
   ${p.xp!=null?`<span class="mut">Projected GW${data.gw}</span><b>${p.xp.toFixed(2)}</b>`:""}
   ${p.pts!=null?`<span class="mut">GW${data.gw} points</span><b>${p.pts}${p.minutes!=null?` (${p.minutes}')`:""}</b>`:""}</div>
+  ${p.starter!==undefined&&data.mode==="projected"?`<p><button class="btn pri" id="tout" data-id="${p.id}">Transfer out for GW${data.gw}…</button></p>`:""}
   ${st?`<p class="mut">${esc(st)}</p>`:""}${p.news?`<p style="color:var(--warn)">${esc(p.news)}</p>`:""}
   <div class="fxl">${p.fixtures.map(f=>{const[c,t]=FDR[f.fdr]||FDR[3];return `<span style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})${f.score?" "+f.score:""}</span>`}).join("")||'<span class="mut">Blank gameweek</span>'}</div>`;
   $("dlg").showModal()}
@@ -115,31 +124,74 @@ function render(){
     return `<button class="gwb ${g.gw===d.gw?"sel":""} ${g.current?"cur":""} ${fut?"fut":""}" data-gw="${g.gw}"><small>GW${g.gw}</small><b>${g.points??"·"}</b></button>`}).join("");
   const sel=document.querySelector(".gwb.sel");if(sel)sel.scrollIntoView({inline:"center",block:"nearest"});
   const s=d.summary;let kv;
-  if(mode==="projected")kv=[["Projected XI points",s.xpoints],["Bank","£"+s.bank.toFixed(1)+"m"],["Free transfers (now)",s.free_transfers],["Blank / double players",`${s.blanks} / ${s.doubles}`]];
+  if(mode==="projected")kv=[["Projected XI points",s.xpoints],["Bank","£"+s.bank.toFixed(1)+"m"],["Free transfers",s.free_transfers],["Blank / double players",`${s.blanks} / ${s.doubles}`]];
   else kv=[["Points",s.points+(s.hit?` (−${s.hit} hit)`:"")],["GW average",d.average??"–"],["Highest",d.highest??"–"],["GW rank",s.rank?.toLocaleString()],["Overall rank",s.overall_rank?.toLocaleString()],["Total points",s.total_points],["Bench points",s.bench_points],["Transfers",s.transfers],["Bank","£"+s.bank.toFixed(1)+"m"],["Squad value","£"+s.value.toFixed(1)+"m"]];
   $("sum").innerHTML=`<h3>Gameweek ${d.gw}</h3><div class="kv">${kv.map(([a,b])=>`<span class="mut">${a}</span><b>${b}</b>`).join("")}</div>
   <p class="mut" style="margin:10px 0 0">Deadline ${fmtDate(d.deadline,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})} <span id="cd"></span></p>`;
   const all=[...d.xi,...d.bench];
   $("plist").innerHTML=`<h3>Players</h3><table><tr><th>Player</th><th class="num">${mode==="projected"?"xP":"Pts"}</th><th>Fixture</th></tr>${all.map(p=>`<tr><td>${esc(p.name)}${p.captain?" (C)":p.vice?" (V)":""}${p.starter?"":' <span class="mut">bench</span>'}</td><td class="num">${mode==="projected"?p.xp.toFixed(1):(p.pts??"–")}</td><td class="mut">${p.fixtures.map(f=>esc(f.opp)+(f.home?" (H)":" (A)")+(f.score?" "+f.score:"")).join(", ")||"blank"}</td></tr>`).join("")}</table>`;
+  renderPlan();
   clearInterval(timer);
   const tick=()=>{const ms=new Date(d.deadline)-new Date();const el=$("cd");if(!el)return;
     el.textContent=ms>0?`· in ${Math.floor(ms/864e5)}d ${Math.floor(ms/36e5)%24}h ${Math.floor(ms/6e4)%60}m`:"· passed"};
   tick();timer=setInterval(tick,30000);
 }
+
+function renderPlan(){
+  const d=data,pl=d.plan;
+  if(d.mode!=="projected"&&!plan.length){$("plan").style.display="none";return}
+  $("plan").style.display="";
+  if(!plan.length){$("plan").innerHTML=`<h3>Planner</h3><p class="mut" style="margin:0">Pick a future gameweek, tap a player and choose <b>Transfer out</b> to plan moves. Free transfers, hits and budget are tracked for you.</p>`;return}
+  if(!pl){$("plan").innerHTML=`<h3>Your plan</h3><p class="mut" style="margin:0 0 8px">${plan.length} planned transfer(s). Open a future gameweek to see their effect.</p><button class="btn" id="reset">Reset plan</button>`;return}
+  const nm=pl.transfers;
+  const net=pl?pl.net:0;
+  $("plan").innerHTML=`<h3>Your plan</h3>
+  ${pl?`<div class="net ${net>=0?"pos":"neg"}">${net>=0?"+":""}${net} pts <span class="mut" style="font-size:12px;font-weight:400">net over GW${pl.horizon[0]}–${pl.horizon[1]}${pl.hits?` · includes −${pl.hits} hits`:""}</span></div>
+  <p class="mut" style="margin:2px 0 8px">Projected ${pl.plan_xp} vs ${pl.base_xp} with no changes</p>`:""}
+  <table>${plan.map((t,i)=>{const m=nm.find(x=>x.gw===t.gw&&x.out===t.out&&x.in===t.in)||{};
+    return `<tr><td>GW${t.gw}</td><td>${esc(m.out_name||"#"+t.out)} → <b>${esc(m.in_name||"#"+t.in)}</b></td><td class="num"><button class="btn sm" data-rm="${i}" aria-label="Remove transfer">✕</button></td></tr>`}).join("")}</table>
+  ${pl?`<table style="margin-top:8px"><tr><th>GW</th><th class="num">FT</th><th class="num">Moves</th><th class="num">Hit</th><th class="num">Bank</th></tr>${pl.ledger.map(r=>`<tr><td>${r.gw}</td><td class="num">${r.ft_before}</td><td class="num">${r.transfers}</td><td class="num ${r.hit?"neg":""}">${r.hit?"−"+r.hit:"–"}</td><td class="num">£${r.bank.toFixed(1)}m</td></tr>`).join("")}</table>`:""}
+  <p style="margin:10px 0 0"><button class="btn" id="reset">Reset plan</button></p>`;
+}
+async function post(url,body){
+  const r=await fetch(url+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);return j}
+let pctx=null;
+async function picker(out,q=""){
+  pctx={out};
+  try{
+    const c=await post("/api/candidates",{gw:data.gw,transfers:plan,out,q});
+    $("pdlg").innerHTML=`<form method="dialog"><button>Close</button></form><h3>Replace ${esc(c.out.name)} <span class="mut">GW${data.gw}</span></h3>
+    <p class="mut" style="margin:0 0 8px">Budget £${c.budget.toFixed(1)}m · sells for £${c.out.sell.toFixed(1)}m · ${esc(c.out.name)} projects ${c.out.xp_5} over GW${c.window[0]}–${c.window[1]}</p>
+    <input id="pq" placeholder="Search name or club" value="${esc(q)}" autocomplete="off">
+    <div class="list">${c.candidates.map(x=>{const d=x.xp_5-c.out.xp_5;return `<button class="cand" data-in="${x.id}"><span><b>${esc(x.name)}</b> <span class="mut">${esc(x.team)}</span></span><span>£${x.price.toFixed(1)}m</span><b class="${d>=0?"pos":"neg"}">${d>=0?"+":""}${d.toFixed(1)}</b>
+      <span class="sub mut fxl">${x.fixtures.map(f=>{const[c2,t]=FDR[f[2]]||FDR[3];return `<span style="background:${c2};color:${t};padding:0 5px;margin:0 3px 0 0;font-size:11px">${esc(f[0])} ${f[1]?"H":"A"}</span>`}).join("")} · form ${x.form} · ${esc(x.selected)}%${x.news?` · <span style="color:var(--warn)">${esc(x.news)}</span>`:""}</span></button>`}).join("")||'<p class="mut">No affordable replacements.</p>'}</div>`;
+    if(!$("pdlg").open)$("pdlg").showModal();
+    const inp=$("pq");inp.focus();inp.setSelectionRange(q.length,q.length);
+    let t;inp.oninput=()=>{clearTimeout(t);t=setTimeout(()=>picker(out,inp.value),250)};
+  }catch(e){alert(e.message)}
+}
 async function load(g){
   $("err").innerHTML="";document.body.style.cursor="progress";
   try{
-    const r=await fetch(`/api/pitch?${g?`gw=${g}&`:""}${TEAM?`team_id=${encodeURIComponent(TEAM)}`:""}`);
-    if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.statusText);
-    data=await r.json();gw=data.gw;history.replaceState(null,"",`#gw=${gw}`);render();
+    if(plan.length)data=await post("/api/pitch",{gw:g||null,transfers:plan});
+    else{const r=await fetch(`/api/pitch?${g?`gw=${g}&`:""}${TEAM?`team_id=${encodeURIComponent(TEAM)}`:""}`);
+      if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.statusText);data=await r.json()}
+    gw=data.gw;history.replaceState(null,"",`#gw=${gw}`);render();
     if(!$("chips").children.length||true){const m=data.summary;
       $("chips").innerHTML=`<span class="chip">Next GW <b>${data.next_gw}</b></span><span class="chip">Bank <b>£${(data.bank_now??m.bank).toFixed(1)}m</b></span><span class="chip">Free transfers <b>${data.free_transfers_now??m.free_transfers??"–"}</b></span>`}
-  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
+  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}${plan.length?' <button class="btn sm" id="reset">Reset plan</button>':""}</div>`}
   finally{document.body.style.cursor=""}
 }
 $("prev").onclick=()=>load(gw-1);$("next").onclick=()=>load(gw+1);
 $("strip").onclick=e=>{const b=e.target.closest(".gwb");if(b)load(Number(b.dataset.gw))};
-document.addEventListener("click",e=>{const b=e.target.closest(".pl");if(b)open(Number(b.dataset.id))});
+document.addEventListener("click",e=>{
+  const b=e.target.closest(".pl");if(b)return open(Number(b.dataset.id));
+  const t=e.target.closest("#tout");if(t){$("dlg").close();return picker(Number(t.dataset.id))}
+  const c=e.target.closest(".cand");if(c&&pctx){plan.push({gw:data.gw,out:pctx.out,in:Number(c.dataset.in)});savePlan();$("pdlg").close();return load(data.gw)}
+  const rm=e.target.closest("[data-rm]");if(rm){plan.splice(Number(rm.dataset.rm),1);savePlan();return load(data.gw)}
+  if(e.target.closest("#reset")){plan=[];savePlan();load(gw)}
+});
 document.addEventListener("keydown",e=>{if($("dlg").open)return;if(e.key==="ArrowLeft"&&gw>1)load(gw-1);if(e.key==="ArrowRight"&&gw<38)load(gw+1)});
 load(gw);
 if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js");
