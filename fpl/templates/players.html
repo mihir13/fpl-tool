@@ -131,10 +131,13 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("click",e=>{if(e.target.id==="clr"&&ALL){["q","pos","team","maxp"].forEach(i=>$(i).value="");$("mine").checked=$("fit").checked=false;renderAll();return}const b=e.target.closest("#pp .pb");if(b&&ALL){$("pos").value=b.dataset.p;renderAll()}});
 ["q","pos","team","maxp","mine","fit"].forEach(i=>$(i).oninput=$(i).onchange=()=>ALL&&renderAll());
-(async()=>{
-  try{ALL=await get("/api/players?"+Q);$("sub").textContent=`projections for GW${ALL.horizon[0]}–${ALL.horizon[1]}`;
-    $("team").innerHTML+=ALL.teams.map(t=>`<option>${esc(t)}</option>`).join("");loadF();{const qq=new URLSearchParams(location.search).get("q");if(qq){$("q").value=qq;$("pos").value="";$("team").value="";$("mine").checked=false;$("fit").checked=false;$("maxp").value=""}}renderAll();
-  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
-  show(TAB);
-})();
+let _first=true;
+function initAll(j){
+  ALL=j;$("sub").textContent=`projections for GW${ALL.horizon[0]}–${ALL.horizon[1]}`;
+  if(_first){$("team").innerHTML+=ALL.teams.map(t=>`<option>${esc(t)}</option>`).join("");loadF();{const qq=new URLSearchParams(location.search).get("q");if(qq){$("q").value=qq;$("pos").value="";$("team").value="";$("mine").checked=false;$("fit").checked=false;$("maxp").value=""}}}
+  _first=false;renderAll();
+}
+show(TAB);
+FPL.swr("/api/players?"+Q,initAll).catch(e=>{$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`});
+
 </script></body></html>

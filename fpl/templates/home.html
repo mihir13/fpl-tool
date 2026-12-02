@@ -110,16 +110,12 @@ function hero(d){
 function render(d){
   D=d;
   $("hero").innerHTML=hero(d);
-  const tick=()=>{const el=$("cdv");if(el)el.textContent=FPL.fmtLeft(new Date(d.deadline)-Date.now())};tick();setInterval(tick,30000);
+  const tick=()=>{const el=$("cdv");if(el)el.textContent=FPL.fmtLeft(new Date(d.deadline)-Date.now())};tick();clearInterval(window._cd);window._cd=setInterval(tick,30000);
   const todo=`<div class="stack todo-col"><div class="card" style="padding:12px 16px"><b style="font-size:16px">${esc(d.headline)}</b></div>${d.steps.map(s=>stepCard(s,d)).join("")}</div>`;
   const team=`<div class="stack">${d.live?liveCard(d.live):""}${lineupCard(d)}</div>`;
   $("grid").innerHTML=team+todo;
 }
 document.addEventListener("click",e=>{const b=e.target.closest("[data-apply]");if(!b)return;
   const s=D.steps.find(x=>x.id===b.dataset.apply);applySteps(D.next_gw,[s.apply]);location.href=`/team#gw=${D.next_gw}`});
-(async()=>{
-  try{const r=await fetch("/api/home"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""));
-    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);render(j);
-  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
-})();
+FPL.swr("/api/home"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""),render).catch(e=>{$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`});
 </script></body></html>

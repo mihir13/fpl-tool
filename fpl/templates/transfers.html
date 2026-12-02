@@ -32,9 +32,5 @@ function render(d){
   const start=d.start?`<div class="card"><div class="gwh"><h2>GW1 · starting squad</h2></div><div class="start">${d.start.map(p=>`<a class="who" href="/players?q=${encodeURIComponent(p.name)}" style="text-decoration:none;color:inherit;width:150px">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.team)} ${p.pos}</span></span></a>`).join("")}</div></div>`:"";
   $("list").innerHTML=(groups||`<div class="card"><p class="empty" style="margin:0">No transfers yet.</p></div>`)+start;
 }
-(async()=>{
-  try{const r=await fetch("/api/transfers"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""));
-    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);render(j);
-  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
-})();
+FPL.swr("/api/transfers"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""),render).catch(e=>{$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`});
 </script></body></html>

@@ -57,15 +57,25 @@
   document.addEventListener("click",e=>{if(e.target.closest("#gear"))drawer()});
   if(location.hash==="#settings"){history.replaceState(null,"",location.pathname+location.search);addEventListener("DOMContentLoaded",drawer)}
   // ---- player photos / club badges (official Premier League CDN; falls back to a shirt silhouette) ----
-  const PH="https://resources.premierleague.com/premierleague25/photos/players/",BD="https://resources.premierleague.com/premierleague/badges/";
+  const PH="/img/p/",BD="/img/b/";
   const M=window.META||{p:{},t:{}};
   const shirt=`data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M16 6 6 12l4 10 5-2v22h18V20l5 2 4-10-10-6c-1 4-4 6-8 6s-7-2-8-6z" fill="#7b8494"/></svg>')}`;
   const fb="this.onerror=null;this.src='"+shirt+"'";
   // size: s = 40px thumbnail, l = 110x140 portrait
   const av=(id,size,cls)=>{const m=M.p[id];if(!m||!m[0])return `<img class="av ${size||"s"} ${cls||""}" src="${shirt}" alt="">`;
-    return `<img class="av ${size||"s"} ${cls||""}" src="${PH}${size==="l"?"110x140":"40x40"}/${m[0]}.png" alt="" loading="lazy" onerror="${fb}">`};
-  const badge=(code,cls)=>code==null?"":`<img class="bd ${cls||""}" src="${BD}50/t${code}.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+    return `<img class="av ${size||"s"} ${cls||""}" src="${PH}${m[0]}" alt="" loading="lazy" onerror="${fb}">`};
+  const badge=(code,cls)=>code==null?"":`<img class="bd ${cls||""}" src="${BD}${code}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
   const badgeOf=id=>{const m=M.p[id];return m?badge(m[1]):""};
   const badgeShort=s=>badge(M.t[s]);
-  window.FPL={esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt};
+  // stale-while-revalidate for page data: paint the last good copy instantly, then refresh from the server
+  async function swr(url,render){
+    const key="fpl-c:"+url;let old=null,oldS=null;
+    try{oldS=localStorage.getItem(key);old=oldS&&JSON.parse(oldS)}catch(e){}
+    if(old)try{render(old,true)}catch(e){old=null;oldS=null}
+    const r=await fetch(url),j=await r.json().catch(()=>({}));
+    if(!r.ok){if(old)return;throw new Error(j.detail||r.statusText)}
+    const sj=JSON.stringify(j);
+    if(sj!==oldS){render(j,false);try{localStorage.setItem(key,sj)}catch(e){}}
+  }
+  window.FPL={esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr};
 })();

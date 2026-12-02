@@ -8,11 +8,11 @@ import time
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, Response, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import transfers as transfersmod, config, db, home, ingest, media, live, news, pitch, players, squad as squadmod, planner, prices, service, strategy, ticker
+from . import imgcache, transfers as transfersmod, config, db, home, ingest, media, live, news, pitch, players, squad as squadmod, planner, prices, service, strategy, ticker
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -32,11 +32,27 @@ def create_app(conn=None, client=None) -> FastAPI:
         try:
             tid = config.TEAM_ID
             if tid:
-                home.build(service.load_ingested(app.state.conn), app.state.client, int(tid),
-                           last_ingest=db.get_meta(app.state.conn, "last_ingest"))
+                d = home.build(service.load_ingested(app.state.conn), app.state.client, int(tid),
+                               last_ingest=db.get_meta(app.state.conn, "last_ingest"))
+                m = json.loads(media.meta_json(app.state.conn))
+                for p in d.get("lineup", []):                       # warm the image cache for your squad + all badges
+                    imgcache.get("p", (m["p"].get(str(p["id"])) or [""])[0])
+                for code in set(m["t"].values()):
+                    imgcache.get("b", str(code))
         except Exception:
             log.info("prewarm skipped", exc_info=True)
     threading.Thread(target=_prewarm, daemon=True).start()
+    from starlette.middleware.gzip import GZipMiddleware
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+    @app.get("/img/{kind}/{code}")
+    def img(kind: str, code: str):
+        code = code.rsplit(".", 1)[0]
+        hit = imgcache.get(kind, code)
+        if not hit:
+            raise HTTPException(404, "no image")
+        return Response(hit[0], media_type=hit[1], headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 
     def run(team_id, bank, ft):

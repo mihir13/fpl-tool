@@ -112,12 +112,22 @@ def latest_snapshot(conn, name, key=""):
     return data
 
 
+_ALL: dict = {}
+
+
 def all_latest(conn, name):
-    """{key: data} using each key's most recent snapshot."""
+    """{key: data} using each key's most recent snapshot. Parsed once per refresh, not once per request."""
+    sig = conn.execute("SELECT COUNT(*), MAX(fetched_at) FROM snapshots WHERE name=?", (name,)).fetchone()
+    k = (id(conn), name)
+    hit = _ALL.get(k)
+    if hit and hit[0] == tuple(sig):
+        return hit[1]
     rows = conn.execute("SELECT key, body FROM snapshots s WHERE name=? AND day="
                         "(SELECT MAX(day) FROM snapshots WHERE name=s.name AND key=s.key)",
                         (name,)).fetchall()
-    return {k: json.loads(b) for k, b in rows}
+    data = {k2: json.loads(b) for k2, b in rows}
+    _ALL[k] = (tuple(sig), data)
+    return data
 
 
 def set_meta(conn, k, v):
