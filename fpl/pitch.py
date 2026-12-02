@@ -154,6 +154,7 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
                              "hit": eh["event_transfers_cost"], "transfers": eh["event_transfers"],
                              "bench_points": eh["points_on_bench"], "rank": eh["rank"],
                              "overall_rank": eh["overall_rank"], "total_points": eh["total_points"],
+                             "prev_overall_rank": (hrows.get(gw - 1) or {}).get("overall_rank"),
                              "bank": eh["bank"] / 10, "value": eh["value"] / 10})
         return base
 

@@ -5,10 +5,28 @@
 <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
 <link rel="icon" href="/static/icon.svg">
 <style>
+.tiles.t4{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:800px){.tiles.t4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{position:relative;overflow:hidden}.tile .ic{position:absolute;right:12px;top:10px;font-size:24px}.tile small{display:block;color:var(--mut);font-size:12px}
+.tile.blue{border-color:#2d5fa8;background:linear-gradient(135deg,rgba(77,153,255,.22),rgba(77,153,255,.03))}.tile.blue .v{color:#6db3ff}
+.tile.green{border-color:#1f7a4a;background:linear-gradient(135deg,rgba(0,255,135,.17),rgba(0,255,135,.02))}.tile.green .v{color:var(--acc)}
+.tile.red{border-color:#a3263f;background:linear-gradient(135deg,rgba(255,92,122,.22),rgba(255,92,122,.03))}.tile.red .v{color:#ff7d92}
+.tile.amber{border-color:#8a6a00;background:linear-gradient(135deg,rgba(255,196,0,.20),rgba(255,196,0,.03))}.tile.amber .v{color:#ffc400}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:12px 0}@media(max-width:800px){.two{grid-template-columns:1fr}}
+.spot h3{margin:0 0 6px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px}
+.spot .big{font-size:26px;font-weight:800}
+.chart{display:flex;align-items:stretch;gap:4px;height:110px;position:relative}
+.chart .col{flex:1;display:flex;flex-direction:column;align-items:center;min-width:14px}
+.chart .up,.chart .dn{flex:1;width:100%;display:flex}.chart .up{align-items:flex-end}.chart .dn{align-items:flex-start}
+.chart .b{width:100%;border-radius:3px}.chart .b.p{background:var(--acc)}.chart .b.n{background:var(--bad)}
+.chart .x{position:absolute;left:0;right:0;top:50%;border-top:1px solid var(--line)}
+.axis{display:flex;gap:4px}.axis span{flex:1;text-align:center;font-size:10px;color:var(--mut);min-width:14px}
 .gw{margin-bottom:12px}.gwh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.gwh h2{margin:0;font-size:16px}
+.gwh .net{font-size:18px;font-weight:800}
 .mv{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr) 64px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
-.mv .arr{color:var(--mut);text-align:center}.mv .g{text-align:right;font-weight:700}
+.mv .arr{color:var(--mut);text-align:center}.mv .g{text-align:right;font-weight:800;border-radius:8px;padding:3px 6px}
+.mv .g.pos{background:rgba(0,255,135,.15)}.mv .g.neg{background:rgba(255,92,122,.15)}
 .mv .who span.mut{display:block}
+.pos{color:var(--acc)}.neg{color:var(--bad)}
 .start{display:flex;flex-wrap:wrap;gap:12px}
 @media(max-width:640px){.mv{grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr)}.mv .g{grid-column:1/-1;text-align:left}}
 </style></head><body>
@@ -16,7 +34,7 @@
 <script src="/static/app.js?v={{ v }}"></script>
 <div class="page">
 <div class="ph"><h1>Transfers</h1><span class="sub" id="sub"></span></div>
-<div id="err"></div><div id="tiles"></div><div id="list" class="stack"></div>
+<div id="err"></div><div id="tiles"></div><div id="highlights"></div><div id="list" class="stack"></div>
 </div>
 <script>
 let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
@@ -24,11 +42,28 @@ const $=id=>document.getElementById(id),esc=FPL.esc;
 const sgn=n=>(n>0?"+":"")+n;
 const when=t=>new Date(t).toLocaleString([],{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 const side=(p,label)=>`<a class="who" href="/players?q=${encodeURIComponent(p.name)}" style="text-decoration:none;color:inherit">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b><span class="mut">${FPL.badgeOf(p.id)} ${esc(p.team)} ${p.pos} · ${label} £${p.price.toFixed(1)}m</span></span></a>`;
+function spot(title,m,g){
+  if(!m)return "";
+  return `<div class="card spot"><h3>${title}</h3><div class="mv" style="border:0;padding:0">${side(m.out,"sold")}<span class="arr">→</span>${side(m.in,"bought")}<span></span></div><div class="big ${m.gain>=0?"pos":"neg"}" style="margin-top:6px">${sgn(m.gain)} pts <span class="mut" style="font-size:13px;font-weight:500">GW${g}</span></div></div>`}
 function render(d){
   $("sub").textContent=`GW1 to GW${d.current_gw}`;
-  const t=d.totals;
-  $("tiles").innerHTML=`<div class="tiles"><div class="tile"><div class="k">Transfers</div><div class="v">${t.transfers}</div></div><div class="tile"><div class="k">Points taken in hits</div><div class="v">${t.hits?"−"+t.hits:"0"}</div></div><div class="tile"><div class="k">Points gained vs. keeping the old player</div><div class="v ${t.gain>=0?"pos":"neg"}">${sgn(t.gain)}</div></div></div>`;
-  const groups=d.groups.map(g=>`<div class="card gw"><div class="gwh"><h2>GW${g.gw}</h2>${g.chip?`<span class="tag good">${esc(g.chip)}</span>`:""}${g.hit?`<span class="tag bad">−${g.hit} hit</span>`:""}<span class="mut">${g.moves.length} transfer${g.moves.length>1?"s":""}</span><span style="flex:1"></span><b class="${g.gain>=0?"pos":"neg"}">${sgn(g.gain)} pts</b></div>${g.moves.map(m=>`<div class="mv">${side(m.out,"sold")}<span class="arr">→</span>${side(m.in,"bought")}<span class="g ${m.gain>=0?"pos":"neg"}" title="${when(m.time)}">${sgn(m.gain)}</span></div>`).join("")}</div>`).join("");
+  const t=d.totals,gs=d.groups.slice().sort((a,b)=>a.gw-b.gw);
+  const all=gs.flatMap(g=>g.moves.map(m=>({...m,gw:g.gw})));
+  const best=all.slice().sort((a,b)=>b.gain-a.gain)[0],worst=all.slice().sort((a,b)=>a.gain-b.gain)[0];
+  const good=all.filter(m=>m.gain>0).length,net=t.gain-t.hits;
+  const chips=gs.filter(g=>g.chip).length;
+  const spend=all.reduce((a,m)=>a+(m.in.price-m.out.price),0);
+  const price=all.reduce((a,m)=>a+((m.in.now-m.in.price)-(m.out.now-m.out.price)),0);
+  const avgGW=gs.length?(t.transfers/gs.length).toFixed(1):"0";
+  $("tiles").innerHTML=`<div class="tiles t4">
+   <div class="tile blue"><span class="ic">🔄</span><div class="k">Transfers made</div><div class="v">${t.transfers}</div><small>${gs.length} gameweek${gs.length===1?"":"s"} · ${avgGW} per GW${chips?` · ${chips} chip week${chips>1?"s":""}`:""}</small></div>
+   <div class="tile ${net>=0?"green":"red"}"><span class="ic">📈</span><div class="k">Net points gained</div><div class="v">${sgn(net)}</div><small>${sgn(t.gain)} from moves${t.hits?`, −${t.hits} in hits`:", no hits"}</small></div>
+   <div class="tile amber"><span class="ic">🎯</span><div class="k">Hit rate</div><div class="v">${all.length?Math.round(good/all.length*100):0}%</div><small>${good} of ${all.length} moves paid off</small></div>
+   <div class="tile ${price>=0?"green":"red"}"><span class="ic">💷</span><div class="k">Value change</div><div class="v">${price>=0?"+":"−"}£${Math.abs(price).toFixed(1)}m</div><small>${spend>=0?"spent":"freed"} £${Math.abs(spend).toFixed(1)}m on swaps</small></div></div>`;
+  const mx=Math.max(1,...gs.map(g=>Math.abs(g.gain)));
+  const chart=gs.length?`<div class="card"><h3 style="margin:0 0 8px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px">Points gained per gameweek</h3><div class="chart"><div class="x"></div>${gs.map(g=>`<div class="col" title="GW${g.gw}: ${sgn(g.gain)} pts (${g.moves.length} transfers)"><div class="up">${g.gain>0?`<div class="b p" style="height:${g.gain/mx*100}%"></div>`:""}</div><div class="dn">${g.gain<0?`<div class="b n" style="height:${-g.gain/mx*100}%"></div>`:""}</div></div>`).join("")}</div><div class="axis">${gs.map(g=>`<span>${g.gw}</span>`).join("")}</div></div>`:"";
+  $("highlights").innerHTML=all.length?`<div class="two">${spot("Best transfer",best,best.gw)}${spot("Worst transfer",worst,worst.gw)}</div>${chart}`:"";
+  const groups=gs.slice().reverse().map(g=>{const gn=g.gain-g.hit;return `<div class="card gw"><div class="gwh"><h2>GW${g.gw}</h2>${g.chip?`<span class="tag good">${esc(g.chip)}</span>`:""}${g.hit?`<span class="tag bad">−${g.hit} hit</span>`:""}<span class="mut">${g.moves.length} transfer${g.moves.length>1?"s":""}</span><span style="flex:1"></span><span class="net ${gn>=0?"pos":"neg"}">${sgn(gn)} pts</span></div>${g.moves.map(m=>`<div class="mv">${side(m.out,"sold")}<span class="arr">→</span>${side(m.in,"bought")}<span class="g ${m.gain>=0?"pos":"neg"}" title="${when(m.time)}">${sgn(m.gain)}</span></div>`).join("")}</div>`}).join("");
   const start=d.start?`<div class="card"><div class="gwh"><h2>GW1 · starting squad</h2></div><div class="start">${d.start.map(p=>`<a class="who" href="/players?q=${encodeURIComponent(p.name)}" style="text-decoration:none;color:inherit;width:150px">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.team)} ${p.pos}</span></span></a>`).join("")}</div></div>`:"";
   $("list").innerHTML=(groups||`<div class="card"><p class="empty" style="margin:0">No transfers yet.</p></div>`)+start;
 }

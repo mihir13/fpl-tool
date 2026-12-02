@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import threading
 import logging
 import time
@@ -23,6 +24,10 @@ TTL = {  # seconds
     "event": 120,         # live points
     "event-status": 120,
 }
+
+
+FOREVER = 10 * 365 * 86400
+_IMMUTABLE = re.compile(r"^(?:event/(\d+)/live/|entry/\d+/event/(\d+)/picks/)$")   # fixed once their GW is final
 
 
 class FPLError(RuntimeError):
@@ -65,11 +70,30 @@ class FPLClient:
         tmp.write_text(json.dumps({"fetched_at": self._clock(), "data": data}))
         tmp.replace(f)
 
+    def _finished_gws(self) -> set:
+        """GWs that are finished and checked, read from the cached bootstrap (never hits the network)."""
+        now = self._clock()
+        memo = getattr(self, "_fin", None)
+        if memo and now - memo[0] < 60:
+            return memo[1]
+        c = self._read_cache("bootstrap-static/")
+        done = {e["id"] for e in (c[1].get("events", []) if c else []) if e.get("finished") and e.get("data_checked")}
+        self._fin = (now, done)
+        return done
+
+    def _default_ttl(self, path: str) -> float:
+        m = _IMMUTABLE.match(path)
+        if m:
+            gw = int(m.group(1) or m.group(2))
+            if gw in self._finished_gws():
+                return FOREVER      # a finished gameweek never changes: fetch once, then serve from disk
+        return TTL.get(path.split("/")[0], 600)
+
     # -- http ----------------------------------------------------------
     def get(self, path: str, ttl: float | None = None, force: bool = False):
         path = path.lstrip("/")
         if ttl is None:
-            ttl = TTL.get(path.split("/")[0], 600)
+            ttl = self._default_ttl(path)
         cached = self._read_cache(path)
         if cached and not force and self._clock() - cached[0] < ttl:
             return cached[1]

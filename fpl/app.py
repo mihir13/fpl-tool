@@ -263,6 +263,10 @@ def create_app(conn=None, client=None) -> FastAPI:
     def api_home(team_id: str | None = None):
         return pitch_call(home.build, team_id, last_ingest=db.get_meta(app.state.conn, "last_ingest"))
 
+    @app.get("/strategy", response_class=HTMLResponse)
+    def strategy_page(request: Request, team_id: str | None = None):
+        return templates.TemplateResponse(request, "strategy.html", {"team_id": team_id or config.TEAM_ID or ""})
+
     @app.get("/team", response_class=HTMLResponse)
     def team_page(request: Request, team_id: str | None = None):
         return templates.TemplateResponse(request, "team.html", {"team_id": team_id or config.TEAM_ID or ""})

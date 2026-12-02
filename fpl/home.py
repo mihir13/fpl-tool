@@ -174,7 +174,7 @@ def build_steps(strat, alerts, caps, cap_name, cap_xp, pflags, pending, free_tra
     elif waits:
         w = min(waits, key=lambda c: c["best_gw"])
         steps.append({"id": "chip", "status": "ok", "title": "No chip this week",
-                      "detail": f"Best timing: {w['label']} in GW{w['best_gw']}.", "cta": {"label": "Chip timing", "href": "/team#tab=suggest"}})
+                      "detail": f"Best timing: {w['label']} in GW{w['best_gw']}.", "cta": {"label": "Chip timing", "href": "/strategy"}})
     else:
         steps.append({"id": "chip", "status": "ok", "title": "No chip this week", "detail": "Nothing is worth playing now.", "cta": None})
     # 5. prices

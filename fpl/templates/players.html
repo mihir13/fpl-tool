@@ -15,8 +15,7 @@ tr.mine td:first-child{border-left:3px solid var(--acc)}
 .prog{display:inline-block;width:70px;height:8px;background:var(--line);border-radius:4px;overflow:hidden;vertical-align:middle;margin-right:6px}
 .prog i{display:block;height:100%}.prog i.up{background:var(--acc)}.prog i.dn{background:var(--bad)}
 .it[data-id]{cursor:pointer}.it{padding:7px 0;border-bottom:1px solid var(--line)}.it.mine{border-left:3px solid var(--acc);padding-left:8px}
-dialog.pl{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:16px;width:min(92vw,420px)}
-dialog.pl::backdrop{background:rgba(0,0,0,.55)}
+.pager{display:flex;gap:8px;align-items:center;justify-content:center;margin:12px 0}.pager button{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 14px;cursor:pointer}.pager button:disabled{opacity:.4;cursor:default}
 </style></head><body>
 {% set active = 'players' %}{% include '_topbar.html' %}
 <script src="/static/app.js?v={{ v }}"></script>
@@ -33,12 +32,12 @@ dialog.pl::backdrop{background:rgba(0,0,0,.55)}
 <label class="mut">Max £ <input type="number" id="maxp" step="0.5" min="3.5" max="15" style="width:70px"></label>
 <label class="mut"><input type="checkbox" id="mine"> my squad</label>
 <label class="mut"><input type="checkbox" id="fit"> hide injured</label>
-<span class="mut" id="cnt"></span><button class="btn" id="clr" hidden>Clear filters</button></div>
-<div class="card" style="overflow-x:auto"><table class="tbl" id="t"></table></div></div>
+<span class="mut" id="cnt"></span><span id="rc" hidden></span><button class="btn" id="clr" hidden>Clear filters</button></div>
+<div class="card" style="overflow-x:auto"><table class="tbl" id="t"></table></div><div class="pager" id="pg"></div></div>
 <div id="v-prices" hidden></div>
 <div id="v-injuries" hidden></div>
 </div>
-<dialog class="pl" id="dlg"></dialog>
+<dialog class="modal" id="dlg"></dialog>
 <script>
 let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
 const $=id=>document.getElementById(id),esc=FPL.esc,Q=TEAM?`team_id=${encodeURIComponent(TEAM)}`:"";
@@ -46,7 +45,7 @@ const FDR={1:["#375523","#fff"],2:["#00fc7a","#000"],3:["#e7e7e7","#000"],4:["#f
 const when=t=>new Date(t).toLocaleString([],{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 const fxs=l=>l.map(f=>{const[c,t]=FDR[f[2]]||FDR[3];return `<span class="fdr" style="background:${c};color:${t}">${esc(f[0])} ${f[1]?"H":"A"}</span>`}).join("")||`<span class="fdr fdr0">–</span>`;
 const SEV=p=>["i","s","u"].includes(p.status)||p.chance===0;
-let ALL=null,PR=null,NW=null,sort="xp5",dir=-1,TAB=(location.hash.slice(1))||"all";
+let PAGE=0,ALL=null,PR=null,NW=null,sort="xp5",dir=-1,TAB=(location.hash.slice(1))||"all";
 const byId=id=>ALL&&ALL.players.find(p=>p.id===id);
 
 /* ---------- All players ---------- */
@@ -54,15 +53,17 @@ const COLS=[["name","Player"],["team","Club"],["pos","Pos"],["price","£",1],["x
 const SK="fpl-players-f";
 function saveF(){localStorage.setItem(SK,JSON.stringify({pos:$("pos").value,team:$("team").value,maxp:$("maxp").value,mine:$("mine").checked,fit:$("fit").checked,sort,dir}))}
 function loadF(){try{const f=JSON.parse(localStorage.getItem(SK)||"{}");if(f.pos!=null)$("pos").value=f.pos;if(f.team&&ALL.teams.includes(f.team))$("team").value=f.team;if(f.maxp)$("maxp").value=f.maxp;$("mine").checked=!!f.mine;$("fit").checked=!!f.fit;if(f.sort){sort=f.sort;dir=f.dir||-1}}catch(e){}}
-function renderAll(){
+function renderAll(resetPage=true){
   document.querySelectorAll("#pp .pb").forEach(b=>b.classList.toggle("on",b.dataset.p===$("pos").value));saveF();
   const q=$("q").value.toLowerCase(),pos=$("pos").value,tm=$("team").value,mp=Number($("maxp").value)||99,mine=$("mine").checked,fit=$("fit").checked;
   let rows=ALL.players.filter(p=>(!q||p.name.toLowerCase().includes(q))&&(!pos||p.pos===pos)&&(!tm||p.team===tm)&&p.price<=mp&&(!mine||p.mine)&&(!fit||!SEV(p)));
   rows.sort((a,b)=>{const x=a[sort],y=b[sort];return (typeof x==="string"?x.localeCompare(y):x-y)*dir});
-  $("clr").hidden=!(q||pos||tm||$("maxp").value||mine||fit);
-  $("cnt").textContent=`${rows.length} players${rows.length>150?" · top 150 shown":""}`;
+  $("rc").hidden=false;if(!$("rc").innerHTML)$("rc").innerHTML=FPL.recalcBtn();$("clr").hidden=!(q||pos||tm||$("maxp").value||mine||fit);
+  const PS=100,pages=Math.max(1,Math.ceil(rows.length/PS));if(resetPage)PAGE=0;PAGE=Math.min(PAGE,pages-1);
+  $("cnt").textContent=`${rows.length} players`;
+  $("pg").innerHTML=pages>1?`<button data-pg="-1" ${PAGE?"":"disabled"}>‹ Prev</button><span class="mut">Page ${PAGE+1} of ${pages} · ${PAGE*PS+1}–${Math.min(rows.length,(PAGE+1)*PS)}</span><button data-pg="1" ${PAGE<pages-1?"":"disabled"}>Next ›</button>`:"";
   $("t").innerHTML=`<tr>${COLS.map(([k,l,n])=>`<th data-k="${k}" class="${k===sort?"s":""} ${n?"num":""}">${l}${k===sort?(dir<0?" ▼":" ▲"):""}</th>`).join("")}</tr>`+
-   rows.slice(0,150).map(p=>`<tr class="row ${p.mine?"mine":""}" data-id="${p.id}"><td><span class="who">${FPL.av(p.id,"s")}<b>${esc(p.name)}</b>${p.flag?`<span class="${p.flag==="rise"?"pos":"neg"}" style="font-size:11px">${p.flag==="rise"?"▲":"▼"}</span>`:""}</span></td><td>${FPL.badgeOf(p.id)} ${esc(p.team)}</td><td>${p.pos}</td>
+   rows.slice(PAGE*PS,(PAGE+1)*PS).map(p=>`<tr class="row ${p.mine?"mine":""}" data-id="${p.id}"><td><span class="who">${FPL.av(p.id,"s")}<b>${esc(p.name)}</b>${p.flag?`<span class="${p.flag==="rise"?"pos":"neg"}" style="font-size:11px">${p.flag==="rise"?"▲":"▼"}</span>`:""}</span></td><td>${FPL.badgeOf(p.id)} ${esc(p.team)}</td><td>${p.pos}</td>
     <td class="num">${p.price.toFixed(1)}</td><td class="num"><b>${p.xp1.toFixed(1)}</b></td><td class="num"><b>${p.xp5.toFixed(1)}</b></td><td class="num">${p.form}</td><td class="num">${p.selected}</td><td>${fxs(p.fixtures)}</td>
     <td>${p.status!=="a"||p.news?`<span class="pill ${SEV(p)?"todo":"watch"}" style="${SEV(p)?"background:var(--bad);color:#fff":""}" title="${esc(p.news)}">${p.chance!=null?p.chance+"%":p.status==="a"?"!":p.status}</span>`:""}</td></tr>`).join("");
 }
@@ -95,10 +96,10 @@ function renderInjuries(){
 /* ---------- player panel ---------- */
 async function openPlayer(id){
   const p=byId(id);if(!p)return;
-  $("dlg").innerHTML=`<form method="dialog" style="float:right"><button class="btn">Close</button></form><div class="who" style="margin-bottom:6px">${FPL.av(p.id,"l")}<div><h2 style="margin:0">${esc(p.name)}</h2><div class="mut">${FPL.badgeOf(p.id)} ${esc(p.team)} · ${p.pos} · £${p.price.toFixed(1)}m${p.mine?" · in your squad":""}</div></div></div>
-  <p style="margin:10px 0 4px">${fxs(p.fixtures)}</p>
+  $("dlg").innerHTML=FPL.modalHTML(`<span class="who">${FPL.av(p.id,"l")}<span>${esc(p.name)}<span class="mut" style="display:block;font-weight:400;font-size:13px">${FPL.badgeOf(p.id)} ${esc(p.team)} · ${p.pos} · £${p.price.toFixed(1)}m${p.mine?" · in your squad":""}</span></span></span>`,`
+  <p style="margin:0 0 4px">${fxs(p.fixtures)}</p>
   <p style="margin:6px 0">Projected <b>${p.xp1.toFixed(1)}</b> next GW · <b>${p.xp5.toFixed(1)}</b> over five · form ${p.form}</p>
-  ${p.news?`<p style="color:var(--warn);margin:6px 0">${esc(p.news)}</p>`:""}<div id="hist" class="mut" style="margin-top:8px">Loading price history…</div>`;
+  ${p.news?`<p style="color:var(--warn);margin:6px 0">${esc(p.news)}</p>`:""}<div id="hist" class="mut" style="margin-top:8px">Loading price history…</div>`);
   $("dlg").showModal();
   try{const r=await fetch(`/api/prices/history?element=${id}`);const h=await r.json();const g=h.by_gw;
     const cs=g.map(x=>x.cost),lo=Math.min(...cs)-.1,hi=Math.max(...cs)+.1,W=400,H=130,L=34,R=8,T=10,B=22;
@@ -127,6 +128,7 @@ async function show(t){
 document.addEventListener("click",e=>{
   const tb=e.target.closest("#tabs .tab");if(tb)return show(tb.dataset.tab);
   const th=e.target.closest("th[data-k]");if(th&&ALL){const k=th.dataset.k;if(k==="fix"||k==="news")return;if(k===sort)dir=-dir;else{sort=k;dir=["name","team","pos"].includes(k)?1:-1}return renderAll()}
+  const pg=e.target.closest("#pg button");if(pg&&ALL){PAGE+=Number(pg.dataset.pg);renderAll(false);window.scrollTo({top:0});return}
   const r=e.target.closest("tr.row,.it[data-id]");if(r)openPlayer(Number(r.dataset.id));
 });
 document.addEventListener("click",e=>{if(e.target.id==="clr"&&ALL){["q","pos","team","maxp"].forEach(i=>$(i).value="");$("mine").checked=$("fit").checked=false;renderAll();return}const b=e.target.closest("#pp .pb");if(b&&ALL){$("pos").value=b.dataset.p;renderAll()}});
@@ -135,7 +137,7 @@ let _first=true;
 function initAll(j){
   ALL=j;$("sub").textContent=`projections for GW${ALL.horizon[0]}–${ALL.horizon[1]}`;
   if(_first){$("team").innerHTML+=ALL.teams.map(t=>`<option>${esc(t)}</option>`).join("");loadF();{const qq=new URLSearchParams(location.search).get("q");if(qq){$("q").value=qq;$("pos").value="";$("team").value="";$("mine").checked=false;$("fit").checked=false;$("maxp").value=""}}}
-  _first=false;renderAll();
+  _first=false;renderAll(false);
 }
 show(TAB);
 FPL.swr("/api/players?"+Q,initAll).catch(e=>{$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`});

@@ -573,3 +573,14 @@ def _release_projection_hold():
     from fpl import recommend
     yield
     recommend.PROJ.update(hold=False, data={}, at=None)
+
+
+def test_finished_gw_data_is_cached_forever(tmp_path):
+    from fpl import client as cl
+    c = cl.FPLClient(cache_dir=tmp_path, min_interval=0)
+    c._write_cache("bootstrap-static/", {"events": [{"id": 3, "finished": True, "data_checked": True},
+                                                     {"id": 4, "finished": False, "data_checked": False}]})
+    assert c._default_ttl("event/3/live/") == cl.FOREVER
+    assert c._default_ttl("entry/9/event/3/picks/") == cl.FOREVER
+    assert c._default_ttl("event/4/live/") == 120          # current GW stays fresh
+    assert c._default_ttl("entry/9/event/4/picks/") == 600

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Strategy · FPL Dugout</title>
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
+<link rel="icon" href="/static/icon.svg">
+<style>
+.ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}.ctl .sp{flex:1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{font:inherit;background:var(--card);color:var(--fg);border:0;padding:5px 12px;cursor:pointer}.seg button.on{background:var(--acc);color:#000;font-weight:700}
+.chipgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.chipc{border-radius:14px;padding:12px 14px;color:#fff;position:relative}
+.chipc.wildcard{background:#7c3aed}.chipc.freehit{background:#0891b2}.chipc.bboost{background:#ea580c}.chipc.c3xc{background:#ca8a04}
+.chipc .i{position:absolute;right:12px;top:8px;font-size:26px}.chipc h3{margin:0;font-size:15px}
+.chipc .v{font-size:22px;font-weight:800;margin:4px 0 2px}.chipc small{opacity:.9;display:block}
+.bars{display:flex;gap:3px;align-items:flex-end;height:36px;margin-top:8px}.bars i{flex:1;background:rgba(255,255,255,.35);border-radius:2px 2px 0 0;min-width:4px}.bars i.b{background:#fff}
+.chipc.used{background:transparent;border:1.5px dashed var(--line);color:var(--mut)}
+</style></head><body>
+{% set active = 'strategy' %}{% include '_topbar.html' %}
+<script src="/static/app.js?v={{ v }}"></script>
+<div class="page">
+<div class="ph"><h1>Strategy</h1><span class="sub">Fixtures and chip timing</span></div>
+<div id="err"></div>
+<div class="card" id="chips"><p class="mut">Loading…</p></div>
+<div class="card" id="fx"><p class="mut">Loading…</p></div>
+</div>
+<script>
+let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
+const $=id=>document.getElementById(id),esc=FPL.esc,q=TEAM?`team_id=${encodeURIComponent(TEAM)}`:"";
+const CH={wildcard:["🃏","Wildcard"],freehit:["⚡","Free Hit"],bboost:["🪑","Bench Boost"],"3xc":["👑","Triple Captain"]};
+let N=8,MINE=false,SORT=false,TK=null;
+function chips(d){
+  const live=d.chips.filter(c=>c.available&&c.values&&c.values.length),have=new Set(live.map(c=>c.chip));
+  const cards=live.map(c=>{const mx=Math.max(...c.values.map(v=>v.value),1);
+    return `<div class="chipc ${c.chip==="3xc"?"c3xc":c.chip}"><span class="i">${CH[c.chip][0]}</span><h3>${CH[c.chip][1]}</h3><div class="v">${esc(c.verdict)}</div>
+    <small>Best: GW${c.best_gw} (+${(c.best_value||0).toFixed(1)} pts)</small><small>This GW: +${c.now.toFixed(1)}</small>
+    <div class="bars">${c.values.map(v=>`<i class="${v.gw===c.best_gw?"b":""}" style="height:${Math.max(4,v.value/mx*100)}%" title="GW${v.gw}: +${v.value.toFixed(1)}"></i>`).join("")}</div></div>`}).join("");
+  const used=Object.keys(CH).filter(k=>!have.has(k)).map(k=>`<div class="chipc used"><span class="i">${CH[k][0]}</span><h3>${CH[k][1]}</h3><small>Used or unavailable</small></div>`).join("");
+  $("chips").innerHTML=`<div class="ctl"><b style="font-size:16px">Chip timing</b><span class="sp"></span>${FPL.recalcBtn()}</div><div class="chipgrid">${cards}${used}</div>
+  <p class="mut" style="margin:10px 0 0">Bars show the projected gain from playing the chip in each upcoming GW; the highlighted bar is the best window.</p>`}
+function fx(){
+  if(!TK)return;
+  $("fx").innerHTML=`<div class="ctl"><b style="font-size:16px">Fixtures</b><span class="sp"></span>
+  <div class="seg" id="sn">${[5,8,12].map(n=>`<button data-n="${n}" class="${n===N?"on":""}">${n} GWs</button>`).join("")}</div>
+  <div class="seg" id="sm"><button data-m="all" class="${MINE?"":"on"}">All clubs</button><button data-m="mine" class="${MINE?"on":""}">My clubs</button></div>
+  <div class="seg" id="ss"><button data-s="0" class="${SORT?"":"on"}">A–Z</button><button data-s="1" class="${SORT?"on":""}">Easiest</button></div></div>${FPL.ticker(TK,{mine:MINE,sort:SORT})}`}
+async function loadFx(){const r=await fetch(`/api/ticker?n=${N}${q?"&"+q:""}`);TK=await r.json();fx()}
+document.addEventListener("click",e=>{
+  const n=e.target.closest("#sn button");if(n){N=Number(n.dataset.n);return loadFx()}
+  const m=e.target.closest("#sm button");if(m){MINE=m.dataset.m==="mine";return fx()}
+  const s=e.target.closest("#ss button");if(s){SORT=s.dataset.s==="1";return fx()}});
+FPL.swr("/api/strategies"+(q?"?"+q:""),chips).catch(e=>{$("chips").innerHTML=`<p class="err">${esc(e.message)}</p>`});
+loadFx().catch(e=>{$("fx").innerHTML=`<p class="err">${esc(e.message)}</p>`});
+</script></body></html>
