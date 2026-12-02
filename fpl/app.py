@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -118,9 +118,6 @@ def create_app(conn=None, client=None) -> FastAPI:
         except FPLError as e:
             raise HTTPException(502, f"FPL API problem: {e}")
 
-    @app.get("/settings", response_class=HTMLResponse)
-    def settings_page(request: Request, team_id: str | None = None):
-        return templates.TemplateResponse(request, "settings.html", {"team_id": team_id or config.TEAM_ID or ""})
 
     @app.get("/players", response_class=HTMLResponse)
     def players_page(request: Request, team_id: str | None = None):
@@ -149,13 +146,7 @@ def create_app(conn=None, client=None) -> FastAPI:
         except FPLError as e:
             raise HTTPException(502, f"FPL API problem: {e}")
 
-    @app.get("/live", response_class=HTMLResponse)
-    def live_page(request: Request, team_id: str | None = None):
-        return templates.TemplateResponse(request, "live.html", {"team_id": team_id or config.TEAM_ID or ""})
 
-    @app.get("/news", response_class=HTMLResponse)
-    def news_page(request: Request, team_id: str | None = None):
-        return templates.TemplateResponse(request, "news.html", {"team_id": team_id or config.TEAM_ID or ""})
 
     @app.get("/api/ticker")
     def api_ticker(start: int | None = None, n: int = 8, team_id: str | None = None):
@@ -190,9 +181,6 @@ def create_app(conn=None, client=None) -> FastAPI:
         except ValueError as e:
             raise HTTPException(404, str(e))
 
-    @app.get("/prices", response_class=HTMLResponse)
-    def prices_page(request: Request, team_id: str | None = None):
-        return templates.TemplateResponse(request, "prices.html", {"team_id": team_id or config.TEAM_ID or ""})
 
     @app.get("/api/strategies")
     def api_strategies(gw: int | None = None, horizon: int = 5, team_id: str | None = None):
@@ -203,9 +191,6 @@ def create_app(conn=None, client=None) -> FastAPI:
         return pitch_call(strategy.build, team_id, body.get("gw"), body.get("transfers") or [],
                           body.get("chips") or [], int(body.get("horizon") or 5))
 
-    @app.get("/strategies", response_class=HTMLResponse)
-    def strategies_page(request: Request, team_id: str | None = None):
-        return templates.TemplateResponse(request, "strategies.html", {"team_id": team_id or config.TEAM_ID or ""})
 
     @app.post("/api/candidates")
     def api_candidates(body: dict = Body(...), team_id: str | None = None):
@@ -223,13 +208,20 @@ def create_app(conn=None, client=None) -> FastAPI:
     def api_home(team_id: str | None = None):
         return pitch_call(home.build, team_id, last_ingest=db.get_meta(app.state.conn, "last_ingest"))
 
+    @app.get("/team", response_class=HTMLResponse)
+    def team_page(request: Request, team_id: str | None = None):
+        return templates.TemplateResponse(request, "team.html", {"team_id": team_id or config.TEAM_ID or ""})
+
+    # old pages were merged into Home / Team / Players: keep bookmarks and installed-app links working
+    for old, new in (("/planner", "/team"), ("/strategies", "/team#tab=suggest"), ("/live", "/"),
+                     ("/prices", "/players#prices"), ("/news", "/players#injuries"), ("/settings", "/#settings")):
+        app.add_api_route(old, (lambda target: (lambda: RedirectResponse(target, status_code=307)))(new),
+                          methods=["GET"], include_in_schema=False)
+
     @app.get("/", response_class=HTMLResponse)
     def home_page(request: Request, team_id: str | None = None):
         return templates.TemplateResponse(request, "home.html", {"team_id": team_id or config.TEAM_ID or ""})
 
-    @app.get("/planner", response_class=HTMLResponse)
-    def planner_page(request: Request, team_id: str | None = None):
-        return templates.TemplateResponse(request, "pitch.html", {"team_id": team_id or config.TEAM_ID or ""})
 
     @app.get("/manifest.webmanifest")
     def manifest():

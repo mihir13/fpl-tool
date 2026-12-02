@@ -423,10 +423,17 @@ def test_home_and_status(world):
     assert d["next_gw"] == 14 and len(d["captains"]) == 3 and len(d["fixtures"]) == 15
     assert d["recommendation"]["label"] and "apply" in d["recommendation"] and d["last"]["gw"] == 13
     assert all({"name", "status_label", "severe"} <= set(a) for a in d["alerts"])
-    for path in ("/", "/planner", "/strategies", "/prices"):
+    for path in ("/", "/team", "/players"):
         r = tc.get(path, params={"team_id": 1})
         assert r.status_code == 200 and 'class="topbar"' in r.text
     assert tc.get("/api/home").status_code == 400
+    assert d["steps"] and {x["id"] for x in d["steps"]} == {"health", "transfers", "captain", "chip", "prices"}
+    assert all(x["status"] in ("todo", "watch", "ok") and x["title"] for x in d["steps"])
+    assert d["todo"] == sum(1 for x in d["steps"] if x["status"] == "todo") and d["headline"]
+    for old, new in (("/planner", "/team"), ("/strategies", "/team#tab=suggest"), ("/live", "/"),
+                     ("/prices", "/players#prices"), ("/news", "/players#injuries"), ("/settings", "/#settings")):
+        r = tc.get(old, follow_redirects=False)
+        assert r.status_code == 307 and r.headers["location"] == new, old
 
 
 def test_ticker(world):

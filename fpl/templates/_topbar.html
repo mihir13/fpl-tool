@@ -3,13 +3,9 @@
   <a class="brand" href="/">FPL<i>·</i>tool</a>
   <nav>
     <a href="/"{% if active == 'home' %} class="on"{% endif %}>Home</a>
-    <a href="/planner"{% if active == 'planner' %} class="on"{% endif %}>Planner</a>
-    <a href="/live"{% if active == 'live' %} class="on"{% endif %}>Live</a>
-    <a href="/strategies"{% if active == 'strategies' %} class="on"{% endif %}>Strategies</a>
+    <a href="/team"{% if active == 'team' %} class="on"{% endif %}>Team</a>
     <a href="/players"{% if active == 'players' %} class="on"{% endif %}>Players</a>
-    <a href="/prices"{% if active == 'prices' %} class="on"{% endif %}>Market</a>
-    <a href="/news"{% if active == 'news' %} class="on"{% endif %}>News</a>
-    <a href="/settings"{% if active == 'settings' %} class="on"{% endif %}>Settings</a>
   </nav>
   <span class="dl" id="dl"></span>
+  <button class="gear" id="gear" aria-label="Settings" title="Settings">⚙</button>
 </div>

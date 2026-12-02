@@ -15,15 +15,12 @@ python scripts/demo.py                           # whole app on fake data, no ne
 First thing to do on a real machine: `python scripts/capture_fixtures.py` to verify every endpoint
 shape (fixtures/, element-summary, entry/*) and save real samples.
 
-## Pages (top navbar; deadline countdown on every page)
-`/` **Home**: what to do this GW (recommended move, captains, squad news, your fixtures, price moves, deadlines) ·
-`/planner` pitch for every GW (played = real picks/points, future = projected XI), transfer + chip planner, GW timeline, fixture difficulty grid, inline suggested move ·
-`/live` daily live view: points so far, provisional bonus, projected auto-subs, fixtures by day ·
-`/strategies` ranked strategies for a deadline (roll, 1-4 transfers via an exact MILP, chips) and chip timing ·
-`/players` sortable/filterable table of every player (projections, form, fixtures, news) ·
-`/prices` (Market) FPL's rise/fall progress + projections, your squad's exposure, change log and price history ·
-`/news` current availability flags and a log of status changes ·
-`/settings` bank / free-transfer override (otherwise derived from your public history), data freshness, refresh.
+## Pages (three pages and a settings drawer; deadline countdown on every page)
+`/` **Home**: a checklist for the next deadline (squad health, transfers, captain, chip, prices), each marked To do / Watch / All good, with one button to apply the recommendation; shows live points, bonus and auto-subs while a GW is in progress ·
+`/team` **Team**: the pitch for every GW (played = real picks, future = projected XI) with the transfer/chip planner and GW timeline; tabs **Suggestions** (ranked strategies via an exact MILP, chip timing) and **Fixtures** (difficulty grid, your clubs first) ·
+`/players` **Players**: tabs **All players** (sortable table, click a row for details and price history), **Prices** (likely rises/falls, change log), **Injuries** (flags and status-change log) ·
+⚙ **Settings** (top bar): bank / free-transfer override (otherwise derived from public history), refresh, reset plan.
+Old URLs (`/planner`, `/strategies`, `/live`, `/prices`, `/news`, `/settings`) redirect to the new places.
 
 ## Projection model
 `fpl/model.py` (v2) builds expected points per fixture from components: minutes/role, xG/xA per 90 shrunk to last

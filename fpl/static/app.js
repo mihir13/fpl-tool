@@ -29,5 +29,33 @@
     tick(el,s.next_gw,s.deadline);setInterval(()=>tick(el,s.next_gw,s.deadline),30000);
   }).catch(()=>{});
   if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
+  // ---- settings drawer (⚙ in the top bar; also opens on #settings) ----
+  function drawer(){
+    let d=document.getElementById("settings");
+    if(!d){d=document.createElement("dialog");d.id="settings";d.className="drawer";document.body.appendChild(d);}
+    const q=new URLSearchParams(location.search).get("team_id");
+    const url="/api/settings"+(q?`?team_id=${encodeURIComponent(q)}`:"");
+    d.innerHTML=`<h2>Settings</h2><p class="mut">Loading…</p>`;d.showModal();
+    fetch(url).then(r=>r.json()).then(j=>{
+      const ov=j.overrides,dv=j.derived,li=j.last_ingest;
+      d.innerHTML=`<form method="dialog" style="float:right"><button class="btn">Close</button></form><h2>Settings</h2>
+      <div class="kv"><span class="mut">Team ID</span><span>${esc(j.team_id||"not set")}</span><span class="mut">Data up to</span><span>GW${j.ready_gw}</span></div>
+      <h3 style="font-size:14px;margin:16px 0 4px">Bank and free transfers</h3>
+      <p class="mut" style="margin:0">Worked out automatically${dv?` (now £${dv.bank.toFixed(1)}m, ${dv.ft} free)`:""}. Override only if they look wrong.</p>
+      <div class="row"><label>Bank £m<input id="s-bank" type="number" step="0.1" min="0" value="${ov.bank??""}"></label><label>Free transfers<input id="s-ft" type="number" min="0" max="5" value="${ov.ft??""}"></label></div>
+      <div class="row"><button class="btn pri" id="s-save">Save</button><button class="btn" id="s-clear">Use automatic</button><span id="s-msg" class="mut"></span></div>
+      <h3 style="font-size:14px;margin:16px 0 4px">Data</h3>
+      <p class="mut" style="margin:0 0 8px">${li?`${li.summaries} player histories loaded.`:"No full ingest yet."} Prices and news refresh every 30 minutes; the rest daily at 06:30.</p>
+      <div class="row"><button class="btn" id="s-refresh">Refresh prices &amp; news</button><button class="btn" id="s-reset">Reset my plan</button></div>`;
+      const save=async(b,f)=>{const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bank:b,ft:f})});
+        const x=await r.json().catch(()=>({}));if(r.ok){location.reload()}else d.querySelector("#s-msg").textContent=x.detail||"Failed"};
+      d.querySelector("#s-save").onclick=()=>save(d.querySelector("#s-bank").value,d.querySelector("#s-ft").value);
+      d.querySelector("#s-clear").onclick=()=>save(null,null);
+      d.querySelector("#s-refresh").onclick=async e=>{e.target.textContent="Refreshing…";await fetch("/api/refresh",{method:"POST"});location.reload()};
+      d.querySelector("#s-reset").onclick=()=>{localStorage.setItem("fpl-plan2",'{"transfers":[],"chips":[]}');location.reload()};
+    }).catch(()=>{d.innerHTML=`<h2>Settings</h2><p class="neg">Could not load settings.</p>`});
+  }
+  document.addEventListener("click",e=>{if(e.target.closest("#gear"))drawer()});
+  if(location.hash==="#settings"){history.replaceState(null,"",location.pathname+location.search);addEventListener("DOMContentLoaded",drawer)}
   window.FPL={esc,fmtLeft};
 })();

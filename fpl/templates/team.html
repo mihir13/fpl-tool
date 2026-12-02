@@ -8,11 +8,6 @@
 :root{--bg:#0f1115;--card:#181b22;--fg:#e8eaed;--mut:#8b93a1;--acc:#00ff87;--bad:#ff5c7a;--warn:#ffc400;--line:#262b35}
 @media (prefers-color-scheme:light){:root{--bg:#f6f7f9;--card:#fff;--fg:#14171c;--mut:#5d6674;--acc:#0a8f4f;--bad:#c4264a;--warn:#b07d00;--line:#e3e6eb}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif;padding:12px;padding-bottom:40px}
-.wrap{max-width:1480px;margin-inline:auto}
-header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:10px}
-h1{font-size:18px;margin:0}.mut{color:var(--mut)}
-nav a{color:var(--mut);text-decoration:none;margin-left:12px}nav a.on{color:var(--fg);font-weight:600}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:3px 12px;font-size:13px}
 .chip b{font-weight:650}
@@ -67,23 +62,28 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h3{margin:0 0 4px}dialog butt
 .tk tr.mine td.t{color:var(--acc)}.tk th.selc{outline:2px solid var(--acc);outline-offset:-2px}.tk th{cursor:pointer}
 .tk .dbl{display:flex;flex-direction:column;gap:1px}
 .sug h3 span{font-weight:400}.sug .mv{font-size:13px;margin:4px 0}
+.tl{display:flex;align-items:flex-end;gap:3px;height:60px;margin-top:6px}
+.tl div{flex:1;min-width:12px;background:var(--line);border-radius:3px 3px 0 0;position:relative}
+.tl div.best{background:var(--acc)}.tl div.now{outline:2px solid var(--fg)}
+.tl div span{position:absolute;bottom:-15px;left:0;right:0;text-align:center;font-size:10px;color:var(--mut)}
 .net{font-size:20px;font-weight:700}.pos{color:var(--acc)}.neg{color:var(--bad)}
 </style></head><body>
-{% set active = 'planner' %}{% include '_topbar.html' %}
+{% set active = 'team' %}{% include '_topbar.html' %}
 <script src="/static/app.js?v={{ v }}"></script>
-<div class="wrap">
-<header>
-  <div><h1>Planner <span class="mut" id="mgr"></span></h1></div>
-  <div class="chips" id="chips"></div>
-</header>
+<div class="page">
+<div class="ph"><h1>Team</h1><span class="sub" id="mgr"></span><span class="sp"></span><div class="chips" id="chips"></div></div>
 <div class="strip" id="strip"></div>
 <div class="bar"><button id="prev" aria-label="Previous gameweek">‹</button><h2 id="title"></h2><button id="next" aria-label="Next gameweek">›</button></div>
 <div id="err"></div>
-<div class="grid">
+<div class="tabs" id="tabs"><button class="tab on" data-tab="pitch">Pitch</button><button class="tab" data-tab="suggest">Suggestions</button><button class="tab" data-tab="fix">Fixtures</button></div>
+<div id="pane-pitch"><div class="grid">
   <div><div class="pitch" id="pitch"></div><div class="bench"><div class="lbl">Bench</div><div class="row" id="bench"></div></div></div>
   <div><div class="card" id="sum"></div><div class="card sug" id="sug" style="display:none"></div><div class="card" id="plan"></div><div class="card" id="plist"></div></div>
 </div>
-<div class="card" style="margin-top:12px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Fixture difficulty</h3><span class="mut">your clubs first · click a GW to open it</span><span style="flex:1"></span><label class="mut">Show <select id="tkn"><option value="6">6 GWs</option><option value="8" selected>8 GWs</option><option value="12">12 GWs</option></select></label> <label class="mut"><input type="checkbox" id="tkmine"> my clubs only</label> <label class="mut"><input type="checkbox" id="tksort"> sort by avg</label></div><div class="tk" id="ticker"></div></div>
+</div>
+<div id="pane-suggest" hidden><div id="sugtab"></div></div>
+<div id="pane-fix" hidden><div class="card" ><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Fixture difficulty</h3><span class="mut">your clubs first · click a GW to open it</span><span style="flex:1"></span><label class="mut">Show <select id="tkn"><option value="6">6 GWs</option><option value="8" selected>8 GWs</option><option value="12">12 GWs</option></select></label> <label class="mut"><input type="checkbox" id="tkmine"> my clubs only</label> <label class="mut"><input type="checkbox" id="tksort"> sort by avg</label></div><div class="tk" id="ticker"></div></div>
+</div>
 </div>
 <dialog id="dlg"></dialog><dialog id="pdlg"></dialog>
 <script>
@@ -97,6 +97,11 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const fmtDate=(iso,o)=>iso?new Date(iso).toLocaleString("en-GB",{timeZone:"Europe/London",...o}):"";
 let LEDGER={},SUG={};
 let gw=Number((location.hash.match(/gw=(\d+)/)||[])[1])||null, data=null, timer=null;
+let TAB=(location.hash.match(/tab=(\w+)/)||[])[1]||"pitch";
+const setHash=()=>history.replaceState(null,"",`#gw=${gw}${TAB!=="pitch"?"&tab="+TAB:""}`);
+function showTab(t){TAB=t;["pitch","suggest","fix"].forEach(k=>$("pane-"+k).hidden=k!==t);
+  document.querySelectorAll("#tabs .tab").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));setHash();
+  if(t==="suggest")renderSuggestTab();if(t==="fix")renderTicker()}
 
 const pfl=f=>f&&f.dir?` <span class="pf ${f.dir}" title="${f.dir==='rise'?'Price rise':'Price fall'} ${f.eta===0?'expected next window':'within '+(f.eta+1)+' windows'}">${f.dir==='rise'?'▲':'▼'}</span>`:"";
 function shirt(code){const h=(code*47)%360;return `<svg viewBox="0 0 48 48"><path d="M16 6 6 12l4 10 5-2v22h18V20l5 2 4-10-10-6c-1 4-4 6-8 6s-7-2-8-6z" fill="hsl(${h} 70% 48%)" stroke="rgba(0,0,0,.45)" stroke-width="1.5"/><path d="M19 6c1 3 3 5 5 5s4-2 5-5" fill="none" stroke="hsl(${(h+180)%360} 60% 90%)" stroke-width="2"/></svg>`}
@@ -164,7 +169,7 @@ function renderPlan(){
     return `<button class="btn sm ${on?"pri":""}" data-chip="${c}" ${ok?"":"disabled"} title="${ok?"":"Not available this half / already planned"}" style="${ok?"":"opacity:.4"}">${CHIPS[c]}</button>`}).join(" ");
   $("plan").innerHTML=`<h3>Your plan</h3>
   ${hasPlan()?`<div class="net ${net>=0?"pos":"neg"}">${net>=0?"+":""}${net} pts <span class="mut" style="font-size:12px;font-weight:400">net over GW${pl.horizon[0]}–${pl.horizon[1]}${pl.hits?` · includes −${pl.hits} hits`:""}</span></div>
-  <p class="mut" style="margin:2px 0 8px">Projected ${pl.plan_xp} vs ${pl.base_xp} with no changes</p>`:`<p class="mut" style="margin:0 0 8px">Tap a player to plan a transfer, or play a chip in GW${d.gw}. <a href="/strategies#gw=${d.gw}" style="color:var(--acc)">See ranked strategies →</a></p>`}
+  <p class="mut" style="margin:2px 0 8px">Projected ${pl.plan_xp} vs ${pl.base_xp} with no changes</p>`:`<p class="mut" style="margin:0 0 8px">Tap a player to plan a transfer, or play a chip in GW${d.gw}. <a href="#" data-tab-go="suggest" style="color:var(--acc)">See suggestions →</a></p>`}
   <div style="margin:0 0 8px"><span class="mut">Chip in GW${d.gw}:</span> ${chipBtns}</div>
   ${pl.chips.length?`<table>${pl.chips.map(c=>`<tr><td>GW${c.gw}</td><td><b>${esc(c.label)}</b></td><td class="num"><button class="btn sm" data-rmchip="${c.gw}" aria-label="Remove chip">✕</button></td></tr>`).join("")}</table>`:""}
   ${P.transfers.length?`<table style="margin-top:6px">${P.transfers.map((t,i)=>{const m=pl.transfers.find(x=>x.gw===t.gw&&x.out===t.out&&x.in===t.in)||{};
@@ -197,8 +202,26 @@ async function renderSuggestion(){
   <div class="net ${t.score>=0?"pos":"neg"}">${sg(t.score)} pts <span class="mut" style="font-size:12px;font-weight:400">vs doing nothing</span></div>
   <div class="mut">${esc(t.why)}</div>
   ${t.moves.map(m=>`<div class="mv">${esc(m.out_name)} → <b>${esc(m.in_name)}</b> <span class="mut">£${m.price.toFixed(1)}m</span></div>`).join("")}
-  <p style="margin:8px 0 0"><button class="btn pri sm" id="applysug">Apply</button> <a class="mut" href="/strategies#gw=${d.gw}">All options →</a></p>`;
+  <p style="margin:8px 0 0"><button class="btn pri sm" id="applysug">Apply</button> <a class="mut" href="#" data-tab-go="suggest">More options →</a></p>`;
   el._t=t;
+  if(TAB==="suggest")renderSuggestTab();
+}
+const sgn=v=>(v>=0?"+":"")+v;
+function renderSuggestTab(){
+  const el=$("sugtab");
+  if(!data||data.mode!=="projected"){el.innerHTML=`<div class="card"><p class="empty" style="margin:0">Suggestions are for upcoming gameweeks. Pick a future GW in the timeline above.</p></div>`;return}
+  const key=data.gw+"|"+JSON.stringify(P),d=SUG[key];
+  if(!d){el.innerHTML=`<div class="card"><p class="empty" style="margin:0">Working out the best options for GW${data.gw}…</p></div>`;return}
+  const top=d.strategies[0],mx=c=>Math.max(...c.values.map(v=>v.value),1);
+  el.innerHTML=`<div class="two"><div class="stack">
+    <div class="card" style="border-color:var(--acc)"><span class="mut">Best for GW${d.gw}</span><h2 style="font-size:18px;margin:2px 0">${esc(top.label)} <span class="${top.score>=0?"pos":"neg"}">${sgn(top.score)} pts</span></h2><div class="mut">${esc(top.why)}</div></div>
+    ${d.strategies.slice(0,5).map(s=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><div><b>${s.rank}. ${esc(s.label)}</b> ${s.chip?`<span class="tag chip">${esc(CHIPS[s.chip])}</span>`:""}${s.hit?`<span class="tag" style="background:#7a2a3a;color:#fff">−${s.hit} hit</span>`:""}<div class="mut">${esc(s.why)}</div>
+      ${s.moves.map(m=>`<div class="mv">${esc(m.out_name)} → <b>${esc(m.in_name)}</b> <span class="mut">£${m.price.toFixed(1)}m</span></div>`).join("")}</div>
+      <div style="text-align:right;white-space:nowrap"><div class="${s.score>=0?"pos":"neg"}" style="font-size:18px;font-weight:700">${sgn(s.score)}</div><button class="btn sm ${s.rank===1?"pri":""}" data-applystrat="${s.id}" style="margin-top:6px">Apply</button></div></div></div>`).join("")}
+    <p class="mut" style="margin:0">Score = expected points of your best XI and captain over the next ${d.horizon[1]-d.horizon[0]+1} GWs, minus hits, plus a small credit for each free transfer you keep.</p></div>
+    <div class="stack"><div class="card"><h2>Chip timing</h2>${d.chips.map(c=>c.available?`<div style="margin-bottom:12px"><b>${esc(c.label)}</b> <span class="tag ${c.verdict==="Use now"?"good":""}" style="${c.verdict==="Use now"?"background:var(--acc);color:#000":""}">${esc(c.verdict)}</span>
+      <div class="tl" style="margin-bottom:16px">${c.values.map(v=>`<div class="${v.gw===c.best_gw?"best":""} ${v.gw===d.gw?"now":""}" style="height:${Math.max(4,v.value/mx(c)*100)}%" title="GW${v.gw}: ${sgn(v.value)}"><span>${v.gw}</span></div>`).join("")}</div></div>`:`<div class="mut" style="margin-bottom:6px">${esc(c.label)} · used</div>`).join("")}</div></div></div>`;
+  el._d=d;
 }
 async function post(url,body){
   const r=await fetch(url+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -224,7 +247,7 @@ async function load(g){
     if(hasPlan())data=await post("/api/pitch",{gw:g||null,transfers:P.transfers,chips:P.chips});
     else{const r=await fetch(`/api/pitch?${g?`gw=${g}&`:""}${TEAM?`team_id=${encodeURIComponent(TEAM)}`:""}`);
       if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.statusText);data=await r.json()}
-    gw=data.gw;history.replaceState(null,"",`#gw=${gw}`);render();
+    gw=data.gw;render();showTab(TAB);
     if(!$("chips").children.length||true){const m=data.summary;
       $("chips").innerHTML=`<span class="chip">Next GW <b>${data.next_gw}</b></span><span class="chip">Bank <b>£${(data.bank_now??m.bank).toFixed(1)}m</b></span><span class="chip">Free transfers <b>${data.free_transfers_now??m.free_transfers??"–"}</b></span>`}
   }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}${hasPlan()?' <button class="btn sm" id="reset">Reset plan</button>':""}</div>`}
@@ -233,6 +256,11 @@ async function load(g){
 $("prev").onclick=()=>load(gw-1);$("next").onclick=()=>load(gw+1);
 $("strip").onclick=e=>{const b=e.target.closest(".gwb");if(b)load(Number(b.dataset.gw))};
 document.addEventListener("click",e=>{
+  const tb=e.target.closest("#tabs .tab");if(tb)return showTab(tb.dataset.tab);
+  const go=e.target.closest("[data-tab-go]");if(go){e.preventDefault();return showTab(go.dataset.tabGo)}
+  const as=e.target.closest("[data-applystrat]");if(as){const st=$("sugtab")._d.strategies.find(x=>x.id===as.dataset.applystrat);
+    P.transfers=P.transfers.filter(x=>x.gw!==data.gw);P.chips=P.chips.filter(x=>x.gw!==data.gw);
+    P.transfers.push(...st.apply.transfers);P.chips.push(...st.apply.chips);savePlan();showTab("pitch");return load(data.gw)}
   const b=e.target.closest(".pl");if(b)return open(Number(b.dataset.id));
   const t=e.target.closest("#tout");if(t){$("dlg").close();return picker(Number(t.dataset.id))}
   const c=e.target.closest(".cand");if(c&&pctx){P.transfers.push({gw:data.gw,out:pctx.out,in:Number(c.dataset.in)});savePlan();$("pdlg").close();return load(data.gw)}
@@ -247,5 +275,7 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("keydown",e=>{if($("dlg").open)return;if(e.key==="ArrowLeft"&&gw>1)load(gw-1);if(e.key==="ArrowRight"&&gw<38)load(gw+1)});
 $("tkn").onchange=$("tkmine").onchange=$("tksort").onchange=()=>renderTicker();
+addEventListener("hashchange",()=>{const g=Number((location.hash.match(/gw=(\d+)/)||[])[1])||gw,t=(location.hash.match(/tab=(\w+)/)||[])[1]||"pitch";
+  if(t!==TAB)showTab(t);if(g!==gw)load(g)});
 load(gw);
 </script></body></html>
