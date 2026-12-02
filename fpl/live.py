@@ -163,9 +163,10 @@ def build(conn_data, client, team_id: int, gw: int | None = None, now: datetime 
             "mine": [{"name": r["name"], "pts": r["pts"], "total": r["total"], "starter": r["starter"],
                       "captain": r["captain"], "state": r["state"]} for r in mine_by_team.get(h, []) + mine_by_team.get(a, [])]})
     playing_left = sum(1 for r in rows if r["counts"] and r["state"] in ("pending", "playing"))
+    in_play = sum(1 for r in rows if r["counts"] and r["state"] == "playing")
     return {"gw": gw, "current_gw": cur, "chip": chip, "as_of": now.isoformat(timespec="seconds"),
             "finished": bool(ev[gw]["finished"]), "average": ev[gw].get("average_entry_score") or None,
             "total": total - hit, "gross": total, "hit": hit,
             "bonus_pending": any(r["bonus_prov"] for r in rows),
-            "to_play": playing_left, "xi": xi, "bench": bench,
+            "to_play": playing_left, "in_play": in_play, "yet_to_play": playing_left - in_play, "xi": xi, "bench": bench,
             "days": [{"day": d, "fixtures": fs} for d, fs in days.items()]}
