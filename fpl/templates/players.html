@@ -100,9 +100,14 @@ async function openPlayer(id){
   <p style="margin:6px 0">Projected <b>${p.xp1.toFixed(1)}</b> next GW · <b>${p.xp5.toFixed(1)}</b> over five · form ${p.form}</p>
   ${p.news?`<p style="color:var(--warn);margin:6px 0">${esc(p.news)}</p>`:""}<div id="hist" class="mut" style="margin-top:8px">Loading price history…</div>`;
   $("dlg").showModal();
-  try{const r=await fetch(`/api/prices/history?element=${id}`);const h=await r.json();const pts=h.points;
-    const lo=Math.min(...pts.map(x=>x.cost))-.1,hi=Math.max(...pts.map(x=>x.cost))+.1,W=380,H=90,xy=pts.map((x,i)=>[8+i*(W-16)/Math.max(pts.length-1,1),H-8-((x.cost-lo)/(hi-lo))*(H-16)]);
-    $("hist").innerHTML=`<div>Price since start: £${h.start.toFixed(1)}m → <b style="color:var(--fg)">£${h.now.toFixed(1)}m</b></div><svg viewBox="0 0 ${W} ${H}" width="100%"><polyline fill="none" stroke="var(--acc)" stroke-width="2" points="${xy.map(x=>x.join(",")).join(" ")}"/></svg>`;
+  try{const r=await fetch(`/api/prices/history?element=${id}`);const h=await r.json();const g=h.by_gw;
+    const cs=g.map(x=>x.cost),lo=Math.min(...cs)-.1,hi=Math.max(...cs)+.1,W=400,H=130,L=34,R=8,T=10,B=22;
+    const X=i=>L+i*(W-L-R)/Math.max(g.length-1,1),Y=c=>T+(hi-c)/(hi-lo||1)*(H-T-B);
+    const step=g.length>16?Math.ceil(g.length/10):1;
+    const yt=[hi-.1,(hi+lo)/2,lo+.1].map(v=>`<text x="${L-4}" y="${Y(v)+3}" text-anchor="end" font-size="9" fill="var(--mut)">${v.toFixed(1)}</text><line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/>`).join("");
+    const xt=g.map((x,i)=>i%step===0||i===g.length-1?`<text x="${X(i)}" y="${H-6}" text-anchor="middle" font-size="9" fill="var(--mut)">${x.gw}</text>`:"").join("");
+    const dots=g.map((x,i)=>`<circle cx="${X(i)}" cy="${Y(x.cost)}" r="${i&&x.cost!==g[i-1].cost||i===g.length-1?3.5:1.8}" fill="var(--acc)"><title>GW${x.gw}: £${x.cost.toFixed(1)}m</title></circle>`).join("");
+    $("hist").innerHTML=`<div>Price by gameweek: £${g[0].cost.toFixed(1)}m (GW1) → <b style="color:var(--fg)">£${h.now.toFixed(1)}m</b> now</div><svg viewBox="0 0 ${W} ${H}" width="100%">${yt}${xt}<polyline fill="none" stroke="var(--acc)" stroke-width="2" points="${g.map((x,i)=>X(i)+","+Y(x.cost)).join(" ")}"/>${dots}</svg>`;
   }catch(e){$("hist").textContent=""}
 }
 

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Transfers · FPL Dugout</title>
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
+<link rel="icon" href="/static/icon.svg">
+<style>
+.gw{margin-bottom:12px}.gwh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.gwh h2{margin:0;font-size:16px}
+.mv{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr) 64px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.mv .arr{color:var(--mut);text-align:center}.mv .g{text-align:right;font-weight:700}
+.mv .who span.mut{display:block}
+.start{display:flex;flex-wrap:wrap;gap:12px}
+@media(max-width:640px){.mv{grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr)}.mv .g{grid-column:1/-1;text-align:left}}
+</style></head><body>
+{% set active = 'transfers' %}{% include '_topbar.html' %}
+<script src="/static/app.js?v={{ v }}"></script>
+<div class="page">
+<div class="ph"><h1>Transfers</h1><span class="sub" id="sub"></span></div>
+<div id="err"></div><div id="tiles"></div><div id="list" class="stack"></div>
+</div>
+<script>
+let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
+const $=id=>document.getElementById(id),esc=FPL.esc;
+const sgn=n=>(n>0?"+":"")+n;
+const when=t=>new Date(t).toLocaleString([],{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+const side=(p,label)=>`<a class="who" href="/players?q=${encodeURIComponent(p.name)}" style="text-decoration:none;color:inherit">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b><span class="mut">${FPL.badgeOf(p.id)} ${esc(p.team)} ${p.pos} · ${label} £${p.price.toFixed(1)}m</span></span></a>`;
+function render(d){
+  $("sub").textContent=`GW1 to GW${d.current_gw}`;
+  const t=d.totals;
+  $("tiles").innerHTML=`<div class="tiles"><div class="tile"><div class="k">Transfers</div><div class="v">${t.transfers}</div></div><div class="tile"><div class="k">Points taken in hits</div><div class="v">${t.hits?"−"+t.hits:"0"}</div></div><div class="tile"><div class="k">Points gained vs. keeping the old player</div><div class="v ${t.gain>=0?"pos":"neg"}">${sgn(t.gain)}</div></div></div>`;
+  const groups=d.groups.map(g=>`<div class="card gw"><div class="gwh"><h2>GW${g.gw}</h2>${g.chip?`<span class="tag good">${esc(g.chip)}</span>`:""}${g.hit?`<span class="tag bad">−${g.hit} hit</span>`:""}<span class="mut">${g.moves.length} transfer${g.moves.length>1?"s":""}</span><span style="flex:1"></span><b class="${g.gain>=0?"pos":"neg"}">${sgn(g.gain)} pts</b></div>${g.moves.map(m=>`<div class="mv">${side(m.out,"sold")}<span class="arr">→</span>${side(m.in,"bought")}<span class="g ${m.gain>=0?"pos":"neg"}" title="${when(m.time)}">${sgn(m.gain)}</span></div>`).join("")}</div>`).join("");
+  const start=d.start?`<div class="card"><div class="gwh"><h2>GW1 · starting squad</h2></div><div class="start">${d.start.map(p=>`<a class="who" href="/players?q=${encodeURIComponent(p.name)}" style="text-decoration:none;color:inherit;width:150px">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.team)} ${p.pos}</span></span></a>`).join("")}</div></div>`:"";
+  $("list").innerHTML=(groups||`<div class="card"><p class="empty" style="margin:0">No transfers yet.</p></div>`)+start;
+}
+(async()=>{
+  try{const r=await fetch("/api/transfers"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""));
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);render(j);
+  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
+})();
+</script></body></html>

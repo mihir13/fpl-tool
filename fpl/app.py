@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, home, ingest, media, live, news, pitch, players, squad as squadmod, planner, prices, service, strategy, ticker
+from . import transfers as transfersmod, config, db, home, ingest, media, live, news, pitch, players, squad as squadmod, planner, prices, service, strategy, ticker
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -129,6 +129,14 @@ def create_app(conn=None, client=None) -> FastAPI:
         except FPLError as e:
             raise HTTPException(502, f"FPL API problem: {e}")
 
+
+    @app.get("/transfers", response_class=HTMLResponse)
+    def transfers_page(request: Request, team_id: str | None = None):
+        return templates.TemplateResponse(request, "transfers.html", {"team_id": team_id or config.TEAM_ID or ""})
+
+    @app.get("/api/transfers")
+    def api_transfers(team_id: str | None = None):
+        return pitch_call(transfersmod.build, team_id)
 
     @app.get("/players", response_class=HTMLResponse)
     def players_page(request: Request, team_id: str | None = None):

@@ -69,8 +69,23 @@ def history(conn, boot: dict, element: int) -> dict:
     pts += [{"ts": ts, "cost": new / 10, "label": "change"} for ts, _, new in log]
     if not log or abs(pts[-1]["cost"] - el["now_cost"] / 10) > 1e-9:
         pts.append({"ts": None, "cost": el["now_cost"] / 10, "label": "now"})
+    # price at every gameweek so far (FPL records the price on each match row; blanks carry the last price forward)
+    from . import db
+    from .squad import gw_context
+    cur, _ = gw_context(boot["events"])
+    summ = db.latest_snapshot(conn, "element_summary", element) or {}
+    val = {}
+    for h in summ.get("history", []):
+        if h.get("value") is not None:
+            val[h["round"]] = h["value"]        # last row wins for double gameweeks
+    by_gw, last = [], start
+    for g in range(1, max(cur, 1) + 1):
+        last = val.get(g, last)
+        by_gw.append({"gw": g, "cost": last / 10})
+    if by_gw:
+        by_gw[-1]["cost"] = el["now_cost"] / 10
     return {"id": element, "name": el["web_name"], "now": el["now_cost"] / 10, "start": start / 10,
-            "points": pts, "tracked_changes": len(log), **flag(el)}
+            "by_gw": by_gw, "points": pts, "tracked_changes": len(log), **flag(el)}
 
 
 def _row(el, teams, sc=None, extra=None):

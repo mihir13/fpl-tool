@@ -50,7 +50,7 @@ def derive_free_transfers(current: list[dict], chips: list[dict],
     """Free transfers available entering the gameweek after the last row in `current`.
 
     Rules encoded: GW1 transfers are unlimited; entering GW2 you have 1. Each GW you use
-    transfers (wildcard / free hit GWs use none), keep the rest, gain 1, capped. Unknown
+    transfers, keep the rest, gain 1, capped. A wildcard / free hit GW leaves the count unchanged (no gain). Unknown
     manager history before their first GW is treated as no transfers made.
     """
     topups = topups if topups is not None else rules.FREE_TRANSFER_TOPUPS
@@ -62,8 +62,10 @@ def derive_free_transfers(current: list[dict], chips: list[dict],
     ft = 1  # entering GW2
     for gw in range(2, last + 1):
         made = rows[gw]["event_transfers"] if gw in rows else 0
-        used = 0 if chip_by_gw.get(gw) in ("wildcard", "freehit") else made
-        ft = min(max(ft - used, 0) + 1, cap)
+        if chip_by_gw.get(gw) in ("wildcard", "freehit"):
+            pass                       # chip week: transfers cost nothing and no extra free transfer is earned
+        else:
+            ft = min(max(ft - made, 0) + 1, cap)
         if gw + 1 in topups:
             ft = max(ft, min(topups[gw + 1], cap))
     return ft

@@ -85,7 +85,7 @@ def test_free_transfer_derivation():
 def test_free_transfers_chip_gw_uses_none():
     cur = [{"event": 1, "event_transfers": 15}, {"event": 2, "event_transfers": 11}]
     chips_used = [{"name": "wildcard", "event": 2}]
-    assert squad.derive_free_transfers(cur, chips_used, cap=5, topups={}) == 2
+    assert squad.derive_free_transfers(cur, chips_used, cap=5, topups={}) == 1   # chip week earns no extra FT
 
 
 def test_topup():
@@ -560,3 +560,9 @@ def test_bad_team_id_is_400_not_500(world):
     tc = TestClient(create_app(world["conn"], world["client"]))
     for path in ("/api/news", "/api/prices", "/api/settings", "/api/ticker", "/api/players", "/api/home", "/api/live"):
         assert tc.get(path, params={"team_id": "abc"}).status_code == 400, path
+
+
+def test_free_transfers_real_history():
+    rows = {1: 0, 2: 0, 3: 2, 4: 0, 5: 1, 6: 0, 7: 0, 8: 3, 9: 1, 10: 1, 11: 1, 12: 0, 13: 2}
+    cur = [{"event": g, "event_transfers": n} for g, n in rows.items()]
+    assert squad.derive_free_transfers(cur, [{"name": "wildcard", "event": 4}], cap=5, topups={}) == 1
