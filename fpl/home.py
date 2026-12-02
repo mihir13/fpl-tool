@@ -8,7 +8,7 @@ from .pitch import POS, _pflag, team_fixtures
 from .squad import gw_context, load_squad
 
 _CACHE: dict = {}      # strategy search is the slow part (~4 s); reuse it for a few minutes
-CACHE_TTL = 600
+CACHE_TTL = 1800
 
 STATUS = {"a": "Available", "d": "Doubtful", "i": "Injured", "s": "Suspended", "u": "Unavailable", "n": "Not in squad"}
 

@@ -76,3 +76,4 @@ dialog.drawer .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-
   .tile[style*="flex:2"]{grid-column:1/-1}
 }
 @media(max-width:640px){.step{grid-template-columns:minmax(0,1fr)}.step .btn{box-sizing:border-box;width:100%;text-align:center;margin-top:6px}}
+.step .btn{white-space:nowrap}

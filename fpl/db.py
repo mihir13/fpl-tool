@@ -94,10 +94,22 @@ def put_snapshot(conn, name, data, key=""):
     conn.commit()
 
 
+_PARSED: dict = {}     # (name, key) -> (day, fetched_at, parsed); big snapshots are parsed once per refresh, not per request
+
+
 def latest_snapshot(conn, name, key=""):
-    row = conn.execute("SELECT body FROM snapshots WHERE name=? AND key=? "
-                       "ORDER BY day DESC LIMIT 1", (name, str(key))).fetchone()
-    return json.loads(row[0]) if row else None
+    k = (id(conn), name, str(key))
+    head = conn.execute("SELECT day, fetched_at FROM snapshots WHERE name=? AND key=? "
+                        "ORDER BY day DESC LIMIT 1", k[1:]).fetchone()
+    if not head:
+        return None
+    hit = _PARSED.get(k)
+    if hit and hit[0] == tuple(head):
+        return hit[1]
+    row = conn.execute("SELECT body FROM snapshots WHERE name=? AND key=? AND day=? ", (*k[1:], head[0])).fetchone()
+    data = json.loads(row[0]) if row else None
+    _PARSED[k] = (tuple(head), data)
+    return data
 
 
 def all_latest(conn, name):

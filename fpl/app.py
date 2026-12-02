@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import logging
 import time
 from pathlib import Path
@@ -27,6 +28,15 @@ def create_app(conn=None, client=None) -> FastAPI:
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     templates.env.globals["meta"] = lambda: media.meta_json(app.state.conn)
     templates.env.globals["v"] = int(time.time())      # cache-buster for static css/js after each deploy/restart
+    def _prewarm():          # compute the Home strategy once at startup so the first page load is fast
+        try:
+            tid = config.TEAM_ID
+            if tid:
+                home.build(service.load_ingested(app.state.conn), app.state.client, int(tid),
+                           last_ingest=db.get_meta(app.state.conn, "last_ingest"))
+        except Exception:
+            log.info("prewarm skipped", exc_info=True)
+    threading.Thread(target=_prewarm, daemon=True).start()
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 
     def run(team_id, bank, ft):

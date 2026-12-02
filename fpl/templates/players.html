@@ -127,7 +127,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("#pp .pb");if(b&&
 ["q","pos","team","maxp","mine","fit"].forEach(i=>$(i).oninput=$(i).onchange=()=>ALL&&renderAll());
 (async()=>{
   try{ALL=await get("/api/players?"+Q);$("sub").textContent=`projections for GW${ALL.horizon[0]}–${ALL.horizon[1]}`;
-    $("team").innerHTML+=ALL.teams.map(t=>`<option>${esc(t)}</option>`).join("");loadF();renderAll();
+    $("team").innerHTML+=ALL.teams.map(t=>`<option>${esc(t)}</option>`).join("");loadF();{const qq=new URLSearchParams(location.search).get("q");if(qq){$("q").value=qq;$("pos").value="";$("team").value="";$("mine").checked=false;$("fit").checked=false;$("maxp").value=""}}renderAll();
   }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
   show(TAB);
 })();

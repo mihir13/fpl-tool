@@ -5,8 +5,12 @@
 <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
 <link rel="icon" href="/static/icon.svg">
 <style>
-.layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
-@media(max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}}
+.layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}.layout .todo-col{order:-1}}
+a.tile{text-decoration:none;color:inherit;display:block}a.tile:hover{border-color:var(--acc)}
+.livebar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;text-decoration:none;color:inherit}.livebar:hover{border-color:var(--acc)}
+.livebar .lb{font-size:22px;font-weight:700}.livebar .mut{font-size:13px}.livebar .go{margin-left:auto;color:var(--acc);font-size:13px}
+a.pm{text-decoration:none;display:block}a.pm:hover .n{background:var(--acc)}
 .hero{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:14px}
 .hero h1{font-size:28px}
 .cd{font-size:15px;color:var(--mut)}.cd b{color:var(--fg)}
@@ -68,7 +72,7 @@ function stepCard(s,d){
 }
 function mini(p){
   const f=p.fixtures[0],[c,t]=f?(FDRC[f.fdr]||FDRC[3]):["#444","#ddd"];
-  return `<div class="pm" title="${esc(p.name)}">${p.captain?'<div class="c">C</div>':p.vice?'<div class="c" style="background:#555">V</div>':""}<div class="x">${p.xp.toFixed(1)}</div>${p.flag?`<div class="w ${p.flag}">!</div>`:""}${AV(p.id,"l")}<div class="n">${esc(p.name)}</div><div class="f" style="background:${c};color:${t}">${f?`${esc(f.opp)} ${f.home?"H":"A"}`:"BLANK"}</div></div>`;
+  return `<a class="pm" href="/players?q=${encodeURIComponent(p.name)}" title="${esc(p.name)} · view in Players">${p.captain?'<div class="c">C</div>':p.vice?'<div class="c" style="background:#555">V</div>':""}<div class="x">${p.xp.toFixed(1)}</div>${p.flag?`<div class="w ${p.flag}">!</div>`:""}${AV(p.id,"l")}<div class="n">${esc(p.name)}</div><div class="f" style="background:${c};color:${t}">${f?`${esc(f.opp)} ${f.home?"H":"A"}`:"BLANK"}</div></a>`;
 }
 function lineupCard(d){
   const xi=d.lineup.filter(p=>p.slot<=11),bench=d.lineup.filter(p=>p.slot>11).sort((a,b)=>a.slot-b.slot);
@@ -76,33 +80,29 @@ function lineupCard(d){
   return `<div class="card"><h2>Your team for GW${d.next_gw} <span class="mut" style="font-weight:400">· projected points on each player</span></h2><div class="pitchmini">${["GK","DEF","MID","FWD"].map(row).join("")}</div><div class="benchmini">${bench.map(mini).join("")}</div><div style="margin-top:10px"><a class="btn" href="/team#gw=${d.next_gw}">Open in Team</a></div></div>`;
 }
 function liveCard(l){
-  const today=l.days.map(x=>`<div class="day">${esc(x.day)}</div>`+x.fixtures.map(f=>`<div class="fxc"><div class="fxh"><span>${FPL.badgeShort(f.home)} ${esc(f.home)} v ${esc(f.away)} ${FPL.badgeShort(f.away)} <span class="mut">${f.time}</span></span><b ${f.state==="live"?'class="neg"':""}>${f.score??""}</b></div>${f.mine.length?`<div class="mine">${f.mine.map(m=>`<span>${esc(m.name)}${m.captain?" (C)":""} <b>${m.pts}</b></span>`).join("")}</div>`:""}</div>`).join("")).join("");
   const row=r=>`<div class="pl ${r.counts?"":"dim"}"><span class="who">${AV(r.id,"s")}<span>${esc(r.name)}${r.captain?" (C)":""}${r.sub==="in"?" ↑":r.sub==="out"?" ↓":""} <span class="mut">${r.state==="pending"?"to play":r.state==="dnp"?"didn't play":r.minutes+"'"}</span></span></span><b>${r.total}</b></div>`;
-  return `<div class="card"><div class="mut">GW${l.gw} live${l.bonus_pending?" · includes provisional bonus":""}</div>
-    <div class="livebig">${l.total} <span class="mut" style="font-size:14px;font-weight:400">pts${l.average?` · average ${l.average}`:""}</span></div>
-    <div class="mut" style="margin:4px 0 6px">${l.to_play?`${l.to_play} player${l.to_play>1?"s":""} still to play`:"All your players are done"}</div>
-    <details><summary>Your players</summary>${l.xi.map(row).join("")}<div class="mut" style="margin-top:6px">Bench</div>${l.bench.map(row).join("")}</details>
-    <details><summary>Fixtures by day</summary>${today}</details></div>`;
+  return `<div class="card" style="padding:0"><a class="livebar card" style="border:0" href="/team#gw=${l.gw}"><span class="mut">GW${l.gw} ${l.to_play?"live":"final"}</span><span class="lb">${l.total}<span class="mut" style="font-size:13px;font-weight:400"> pts</span></span><span class="mut">${l.average?`avg ${l.average} · `:""}${l.to_play?`${l.to_play} still to play`:"all done"}${l.bonus_pending?" · provisional bonus":""}</span><span class="go">Details →</span></a>
+    <details style="padding:0 14px 8px"><summary>Player points</summary>${l.xi.map(row).join("")}<div class="mut" style="margin-top:6px">Bench</div>${l.bench.map(row).join("")}</details></div>`;
 }
 function hero(d){
   const used=d.chips_available;
   const chips=Object.keys(CHIPN).map(c=>`<span class="cp ${used.includes(c)?"on":""}">${CHIPN[c]}</span>`).join("");
   return `<div class="ph" style="margin-bottom:10px"><h1>Gameweek ${d.next_gw}</h1><span class="sub">${esc(d.manager||"")}</span><span class="sp"></span></div>
   <div class="tiles">
-   <div class="tile"><div class="k">Deadline</div><div class="v" id="cdv">–</div><div class="mut" style="font-size:12px">${new Date(d.deadline).toLocaleString([],{weekday:"long",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</div></div>
-   <div class="tile"><div class="k">Free transfers</div><div class="v">${d.free_transfers}<small> banked</small></div></div>
-   <div class="tile"><div class="k">Bank</div><div class="v">£${d.bank.toFixed(1)}m</div>${d.value?`<div class="mut" style="font-size:12px">team value £${d.value.toFixed(1)}m</div>`:""}</div>
-   <div class="tile" style="flex:2"><div class="k">Chips available</div><div class="chipset">${chips}</div></div>
-   ${d.last?`<div class="tile"><div class="k">Last GW</div><div class="v">${d.last.points}<small> pts${d.last.average?` · avg ${d.last.average}`:""}</small></div>${d.last.overall_rank?`<div class="mut" style="font-size:12px">rank ${d.last.overall_rank.toLocaleString()}</div>`:""}</div>`:""}
+   <a class="tile" href="/team#tab=suggest"><div class="k">Deadline</div><div class="v" id="cdv">–</div><div class="mut" style="font-size:12px">${new Date(d.deadline).toLocaleString([],{weekday:"long",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</div></a>
+   <a class="tile" href="/team#tab=suggest"><div class="k">Free transfers</div><div class="v">${d.free_transfers}<small> banked</small></div></a>
+   <a class="tile" href="/team"><div class="k">Bank</div><div class="v">£${d.bank.toFixed(1)}m</div>${d.value?`<div class="mut" style="font-size:12px">team value £${d.value.toFixed(1)}m</div>`:""}</a>
+   <a class="tile" style="flex:2" href="/team#tab=suggest"><div class="k">Chips available</div><div class="chipset">${chips}</div></a>
+   ${d.last?`<a class="tile" href="/team#gw=${d.next_gw-1}"><div class="k">Last GW</div><div class="v">${d.last.points}<small> pts${d.last.average?` · avg ${d.last.average}`:""}</small></div>${d.last.overall_rank?`<div class="mut" style="font-size:12px">rank ${d.last.overall_rank.toLocaleString()}</div>`:""}</a>`:""}
   </div>`;
 }
 function render(d){
   D=d;
   $("hero").innerHTML=hero(d);
   const tick=()=>{const el=$("cdv");if(el)el.textContent=FPL.fmtLeft(new Date(d.deadline)-Date.now())};tick();setInterval(tick,30000);
-  const left=`<div class="stack"><div class="card" style="padding:12px 16px"><b style="font-size:16px">${esc(d.headline)}</b></div>${d.steps.map(s=>stepCard(s,d)).join("")}</div>`;
-  const right=`<div class="stack">${d.live?liveCard(d.live):""}${lineupCard(d)}</div>`;
-  $("grid").innerHTML=left+right;
+  const todo=`<div class="stack todo-col"><div class="card" style="padding:12px 16px"><b style="font-size:16px">${esc(d.headline)}</b></div>${d.steps.map(s=>stepCard(s,d)).join("")}</div>`;
+  const team=`<div class="stack">${d.live?liveCard(d.live):""}${lineupCard(d)}</div>`;
+  $("grid").innerHTML=team+todo;
 }
 document.addEventListener("click",e=>{const b=e.target.closest("[data-apply]");if(!b)return;
   const s=D.steps.find(x=>x.id===b.dataset.apply);applySteps(D.next_gw,[s.apply]);location.href=`/team#gw=${D.next_gw}`});
