@@ -38,7 +38,7 @@ a.tile{text-decoration:none;color:inherit;display:block}a.tile:hover{filter:brig
 .score{display:flex;gap:14px;align-items:center;padding:14px 16px}
 .ring{--p:0;width:78px;height:78px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;background:conic-gradient(var(--c,var(--acc)) calc(var(--p)*1%),var(--line) 0)}
 .ring i{font-style:normal;width:60px;height:60px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:24px;font-weight:800}
-.parts{display:grid;gap:4px;margin-top:8px;font-size:12px}.parts div{display:grid;grid-template-columns:78px 1fr 40px;gap:8px;align-items:center}
+.parts{display:grid;gap:4px;margin-top:8px;font-size:12px}.parts div{display:grid;grid-template-columns:70px 1fr 54px;gap:8px;align-items:center}
 .parts .bar2{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.parts .bar2 i{display:block;height:100%;background:var(--acc)}
 .stage{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center}
 .stage .n{width:28px;height:28px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px}
@@ -91,8 +91,9 @@ function wfCard(d){
   const ring=(n)=>`<div class="ring" style="--p:${n};--c:${scol(n)}"><i>${n}</i></div>`;
   const lineup=a.changed?`Best XI adds <b>+${a.gain}</b> xP with captain ${esc(nm(a.captain))}.`:`Your XI and captain are already the best this squad can field.`;
   const trans=b.roll?"No transfer is worth making. Roll it.":b.moves.map(m=>`${esc(m.out_name)} → ${esc(m.in_name)}`).join(", ");
-  return `<div class="card"><div class="score">${ring(w.score)}<div style="flex:1"><b style="font-size:16px">Team score</b><div class="mut" style="font-size:13px">${w.score}/100 now${w.score_final>w.score?` · <b style="color:var(--acc)">${w.score_final}/100</b> after the plan`:""}</div>
-   <div class="parts">${w.score_parts.map(p=>`<div title="${esc(p.note)}"><span class="mut">${p.name}</span><span class="bar2"><i style="width:${p.score/p.max*100}%"></i></span><span>${p.score}/${p.max}</span></div>`).join("")}</div></div></div></div>
+  return `<div class="card"><div class="score">${ring(w.score)}<div style="flex:1"><b style="font-size:16px">Team score</b><div class="mut" style="font-size:13px">${w.score}/100 vs the best possible team now${w.score_final>w.score?` · <b style="color:var(--acc)">${w.score_final}/100</b> after the plan`:""}</div>
+   <div class="parts"><div><span class="mut">This GW</span><span class="bar2"><i style="width:${w.score}%"></i></span><span>${w.xp_now}/${w.ideal_xp}</span></div><div><span class="mut">Next 5 GWs</span><span class="bar2"><i style="width:${w.outlook}%"></i></span><span>${w.outlook}/100</span></div></div></div></div>
+  ${w.gaps.length?`<div class="card" style="padding:12px 16px"><b style="font-size:13px">Where you lose points vs the best possible team</b>${w.gaps.map(g=>`<div class="okrow" style="padding:4px 0"><span>${esc(g.out_name)} <span class="mut">${g.out_xp}</span> → <b>${esc(g.in_name)}</b> <span class="mut">${g.in_xp}</span></span><b class="pos" style="margin-left:auto">+${g.gap}</b></div>`).join("")}</div>`:""}
   <div class="card stack" style="gap:12px;padding:14px 16px">
    <div class="stage"><span class="n">1</span><div><h3>Best lineup, no transfers</h3><p>${lineup}</p></div><a class="btn" href="/team#gw=${w.gw}">View</a></div>
    <div class="stage"><span class="n">2</span><div><h3>Best transfer${b.roll?"":": "+esc(b.label)}</h3><p>${trans}${b.roll?"":` · +${b.gain} xP over 5 GWs${b.hit?` (−${b.hit} hit)`:""}`}</p></div>${b.apply&&!b.roll?`<button class="btn pri" data-apply="${d.recommendation.id}">Apply</button>`:""}</div>
