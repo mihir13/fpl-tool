@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Players · FPL tool</title>
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
+<link rel="icon" href="/static/icon.svg">
+<style>
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 8px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.bar input,.bar select{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.bar input[type=search]{width:200px}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse}td,th{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{color:var(--mut);font-weight:500;font-size:12px;cursor:pointer;user-select:none}
+th.s{color:var(--fg)}.num{text-align:right}
+tr.mine td:first-child{border-left:3px solid var(--acc)}
+.err{border-color:var(--bad);color:var(--bad)}
+.news{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+</style></head><body>
+{% set active = 'players' %}{% include '_topbar.html' %}
+<div class="page">
+<h1>Players <span class="mut" id="sub"></span></h1>
+<div id="err"></div>
+<div class="bar">
+<input type="search" id="q" placeholder="Search name">
+<select id="pos"><option value="">All positions</option><option>GK</option><option>DEF</option><option>MID</option><option>FWD</option></select>
+<select id="team"><option value="">All clubs</option></select>
+<label class="mut">Max price <input type="number" id="maxp" step="0.5" min="3.5" max="15" style="width:70px"></label>
+<label class="mut"><input type="checkbox" id="mine"> my squad</label>
+<label class="mut"><input type="checkbox" id="fit"> hide injured</label>
+<span class="mut" id="cnt"></span>
+</div>
+<div class="card tw"><table id="t"></table></div>
+</div>
+<script src="/static/app.js"></script>
+<script>
+let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
+const $=id=>document.getElementById(id),esc=FPL.esc;
+let D=null,sort="xp5",dir=-1;
+const FDR={1:["#375523","#fff"],2:["#00fc7a","#000"],3:["#e7e7e7","#000"],4:["#ff1751","#fff"],5:["#80072d","#fff"]};
+const COLS=[["name","Player"],["team","Club"],["pos","Pos"],["price","£",1],["xp1","xP next",1],["xp5","xP 5 GW",1],["form","Form",1],["ppg","PPG",1],["selected","Sel %",1],["p_play","Plays",1],["fix","Next fixtures"],["news","News"]];
+function render(){
+  const q=$("q").value.toLowerCase(),pos=$("pos").value,tm=$("team").value,mp=Number($("maxp").value)||99,mine=$("mine").checked,fit=$("fit").checked;
+  let rows=D.players.filter(p=>(!q||p.name.toLowerCase().includes(q))&&(!pos||p.pos===pos)&&(!tm||p.team===tm)&&p.price<=mp&&(!mine||p.mine)&&(!fit||!(["i","s","u"].includes(p.status)||p.chance===0)));
+  rows.sort((a,b)=>{const x=a[sort],y=b[sort];return (typeof x==="string"?x.localeCompare(y):x-y)*dir});
+  $("cnt").textContent=`${rows.length} players${rows.length>150?" (showing 150)":""}`;
+  $("t").innerHTML=`<tr>${COLS.map(([k,l,n])=>`<th data-k="${k}" class="${k===sort?"s":""} ${n?"num":""}">${l}${k===sort?(dir<0?" ▼":" ▲"):""}</th>`).join("")}</tr>`+
+   rows.slice(0,150).map(p=>`<tr class="${p.mine?"mine":""}"><td><b>${esc(p.name)}</b>${p.flag?` <span class="${p.flag==="rise"?"pos":"neg"}" style="font-size:11px">${p.flag==="rise"?"▲":"▼"}</span>`:""}</td><td>${esc(p.team)}</td><td>${p.pos}</td>
+    <td class="num">${p.price.toFixed(1)}</td><td class="num"><b>${p.xp1.toFixed(1)}</b></td><td class="num"><b>${p.xp5.toFixed(1)}</b></td><td class="num">${p.form}</td><td class="num">${p.ppg}</td><td class="num">${p.selected}</td><td class="num">${Math.round(p.p_play*100)}%</td>
+    <td>${p.fixtures.map(f=>{const[c,t]=FDR[f[2]]||FDR[3];return `<span class="fdr" style="background:${c};color:${t}">${esc(f[0])} ${f[1]?"H":"A"}</span>`}).join("")||`<span class="fdr fdr0">–</span>`}</td>
+    <td class="news">${p.status!=="a"||p.news?`<span class="tag ${["i","s","u"].includes(p.status)?"bad":"warn"}">${p.chance!=null?p.chance+"%":p.status}</span> ${esc(p.news)}`:""}</td></tr>`).join("");
+}
+document.addEventListener("click",e=>{const th=e.target.closest("th[data-k]");if(!th||!D)return;const k=th.dataset.k;
+  if(k==="fix")return;if(k===sort)dir=-dir;else{sort=k;dir=["name","team","pos"].includes(k)?1:-1}render()});
+["q","pos","team","maxp","mine","fit"].forEach(i=>$(i).oninput=$(i).onchange=render);
+(async()=>{
+  try{const r=await fetch("/api/players"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""));
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);
+    D=j;$("sub").textContent=`GW${j.horizon[0]}–${j.horizon[1]} projections`;
+    $("team").innerHTML+=j.teams.map(t=>`<option>${esc(t)}</option>`).join("");render();
+  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
+})();
+</script></body></html>

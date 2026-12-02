@@ -74,8 +74,14 @@ def sell_price(now_cost: int, buy_cost: int) -> int:
     return now_cost if now_cost <= buy_cost else buy_cost + (now_cost - buy_cost) // 2
 
 
+OVERRIDES: dict = {"bank": None, "ft": None}   # manual bank (tenths) / free transfers; set from Settings, applies app-wide
+
+
 def load_squad(client, team_id: int, boot: dict, bank_override: int | None = None,
-               ft_override: int | None = None) -> Squad:
+               ft_override: int | None = None, use_overrides: bool = True) -> Squad:
+    if use_overrides:
+        bank_override = OVERRIDES["bank"] if bank_override is None else bank_override
+        ft_override = OVERRIDES["ft"] if ft_override is None else ft_override
     cur, nxt = gw_context(boot["events"])
     if cur < 1:
         raise ValueError("No gameweek has started yet; nothing to load.")

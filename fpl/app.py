@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, home, live, news, pitch, planner, prices, service, strategy, ticker
+from . import config, db, home, ingest, live, news, pitch, players, squad as squadmod, planner, prices, service, strategy, ticker
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -18,6 +18,8 @@ def create_app(conn=None, client=None) -> FastAPI:
     app = FastAPI(title="FPL tool")
     app.state.conn = conn or db.connect()
     app.state.client = client or FPLClient()
+    ov = db.get_meta(app.state.conn, "overrides", {}) or {}
+    squadmod.OVERRIDES.update(bank=ov.get("bank"), ft=ov.get("ft"))      # tenths of £m / free transfers
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 
@@ -60,6 +62,58 @@ def create_app(conn=None, client=None) -> FastAPI:
     @app.post("/api/pitch")
     def api_pitch_plan(body: dict = Body(...), team_id: str | None = None):
         return pitch_call(pitch.build, team_id, body.get("gw"), body.get("transfers") or [], body.get("chips") or [])
+
+    @app.get("/api/settings")
+    def api_settings(team_id: str | None = None):
+        tid = team_id or config.TEAM_ID
+        out = {"team_id": tid or "", "overrides": {"bank": None if squadmod.OVERRIDES["bank"] is None else squadmod.OVERRIDES["bank"] / 10,
+                                                   "ft": squadmod.OVERRIDES["ft"]},
+               "last_ingest": db.get_meta(app.state.conn, "last_ingest"),
+               "last_price_ingest": db.get_meta(app.state.conn, "last_price_ingest"),
+               "ready_gw": db.get_meta(app.state.conn, "ready_gw", 0), "derived": None}
+        if tid:
+            try:
+                boot = service.load_ingested(app.state.conn)[0]
+                sq = squadmod.load_squad(app.state.client, int(tid), boot, use_overrides=False)
+                out["derived"] = {"bank": sq.bank / 10, "ft": sq.free_transfers, "next_gw": sq.next_gw}
+            except (service.NoDataError, FPLError, ValueError):
+                pass
+        return out
+
+    @app.post("/api/settings")
+    def api_settings_set(body: dict = Body(...)):
+        bank, ft = body.get("bank"), body.get("ft")
+        try:
+            bank = None if bank in (None, "") else round(float(bank) * 10)
+            ft = None if ft in (None, "") else int(ft)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "bank must be a number and free transfers a whole number")
+        if bank is not None and not 0 <= bank <= 1000:
+            raise HTTPException(400, "bank must be between 0 and 100 (£m)")
+        if ft is not None and not 0 <= ft <= 5:
+            raise HTTPException(400, "free transfers must be 0-5")
+        squadmod.OVERRIDES.update(bank=bank, ft=ft)
+        db.set_meta(app.state.conn, "overrides", {"bank": bank, "ft": ft})
+        return {"ok": True}
+
+    @app.post("/api/refresh")
+    def api_refresh():
+        try:
+            return ingest.run_prices(app.state.client, app.state.conn)
+        except FPLError as e:
+            raise HTTPException(502, f"FPL API problem: {e}")
+
+    @app.get("/settings", response_class=HTMLResponse)
+    def settings_page(request: Request, team_id: str | None = None):
+        return templates.TemplateResponse(request, "settings.html", {"team_id": team_id or config.TEAM_ID or ""})
+
+    @app.get("/players", response_class=HTMLResponse)
+    def players_page(request: Request, team_id: str | None = None):
+        return templates.TemplateResponse(request, "players.html", {"team_id": team_id or config.TEAM_ID or ""})
+
+    @app.get("/api/players")
+    def api_players(team_id: str | None = None):
+        return pitch_call(players.build, team_id)
 
     @app.get("/api/live")
     def api_live(gw: int | None = None, team_id: str | None = None):
@@ -161,19 +215,6 @@ def create_app(conn=None, client=None) -> FastAPI:
     @app.get("/planner", response_class=HTMLResponse)
     def planner_page(request: Request, team_id: str | None = None):
         return templates.TemplateResponse(request, "pitch.html", {"team_id": team_id or config.TEAM_ID or ""})
-
-    @app.get("/analysis", response_class=HTMLResponse)
-    def index(request: Request, team_id: str | None = None, bank: float | None = None, ft: int | None = None):
-        tid = team_id or config.TEAM_ID
-        ctx = {"data": None, "error": None, "team_id": tid or "", "bank": bank, "ft": ft}
-        if not tid:
-            ctx["error"] = "Enter your FPL team ID (the number in your team page URL)."
-        else:
-            try:
-                ctx["data"] = run(tid, bank, ft)
-            except HTTPException as e:
-                ctx["error"] = e.detail
-        return templates.TemplateResponse(request, "index.html", ctx)
 
     @app.get("/manifest.webmanifest")
     def manifest():

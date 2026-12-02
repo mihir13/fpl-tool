@@ -176,8 +176,7 @@ def test_service_and_api(world):
     assert d["suggestions"] and {c["chip"] for c in d["chips"]} == {"wildcard", "freehit", "bboost", "3xc"}
     r = tc.get("/api/analysis", params={"team_id": 1, "bank": 0.0, "ft": 2})
     assert r.json()["bank"] == 0 and r.json()["ft_source"] == "manual"
-    page = tc.get("/analysis", params={"team_id": 1})
-    assert page.status_code == 200 and "Suggested transfers" in page.text
+    assert tc.get("/analysis", params={"team_id": 1}).status_code == 404     # Classic page retired
     assert tc.get("/manifest.webmanifest").json()["display"] == "standalone"
     assert tc.get("/sw.js").status_code == 200 and tc.get("/healthz").json()["ok"]
 
@@ -186,7 +185,6 @@ def test_api_errors(world):
     tc = TestClient(create_app(world["conn"], world["client"]))
     assert tc.get("/api/analysis").status_code == 400                 # no team id
     assert tc.get("/api/analysis", params={"team_id": 1}).status_code == 503   # not ingested
-    assert "run" in tc.get("/analysis", params={"team_id": 1}).text.lower()
 
 
 def test_pitch_played_and_projected(world):
@@ -487,3 +485,35 @@ def test_live_view(world):
     out = [r for r in d["xi"] if r["sub"] == "out"]
     assert all(r["total"] == 0 for r in out)
     assert tc.get("/api/live", params={"team_id": 1, "gw": 14}).status_code == 400
+
+
+def test_settings_override_applies_everywhere(world):
+    ingest.run(world["client"], world["conn"])
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    s = tc.get("/api/settings", params={"team_id": 1}).json()
+    assert s["overrides"] == {"bank": None, "ft": None} and s["derived"]["ft"] >= 1
+    assert tc.post("/api/settings", json={"bank": 1.5, "ft": 3}).json()["ok"]
+    h = tc.get("/api/home", params={"team_id": 1}).json()
+    assert h["free_transfers"] == 3 and h["bank"] == 1.5 and h["ft_source"] == "manual"
+    assert tc.get("/api/settings", params={"team_id": 1}).json()["derived"]["ft"] == s["derived"]["ft"]   # derived ignores override
+    assert tc.post("/api/settings", json={"ft": 9}).status_code == 400
+    assert tc.post("/api/settings", json={"bank": "x"}).status_code == 400
+    assert tc.post("/api/settings", json={"bank": None, "ft": None}).json()["ok"]
+    assert tc.get("/api/home", params={"team_id": 1}).json()["ft_source"] == "derived"
+    # persisted across app restarts
+    tc.post("/api/settings", json={"ft": 2})
+    TestClient(create_app(world["conn"], world["client"]))
+    from fpl import squad as sq
+    assert sq.OVERRIDES["ft"] == 2
+    tc.post("/api/settings", json={"bank": None, "ft": None})
+
+
+def test_players_table(world):
+    ingest.run(world["client"], world["conn"])
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    d = tc.get("/api/players", params={"team_id": 1}).json()
+    assert d["next_gw"] == 14 and len(d["players"]) == len(world["boot"]["elements"])
+    assert sum(1 for p in d["players"] if p["mine"]) == 15
+    assert all({"xp1", "xp5", "price", "fixtures"} <= set(p) for p in d["players"][:3])
+    for path in ("/players", "/settings"):
+        assert tc.get(path).status_code == 200

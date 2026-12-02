@@ -15,11 +15,15 @@ python scripts/demo.py                           # whole app on fake data, no ne
 First thing to do on a real machine: `python scripts/capture_fixtures.py` to verify every endpoint
 shape (fixtures/, element-summary, entry/*) and save real samples.
 
-## Pages
-`/` pitch view for every GW (played = real picks/points, future = projected XI) with a transfer + chip planner ·
+## Pages (top navbar; deadline countdown on every page)
+`/` **Home**: what to do this GW (recommended move, captains, squad news, your fixtures, price moves, deadlines) ·
+`/planner` pitch for every GW (played = real picks/points, future = projected XI), transfer + chip planner, GW timeline, fixture difficulty grid, inline suggested move ·
+`/live` daily live view: points so far, provisional bonus, projected auto-subs, fixtures by day ·
 `/strategies` ranked strategies for a deadline (roll, 1-4 transfers via an exact MILP, chips) and chip timing ·
-`/prices` FPL's own rise/fall progress + 3-window projections, your squad's exposure, a log of real changes (refreshed every 30 min by cron) and player price history; ▲/▼ flags appear on the pitch, planner picker and strategy moves ·
-`/analysis` the original transfer list.
+`/players` sortable/filterable table of every player (projections, form, fixtures, news) ·
+`/prices` (Market) FPL's rise/fall progress + projections, your squad's exposure, change log and price history ·
+`/news` current availability flags and a log of status changes ·
+`/settings` bank / free-transfer override (otherwise derived from your public history), data freshness, refresh.
 
 ## Projection model
 `fpl/model.py` (v2) builds expected points per fixture from components: minutes/role, xG/xA per 90 shrunk to last

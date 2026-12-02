@@ -43,7 +43,10 @@ table{width:100%;border-collapse:collapse}td,th{padding:3px 6px;border-bottom:1p
 <span class="mut" id="ctx"></span></div>
 <div id="err"></div><div id="rec"></div><div id="list"></div>
 <h2 style="font-size:16px;margin:18px 0 8px">Chip timing</h2><div class="cg" id="chipcards"></div>
-<p class="mut" style="margin-top:18px">Scores are expected points of your best XI + captain over the horizon, minus hits, plus a small value (1 pt) for each free transfer you keep. A chip played now is charged for the better window it would forfeit later this half. Projections are a first-cut model and prices are held at today's values.</p>
+<div class="card" style="margin-top:18px"><h2 style="margin:0 0 6px;font-size:15px">How to read this</h2>
+<p class="mut" style="margin:0 0 6px">Every option is scored the same way: expected points of your best XI and captain over the horizon, <b>minus</b> any −4 hits, <b>plus</b> 1 point for each free transfer you keep (they are worth something later). The top score is the recommendation; it can be "roll the transfer" if no move beats keeping it.</p>
+<p class="mut" style="margin:0 0 6px">A chip played now is charged for the better window it would forfeit later this half, so "Use now" only appears when now really is the best moment. The chip timing graphs below show the value of each chip in every GW, and "Wait for GWn" marks the best one.</p>
+<p class="mut" style="margin:0">Apply to planner copies an option into your plan for this GW so you can see its effect on later GWs. Projections are a model, not a promise, and prices are held at today's values.</p></div>
 </div>
 <script>
 let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
