@@ -5,11 +5,22 @@
 <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
 <link rel="icon" href="/static/icon.svg">
 <style>
-.strip{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 4px;scrollbar-width:thin}
-.gwb{flex:0 0 auto;min-width:56px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px 5px;cursor:pointer;color:var(--fg);font:inherit}
-.gwb small{display:block;color:var(--mut);font-size:11px}.gwb b{display:block;font-size:13px}
-.gwb.sel{outline:2px solid var(--acc)}.gwb.cur{border-color:var(--acc)}.gwb.fut b{color:var(--mut)}
+.stripw{position:relative;display:flex;align-items:center;gap:6px;margin-bottom:2px}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:6px 14px;scroll-snap-type:x proximity;scrollbar-width:none;flex:1;min-width:0;
+ -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%)}
+.strip::-webkit-scrollbar{display:none}
+.sa{flex:0 0 auto;width:30px;height:46px;border-radius:10px;background:var(--card);border:1px solid var(--line);color:var(--fg);font:inherit;font-size:18px;cursor:pointer}
+.sa:hover{border-color:var(--acc)}
+.gwb{flex:0 0 auto;scroll-snap-align:center;width:62px;text-align:center;background:var(--card);border:1px solid var(--line);border-bottom:3px solid var(--line);border-radius:10px;padding:5px 4px 4px;cursor:pointer;color:var(--fg);font:inherit;transition:transform .12s}
+.gwb:hover{transform:translateY(-2px)}
+.gwb small{display:block;color:var(--mut);font-size:10.5px;font-weight:600;letter-spacing:.4px}.gwb b{display:block;font-size:17px;line-height:1.25}
+.gwb.up{border-bottom-color:#1f9d57}.gwb.dn{border-bottom-color:#c4264a}
+.gwb.cur{border-color:var(--acc);border-bottom-color:var(--acc)}.gwb.cur small{color:var(--acc)}
+.gwb.fut b{color:var(--mut);font-size:12px;line-height:1.7}.gwb.fut{border-style:dashed;border-bottom-style:solid}
+.gwb.sel{background:var(--acc);border-color:var(--acc);color:#000;transform:translateY(-2px)}.gwb.sel small,.gwb.sel b,.gwb.sel .mk,.gwb.sel .dl{color:#000}
+.gwb.firstfut{margin-left:12px;position:relative}.gwb.firstfut::before{content:"";position:absolute;left:-9px;top:6px;bottom:6px;border-left:1px solid var(--line)}
 .gwb .mk{display:block;font-size:10px;min-height:12px;color:var(--mut)}.gwb .mk.ch{color:var(--acc);font-weight:700}.gwb .mk.hit{color:var(--bad)}.gwb .dl{display:block;color:var(--mut);font-size:10px}
+.legend{display:flex;gap:14px;font-size:11px;color:var(--mut);margin:0 0 4px 44px;flex-wrap:wrap}.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .bar{display:flex;align-items:center;gap:10px;margin:6px 0 10px}
 .bar button{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
 .bar h2{margin:0;font-size:18px;flex:1;text-align:center}
@@ -57,8 +68,9 @@ table.pt{width:100%;border-collapse:collapse}table.pt td,table.pt th{padding:4px
 <script src="/static/app.js?v={{ v }}"></script>
 <div class="page">
 <div class="ph"><h1>Team</h1><span class="sub" id="mgr"></span></div>
-<div class="strip" id="strip"></div>
-<div class="bar"><button id="prev" aria-label="Previous gameweek">‹</button><h2 id="title"></h2><button id="next" aria-label="Next gameweek">›</button></div>
+<div class="stripw"><button class="sa" id="sl" aria-label="Earlier gameweeks">‹</button><div class="strip" id="strip"></div><button class="sa" id="sr" aria-label="Later gameweeks">›</button></div>
+<div class="legend"><span><i style="background:#1f9d57"></i>Above average</span><span><i style="background:#c4264a"></i>Below average</span><span><i style="background:var(--acc)"></i>Current GW</span><span>Dashed = upcoming</span></div>
+<div class="bar"><button id="prev" aria-label="Previous gameweek">‹</button><h2 id="title"></h2><button id="now" title="Jump to the current gameweek">Now</button><button id="next" aria-label="Next gameweek">›</button></div>
 <div id="err"></div>
 <div class="tabs" id="tabs" hidden><button class="tab on" data-tab="pitch">1 · Lineup</button><button class="tab" data-tab="suggest">2 · Transfers</button><button class="tab" data-tab="final">3 · Final team</button></div>
 <div id="score"></div>
@@ -156,10 +168,12 @@ function render(){
   $("title").innerHTML=`Gameweek ${d.gw}${tag}${d.chip?`<span class="tag chip">${esc(d.chip)}</span>`:""}`;
   $("prev").disabled=d.gw<=1;$("next").disabled=d.gw>=38;
   if(d.plan)LEDGER=Object.fromEntries(d.plan.ledger.map(r=>[r.gw,r]));
+  const firstFut=d.gws.find(g=>g.gw>d.current_gw)?.gw;
   $("strip").innerHTML=d.gws.map(g=>{const fut=g.gw>d.current_gw,L=fut?LEDGER[g.gw]:null,tr=P.transfers.filter(t=>t.gw===g.gw).length,ch=P.chips.find(c=>c.gw===g.gw);
-    const mk=ch?`<span class="mk ch">${esc(CHIPS[ch.chip])}</span>`:L&&L.hit?`<span class="mk hit">${tr} tr · −${L.hit}</span>`:tr?`<span class="mk ch">${tr} tr</span>`:`<span class="mk">${L&&hasPlan()?L.ft_before+" FT":""}</span>`;
-    return `<button class="gwb ${g.gw===d.gw?"sel":""} ${g.current?"cur":""} ${fut?"fut":""}" data-gw="${g.gw}" title="Deadline ${fmtDate(g.deadline,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}"><small>GW${g.gw}</small><b>${g.points??"·"}</b>${fut?`<span class="dl">${fmtDate(g.deadline,{day:"numeric",month:"short"})}</span>`:""}${mk}</button>`}).join("");
-  const sel=document.querySelector(".gwb.sel");if(sel)sel.scrollIntoView({inline:"center",block:"nearest"});
+    const mk=ch?`<span class="mk ch">${esc(CHIPS[ch.chip])}</span>`:L&&L.hit?`<span class="mk hit">${tr} tr · −${L.hit}</span>`:tr?`<span class="mk ch">${tr} tr</span>`:`<span class="mk">${g.current?"LIVE":L&&hasPlan()?L.ft_before+" FT":""}</span>`;
+    const cmp=!fut&&!g.current&&g.points!=null&&g.average?(g.points>=g.average?"up":"dn"):"";
+    return `<button class="gwb ${cmp} ${g.gw===d.gw?"sel":""} ${g.current?"cur":""} ${fut?"fut":""} ${g.gw===firstFut?"firstfut":""}" data-gw="${g.gw}" title="${g.points!=null?`Scored ${g.points}${g.average?` (average ${g.average})`:""} · `:""}Deadline ${fmtDate(g.deadline,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}"><small>GW${g.gw}</small><b>${g.points??(fut?fmtDate(g.deadline,{day:"numeric",month:"short"}):"·")}</b>${mk}</button>`}).join("");
+  const sel=document.querySelector(".gwb.sel");if(sel)$("strip").scrollTo({left:sel.offsetLeft-$("strip").clientWidth/2+sel.offsetWidth/2,behavior:"smooth"});
   const V=(mode==="projected"&&TAB!=="final"&&BASE)?BASE:d;
   $("stats").innerHTML=statsHTML(V);
   $("pitchwrap").innerHTML=FPL.pitch(V.xi,V.bench,mode==="projected"?"projected":"points",{after:p=>pfl(p.price_flag)});
@@ -236,7 +250,8 @@ async function load(g){
   }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}${hasPlan()?' <button class="btn sm" id="reset">Reset plan</button>':""}</div>`}
   finally{document.body.style.cursor=""}
 }
-$("prev").onclick=()=>load(gw-1);$("next").onclick=()=>load(gw+1);
+$("sl").onclick=()=>$("strip").scrollBy({left:-300,behavior:"smooth"});$("sr").onclick=()=>$("strip").scrollBy({left:300,behavior:"smooth"});
+$("now").onclick=()=>load(data.current_gw);$("prev").onclick=()=>load(gw-1);$("next").onclick=()=>load(gw+1);
 $("strip").onclick=e=>{const b=e.target.closest(".gwb");if(b)load(Number(b.dataset.gw))};
 document.addEventListener("click",e=>{
   const tb=e.target.closest("#tabs .tab");if(tb)return showTab(tb.dataset.tab);
