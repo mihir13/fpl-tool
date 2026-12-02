@@ -31,10 +31,11 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 UNIT
-# daily ingest 06:30 UK + 3 hourly checks (cheap: cached TTLs keep it polite)
+# daily full ingest 06:30 UK; every 30 min a one-request price refresh (logs price changes, keeps prices current)
 cat > /etc/cron.d/fpl-tool <<CRON
 CRON_TZ=Europe/London
 30 6 * * * root cd $DIR && set -a && . ./.env && set +a && .venv/bin/python -m fpl.ingest >> data/ingest.log 2>&1
+*/30 * * * * root cd $DIR && set -a && . ./.env && set +a && .venv/bin/python -m fpl.ingest --prices >> data/prices.log 2>&1
 CRON
 systemctl daemon-reload && systemctl enable --now fpl-tool && systemctl restart fpl-tool
 .venv/bin/python -m fpl.ingest --no-summaries || echo "initial ingest failed - check network"

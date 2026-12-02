@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, pitch, planner, service, strategy
+from . import config, db, pitch, planner, prices, service, strategy
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -60,6 +60,30 @@ def create_app(conn=None, client=None) -> FastAPI:
     @app.post("/api/pitch")
     def api_pitch_plan(body: dict = Body(...), team_id: str | None = None):
         return pitch_call(pitch.build, team_id, body.get("gw"), body.get("transfers") or [], body.get("chips") or [])
+
+    @app.get("/api/prices")
+    def api_prices(team_id: str | None = None):
+        tid = team_id or config.TEAM_ID
+        try:
+            return prices.build(service.load_ingested(app.state.conn), app.state.conn, app.state.client,
+                                int(tid) if tid else None)
+        except service.NoDataError as e:
+            raise HTTPException(503, str(e))
+        except FPLError as e:
+            raise HTTPException(502, f"FPL API problem: {e}")
+
+    @app.get("/api/prices/history")
+    def api_price_history(element: int):
+        try:
+            return prices.history(app.state.conn, service.load_ingested(app.state.conn)[0], element)
+        except service.NoDataError as e:
+            raise HTTPException(503, str(e))
+        except ValueError as e:
+            raise HTTPException(404, str(e))
+
+    @app.get("/prices", response_class=HTMLResponse)
+    def prices_page(request: Request, team_id: str | None = None):
+        return templates.TemplateResponse(request, "prices.html", {"team_id": team_id or config.TEAM_ID or ""})
 
     @app.get("/api/strategies")
     def api_strategies(gw: int | None = None, horizon: int = 5, team_id: str | None = None):

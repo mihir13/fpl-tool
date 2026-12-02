@@ -365,3 +365,52 @@ def test_backtest_runs_leak_free(world):
     summ = {str(e["id"]): fd.make_summary(boot, e["id"]) for e in boot["elements"]}
     d = backtest.collect(boot, fx, summ, 8, __import__("fpl.model", fromlist=["Params"]).Params(), True)
     assert len(d["ids"]) > 10 and len(d["v2"]) == len(d["actual"]) == len(d["v1"])
+
+
+def _priced(boot):
+    for i, e in enumerate(boot["elements"]):
+        e.setdefault("price_change_percent", "0.0")
+        e.setdefault("cost_change_start", 0); e.setdefault("cost_change_event", 0)
+        e.setdefault("price_change_projections", [{"offset": o, "projected_percent": "0.0", "likelihood": 0} for o in range(3)])
+    return boot
+
+
+def test_price_flag_and_change_log(world):
+    from fpl import prices
+    e = {"price_change_percent": "98.8", "price_change_projections": [
+        {"offset": 0, "projected_percent": "100.2", "likelihood": 4}, {"offset": 1, "projected_percent": "103", "likelihood": 4}]}
+    assert prices.flag(e)["dir"] == "rise" and prices.flag(e)["eta"] == 0
+    f = {"price_change_percent": "-60", "price_change_projections": [
+        {"offset": 0, "projected_percent": "-80", "likelihood": -3}, {"offset": 1, "projected_percent": "-101", "likelihood": -4}]}
+    assert (prices.flag(f)["dir"], prices.flag(f)["eta"]) == ("fall", 1)
+    assert prices.flag({"price_change_percent": "5", "price_change_projections": []})["dir"] is None
+    old = _priced({"elements": [dict(x) for x in world["boot"]["elements"]]})
+    new = {"elements": [dict(x) for x in old["elements"]]}
+    new["elements"][0]["now_cost"] += 1; new["elements"][3]["now_cost"] -= 1
+    n = prices.record_changes(world["conn"], old, new, "2026-12-03T00:30:00")
+    assert n == 2 and len(prices.recent_changes(world["conn"])) == 2
+    assert prices.record_changes(world["conn"], old, new, "2026-12-03T00:30:00") == 2   # same ts -> ignored on insert
+    assert len(prices.recent_changes(world["conn"])) == 2
+    assert prices.record_changes(world["conn"], None, new) == 0
+
+
+def test_prices_api_and_ingest_logging(world):
+    from fpl import ingest, db
+    _priced(world["boot"])
+    world["boot"]["elements"][5]["price_change_percent"] = "99.0"
+    world["boot"]["elements"][5]["price_change_projections"][0].update(projected_percent="101", likelihood=4)
+    ingest.run(world["client"], world["conn"])
+    world["boot"]["elements"][7]["now_cost"] += 1                      # a price moves between two refreshes
+    world["client"].bootstrap(force=True)
+    res = ingest.run_prices(world["client"], world["conn"])
+    assert res["price_changes"] == 1
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    d = tc.get("/api/prices", params={"team_id": 1}).json()
+    assert d["log"] and d["log"][0]["new"] > d["log"][0]["old"]
+    assert any(r["dir"] == "rise" for r in d["risers"]) and len(d["squad"]) == 15
+    h = tc.get("/api/prices/history", params={"element": world["boot"]["elements"][7]["id"]}).json()
+    assert h["tracked_changes"] == 1 and h["points"][-1]["cost"] == world["boot"]["elements"][7]["now_cost"] / 10
+    assert tc.get("/api/prices/history", params={"element": 999999}).status_code == 404
+    assert tc.get("/prices").status_code == 200
+    pit = tc.get("/api/pitch", params={"team_id": 1, "gw": 15}).json()
+    assert "price_flag" in pit["xi"][0]

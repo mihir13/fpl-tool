@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import logging
 
-from . import db
+from . import db, prices
 from .client import FPLClient, FPLError
 
 log = logging.getLogger(__name__)
@@ -29,6 +29,7 @@ def relevant_players(elements: list[dict], min_minutes=1, min_selected=1.0) -> l
 
 def run(client: FPLClient, conn, summaries=True, force=False) -> dict:
     boot = client.bootstrap(force=force)
+    prices.record_changes(conn, db.latest_snapshot(conn, "bootstrap"), boot)
     db.put_snapshot(conn, "bootstrap", boot)
     gw = ready_gw(boot["events"])
     db.set_meta(conn, "ready_gw", gw)
@@ -48,13 +49,28 @@ def run(client: FPLClient, conn, summaries=True, force=False) -> dict:
     return result
 
 
+def run_prices(client: FPLClient, conn) -> dict:
+    """Cheap refresh (one request): new bootstrap -> price-change log + current prices for every page."""
+    boot = client.bootstrap(force=True)
+    changed = prices.record_changes(conn, db.latest_snapshot(conn, "bootstrap"), boot)
+    db.put_snapshot(conn, "bootstrap", boot)
+    db.set_meta(conn, "ready_gw", ready_gw(boot["events"]))
+    result = {"price_changes": changed}
+    db.set_meta(conn, "last_price_ingest", result)
+    return result
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-summaries", action="store_true")
+    ap.add_argument("--prices", action="store_true", help="bootstrap only: refresh prices and log changes")
     ap.add_argument("--force", action="store_true", help="ignore cache TTL")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     conn = db.connect()
+    if a.prices:
+        print(run_prices(FPLClient(), conn))
+        return
     print(run(FPLClient(), conn, summaries=not a.no_summaries, force=a.force))
 
 

@@ -18,6 +18,7 @@ shape (fixtures/, element-summary, entry/*) and save real samples.
 ## Pages
 `/` pitch view for every GW (played = real picks/points, future = projected XI) with a transfer + chip planner ·
 `/strategies` ranked strategies for a deadline (roll, 1-4 transfers via an exact MILP, chips) and chip timing ·
+`/prices` FPL's own rise/fall progress + 3-window projections, your squad's exposure, a log of real changes (refreshed every 30 min by cron) and player price history; ▲/▼ flags appear on the pitch, planner picker and strategy moves ·
 `/analysis` the original transfer list.
 
 ## Projection model

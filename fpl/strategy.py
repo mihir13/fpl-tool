@@ -11,7 +11,7 @@ and a chip played now is charged for the better window it would forfeit later in
 """
 from __future__ import annotations
 
-from . import chips as chipmod, optimiser, planner, recommend, rules
+from . import chips as chipmod, optimiser, planner, prices, recommend, rules
 from .pitch import best_xi, lineup_xp
 from .squad import gw_context, load_squad
 
@@ -70,7 +70,9 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
                         "pos": ["", "GK", "DEF", "MID", "FWD"][players[o]["element_type"]],
                         "sell": picks0[o] / 10, "price": players[i]["now_cost"] / 10,
                         "xp_out": round(sum(scores[o].by_gw.get(g, 0) for g in gws), 1),
-                        "xp_in": round(sum(scores[i].by_gw.get(g, 0) for g in gws), 1)})
+                        "xp_in": round(sum(scores[i].by_gw.get(g, 0) for g in gws), 1),
+                        "out_flag": prices.flag(players[o])["dir"], "in_flag": prices.flag(players[i])["dir"],
+                        "out_eta": prices.flag(players[o])["eta"], "in_eta": prices.flag(players[i])["eta"]})
         return res
 
     def bank_after(moves) -> float:

@@ -59,13 +59,14 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h3{margin:0 0 4px}dialog butt
 .cand{display:grid;grid-template-columns:1fr auto auto;gap:2px 10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;color:inherit;font:inherit;text-align:left}
 .cand:hover{background:var(--bg)}.cand .sub{grid-column:1/-1;font-size:12px}
 #pdlg{max-width:520px}#pdlg .list{max-height:55vh;overflow:auto;margin-top:8px}#pdlg input{width:100%;font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.pf.rise{color:#0a8f4f}.pf.fall{color:#c4264a}.nm .pf{font-size:10px}
 .net{font-size:20px;font-weight:700}.pos{color:var(--acc)}.neg{color:var(--bad)}
 </style></head><body>
 <div class="wrap">
 <header>
   <div><h1>FPL tool <span class="mut" id="mgr"></span></h1></div>
   <div class="chips" id="chips"></div>
-  <nav><a class="on" href="/">Pitch</a><a href="/strategies">Strategies</a><a href="/analysis{{ '?team_id=' ~ team_id if team_id else '' }}">Classic</a></nav>
+  <nav><a class="on" href="/">Pitch</a><a href="/strategies">Strategies</a><a href="/prices">Prices</a><a href="/analysis{{ '?team_id=' ~ team_id if team_id else '' }}">Classic</a></nav>
 </header>
 <div class="strip" id="strip"></div>
 <div class="bar"><button id="prev" aria-label="Previous gameweek">‹</button><h2 id="title"></h2><button id="next" aria-label="Next gameweek">›</button></div>
@@ -87,6 +88,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const fmtDate=(iso,o)=>iso?new Date(iso).toLocaleString("en-GB",{timeZone:"Europe/London",...o}):"";
 let gw=Number((location.hash.match(/gw=(\d+)/)||[])[1])||null, data=null, timer=null;
 
+const pfl=f=>f&&f.dir?` <span class="pf ${f.dir}" title="${f.dir==='rise'?'Price rise':'Price fall'} ${f.eta===0?'expected next window':'within '+(f.eta+1)+' windows'}">${f.dir==='rise'?'▲':'▼'}</span>`:"";
 function shirt(code){const h=(code*47)%360;return `<svg viewBox="0 0 48 48"><path d="M16 6 6 12l4 10 5-2v22h18V20l5 2 4-10-10-6c-1 4-4 6-8 6s-7-2-8-6z" fill="hsl(${h} 70% 48%)" stroke="rgba(0,0,0,.45)" stroke-width="1.5"/><path d="M19 6c1 3 3 5 5 5s4-2 5-5" fill="none" stroke="hsl(${(h+180)%360} 60% 90%)" stroke-width="2"/></svg>`}
 function fx(p){
   if(!p.fixtures.length)return `<div class="fx"><span class="blank">–</span></div>`;
@@ -101,12 +103,13 @@ function player(p,mode){
   const flag=p.status!=="a"||(p.chance!=null&&p.chance<100)?`<div class="fl ${p.chance===0||["i","s","u"].includes(p.status)?"r":"y"}">!</div>`:"";
   const cv=p.captain?`<div class="cv c">C</div>`:p.vice?`<div class="cv v">V</div>`:"";
   const sb=p.sub?`<div class="sb ${p.sub}">${p.sub==="in"?"▲":"▼"}</div>`:"";
-  return `<button class="pl ${p.new?"new":""}" data-id="${p.id}" aria-label="${esc(p.name)}">${cv}${sb}${flag}${badge(p,mode)}${shirt(p.team_code)}<div class="nm">${esc(p.name)}</div>${fx(p)}</button>`}
+  return `<button class="pl ${p.new?"new":""}" data-id="${p.id}" aria-label="${esc(p.name)}">${cv}${sb}${flag}${badge(p,mode)}${shirt(p.team_code)}<div class="nm">${esc(p.name)}${pfl(p.price_flag)}</div>${fx(p)}</button>`}
 function open(id){
   const p=[...data.xi,...data.bench].find(x=>x.id===id);if(!p)return;
   const st=Object.entries(p.stats||{}).map(([k,v])=>`${k.replace(/_/g," ")}: ${v}`).join(", ");
   $("dlg").innerHTML=`<form method="dialog"><button>Close</button></form><h3>${esc(p.name)} <span class="mut">${esc(p.team)} · ${p.pos}</span></h3>
   <div class="kv"><span class="mut">Price</span><b>£${p.price.toFixed(1)}m</b>${p.sell!=null?`<span class="mut">Sell price</span><b>£${p.sell.toFixed(1)}m</b>`:""}
+  ${p.price_flag&&p.price_flag.dir?`<span class="mut">Price</span><b class="${p.price_flag.dir==="rise"?"pos":"neg"}">${p.price_flag.dir==="rise"?"rise":"fall"} ${p.price_flag.eta===0?"next window":"in ~"+(p.price_flag.eta+1)+" windows"}</b>`:""}
   <span class="mut">Form</span><b>${p.form}</b><span class="mut">Selected by</span><b>${esc(p.selected)}%</b>
   ${p.xp!=null?`<span class="mut">Projected GW${data.gw}</span><b>${p.xp.toFixed(2)}</b>`:""}
   ${p.pts!=null?`<span class="mut">GW${data.gw} points</span><b>${p.pts}${p.minutes!=null?` (${p.minutes}')`:""}</b>`:""}</div>
@@ -168,7 +171,7 @@ async function picker(out,q=""){
     $("pdlg").innerHTML=`<form method="dialog"><button>Close</button></form><h3>Replace ${esc(c.out.name)} <span class="mut">GW${data.gw}</span></h3>
     <p class="mut" style="margin:0 0 8px">Budget £${c.budget.toFixed(1)}m · sells for £${c.out.sell.toFixed(1)}m · ${esc(c.out.name)} projects ${c.out.xp_5} over GW${c.window[0]}–${c.window[1]}</p>
     <input id="pq" placeholder="Search name or club" value="${esc(q)}" autocomplete="off">
-    <div class="list">${c.candidates.map(x=>{const d=x.xp_5-c.out.xp_5;return `<button class="cand" data-in="${x.id}"><span><b>${esc(x.name)}</b> <span class="mut">${esc(x.team)}</span></span><span>£${x.price.toFixed(1)}m</span><b class="${d>=0?"pos":"neg"}">${d>=0?"+":""}${d.toFixed(1)}</b>
+    <div class="list">${c.candidates.map(x=>{const d=x.xp_5-c.out.xp_5;return `<button class="cand" data-in="${x.id}"><span><b>${esc(x.name)}</b>${pfl(x.price_flag)} <span class="mut">${esc(x.team)}</span></span><span>£${x.price.toFixed(1)}m</span><b class="${d>=0?"pos":"neg"}">${d>=0?"+":""}${d.toFixed(1)}</b>
       <span class="sub mut fxl">${x.fixtures.map(f=>{const[c2,t]=FDR[f[2]]||FDR[3];return `<span style="background:${c2};color:${t};padding:0 5px;margin:0 3px 0 0;font-size:11px">${esc(f[0])} ${f[1]?"H":"A"}</span>`}).join("")} · form ${x.form} · ${esc(x.selected)}%${x.news?` · <span style="color:var(--warn)">${esc(x.news)}</span>`:""}</span></button>`}).join("")||'<p class="mut">No affordable replacements.</p>'}</div>`;
     if(!$("pdlg").open)$("pdlg").showModal();
     const inp=$("pq");inp.focus();inp.setSelectionRange(q.length,q.length);

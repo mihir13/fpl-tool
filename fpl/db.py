@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS snapshots (
   fetched_at TEXT NOT NULL, body TEXT NOT NULL,
   PRIMARY KEY (name, key, day));
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS price_changes (
+  element INTEGER NOT NULL, ts TEXT NOT NULL, old INTEGER NOT NULL, new INTEGER NOT NULL,
+  PRIMARY KEY (element, ts));
 """
 
 

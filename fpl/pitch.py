@@ -7,11 +7,16 @@ projected gw > current: the current squad (plus transfers already made), best le
 """
 from __future__ import annotations
 
-from . import chips as chipmod, planner, recommend, rules
+from . import chips as chipmod, planner, prices, recommend, rules
 from .squad import gw_context, load_squad
 
 POS = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
 FINISHED_TTL = 30 * 86400
+
+
+def _pflag(p: dict) -> dict:
+    f = prices.flag(p)
+    return {"dir": f["dir"], "eta": f["eta"], "pct": f["pct"]}
 
 
 def team_fixtures(fixtures: list[dict], teams: dict[int, dict], gw: int) -> dict[int, list[dict]]:
@@ -113,7 +118,8 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
                 "team_code": p.get("team_code", p["team"]), "pos": POS[p["element_type"]], "price": p["now_cost"] / 10,
                 "fixtures": tf.get(p["team"], []), "status": p.get("status", "a"),
                 "chance": p.get("chance_of_playing_next_round"), "news": news,
-                "form": float(p.get("form") or 0), "selected": p.get("selected_by_percent"), **extra}
+                "form": float(p.get("form") or 0), "selected": p.get("selected_by_percent"),
+                "price_flag": _pflag(p), **extra}
 
     squad = load_squad(client, team_id, boot)
     base = {"bank_now": squad.bank / 10, "free_transfers_now": squad.free_transfers, "gw": gw, "current_gw": cur, "next_gw": nxt, "gws": gw_list(boot, hrows),
@@ -248,7 +254,7 @@ def candidates(conn_data, client, team_id: int, gw: int, transfers: list[dict], 
                     "team_code": p.get("team_code", p["team"]), "price": p["now_cost"] / 10,
                     "xp_gw": round(sc.by_gw.get(gw, 0), 2), "xp_5": round(xp5, 1), "form": float(p.get("form") or 0),
                     "selected": p.get("selected_by_percent"), "chance": p.get("chance_of_playing_next_round"),
-                    "news": p.get("news") or "",
+                    "news": p.get("news") or "", "price_flag": _pflag(p),
                     "fixtures": [[f["opp"], f["home"], f["fdr"]] for g in fx for f in fx[g].get(p["team"], [])]})
     out.sort(key=lambda r: -r["xp_5"])
     cur_out = scores[out_id]

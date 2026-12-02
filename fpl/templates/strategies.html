@@ -36,7 +36,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:3px 6px;border-bottom:1p
 </style></head><body>
 <div class="wrap">
 <header><h1>Strategies <span class="mut" id="sub"></span></h1><div id="chips"></div>
-<nav><a href="/">Pitch</a><a class="on" href="/strategies">Strategies</a><a href="/analysis{{ '?team_id=' ~ team_id if team_id else '' }}">Classic</a></nav></header>
+<nav><a href="/">Pitch</a><a class="on" href="/strategies">Strategies</a><a href="/prices">Prices</a><a href="/analysis{{ '?team_id=' ~ team_id if team_id else '' }}">Classic</a></nav></header>
 <div class="bar"><button id="prev">‹</button><b id="gwl"></b><button id="next">›</button>
 <label class="mut">Horizon <select id="hz"><option>3</option><option selected>5</option><option>8</option></select> GWs</label>
 <span class="mut" id="ctx"></span></div>
@@ -51,6 +51,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const CHIPS={wildcard:"Wildcard",freehit:"Free Hit",bboost:"Bench Boost","3xc":"Triple Captain"};
 const loadP=()=>JSON.parse(localStorage.getItem("fpl-plan2")||'{"transfers":[],"chips":[]}');
 let gw=Number((location.hash.match(/gw=(\d+)/)||[])[1])||null,D=null;
+const pf=(d,e)=>d?` <span style="color:${d==='rise'?'var(--acc)':'var(--bad)'};font-size:11px" title="price ${d} ${e===0?'next window':'soon'}">${d==='rise'?'▲':'▼'}</span>`:"";
 const sgn=v=>(v>=0?"+":"")+v;
 async function load(g){
   $("err").innerHTML="";document.body.style.cursor="progress";
@@ -65,7 +66,7 @@ async function load(g){
 function moves(s){
   if(!s.moves.length)return "";
   return `<div class="mv"><table><tr><th>Pos</th><th>Out</th><th></th><th>In</th><th class="num">Price</th><th class="num">xP out → in</th></tr>${s.moves.map(m=>
-   `<tr><td>${m.pos}</td><td>${esc(m.out_name)} <span class="mut">${esc(m.out_team)}</span></td><td>→</td><td><b>${esc(m.in_name)}</b> <span class="mut">${esc(m.in_team)}</span></td><td class="num">£${m.price.toFixed(1)}m</td><td class="num">${m.xp_out} → <b class="pos">${m.xp_in}</b></td></tr>`).join("")}</table></div>`}
+   `<tr><td>${m.pos}</td><td>${esc(m.out_name)}${pf(m.out_flag,m.out_eta)} <span class="mut">${esc(m.out_team)}</span></td><td>→</td><td><b>${esc(m.in_name)}</b>${pf(m.in_flag,m.in_eta)} <span class="mut">${esc(m.in_team)}</span></td><td class="num">£${m.price.toFixed(1)}m</td><td class="num">${m.xp_out} → <b class="pos">${m.xp_in}</b></td></tr>`).join("")}</table></div>`}
 function render(){
   const d=D;
   $("gwl").textContent=`GW${d.gw} deadline`;$("prev").disabled=d.gw<=d.next_gw;$("next").disabled=d.gw>=38;
