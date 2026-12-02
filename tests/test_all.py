@@ -161,7 +161,7 @@ def test_chip_availability_halves():
     used = [{"name": "wildcard", "event": 5}]
     assert "wildcard" not in chips.available_chips(used, 10)
     assert "wildcard" in chips.available_chips(used, 21)       # second half resets
-    assert "wildcard" not in chips.available_chips(used, 18) and "wildcard" in chips.available_chips(used, 19)
+    assert "wildcard" not in chips.available_chips(used, 19) and "wildcard" in chips.available_chips(used, 20)
 
 
 # ---- end to end ----
@@ -176,7 +176,7 @@ def test_service_and_api(world):
     assert d["suggestions"] and {c["chip"] for c in d["chips"]} == {"wildcard", "freehit", "bboost", "3xc"}
     r = tc.get("/api/analysis", params={"team_id": 1, "bank": 0.0, "ft": 2})
     assert r.json()["bank"] == 0 and r.json()["ft_source"] == "manual"
-    page = tc.get("/", params={"team_id": 1})
+    page = tc.get("/analysis", params={"team_id": 1})
     assert page.status_code == 200 and "Suggested transfers" in page.text
     assert tc.get("/manifest.webmanifest").json()["display"] == "standalone"
     assert tc.get("/sw.js").status_code == 200 and tc.get("/healthz").json()["ok"]
@@ -186,4 +186,28 @@ def test_api_errors(world):
     tc = TestClient(create_app(world["conn"], world["client"]))
     assert tc.get("/api/analysis").status_code == 400                 # no team id
     assert tc.get("/api/analysis", params={"team_id": 1}).status_code == 503   # not ingested
-    assert "run" in tc.get("/", params={"team_id": 1}).text.lower()
+    assert "run" in tc.get("/analysis", params={"team_id": 1}).text.lower()
+
+
+def test_pitch_played_and_projected(world):
+    ingest.run(world["client"], world["conn"])
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    proj = tc.get("/api/pitch", params={"team_id": 1}).json()          # defaults to next GW
+    assert proj["mode"] == "projected" and proj["gw"] == 14
+    assert len(proj["xi"]) == 11 and len(proj["bench"]) == 4
+    assert sum(1 for p in proj["xi"] if p["captain"]) == 1 and proj["xi"][0]["pos"] == "GK"
+    assert len(proj["gws"]) == 38 and proj["summary"]["xpoints"] > 0
+    played = tc.get("/api/pitch", params={"team_id": 1, "gw": 13}).json()
+    assert played["mode"] in ("played", "live") and len(played["xi"]) == 11
+    assert tc.get("/api/pitch", params={"team_id": 1, "gw": 99}).status_code == 400
+    assert "Gameweek" in tc.get("/", params={"team_id": 1}).text or tc.get("/").status_code == 200
+
+
+def test_best_xi_formation_rules():
+    from fpl import pitch
+    pl = [{"pos": 1, "xp": 4}, {"pos": 1, "xp": 3}] + [{"pos": 2, "xp": 5 - i * .1} for i in range(5)] + \
+         [{"pos": 3, "xp": 6 - i * .1} for i in range(5)] + [{"pos": 4, "xp": 2}, {"pos": 4, "xp": 1.5}, {"pos": 4, "xp": 1}]
+    xi, bench = pitch.best_xi(pl)
+    c = {k: sum(1 for p in xi if p["pos"] == k) for k in (1, 2, 3, 4)}
+    assert len(xi) == 11 and c[1] == 1 and 3 <= c[2] <= 5 and 2 <= c[3] <= 5 and 1 <= c[4] <= 3
+    assert bench[0]["pos"] == 1 and len(bench) == 4

@@ -72,7 +72,10 @@ def make_entry_data(boot, current=13, bank=7, transfers_made=None, chips=None, p
     history = {"current": [{"event": g, "bank": bank, "value": 1000, "event_transfers": (transfers_made or {}).get(g, 0),
                             "event_transfers_cost": 0, "points": 50} for g in range(1, current + 1)],
                "past": [], "chips": chips or []}
-    picks = {"active_chip": None, "picks": [
+    picks = {"active_chip": None, "automatic_subs": [],
+             "entry_history": {"points": 50, "event_transfers": 0, "event_transfers_cost": 0, "points_on_bench": 4,
+                               "rank": 1000, "overall_rank": 5000, "total_points": 650, "bank": bank, "value": 1000},
+             "picks": [
         {"element": e, "position": i + 1, "multiplier": 1, "is_captain": i == 8, "is_vice_captain": i == 9}
         for i, e in enumerate(squad)]}
     transfers = list(pending or [])

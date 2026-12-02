@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, service
+from . import config, db, pitch, service
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -40,7 +40,25 @@ def create_app(conn=None, client=None) -> FastAPI:
     def api_analysis(team_id: str | None = None, bank: float | None = None, ft: int | None = None):
         return run(team_id or config.TEAM_ID, bank, ft)
 
+    @app.get("/api/pitch")
+    def api_pitch(gw: int | None = None, team_id: str | None = None):
+        tid = team_id or config.TEAM_ID
+        if not tid:
+            raise HTTPException(400, "Set FPL_TEAM_ID or pass ?team_id=")
+        try:
+            return pitch.build(service.load_ingested(app.state.conn), app.state.client, int(tid), gw)
+        except service.NoDataError as e:
+            raise HTTPException(503, str(e))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except FPLError as e:
+            raise HTTPException(502, f"FPL API problem: {e}")
+
     @app.get("/", response_class=HTMLResponse)
+    def home(request: Request, team_id: str | None = None):
+        return templates.TemplateResponse(request, "pitch.html", {"team_id": team_id or config.TEAM_ID or ""})
+
+    @app.get("/analysis", response_class=HTMLResponse)
     def index(request: Request, team_id: str | None = None, bank: float | None = None, ft: int | None = None):
         tid = team_id or config.TEAM_ID
         ctx = {"data": None, "error": None, "team_id": tid or "", "bank": bank, "ft": ft}

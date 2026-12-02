@@ -7,9 +7,9 @@ MAX_PER_TEAM = 3
 SQUAD_SHAPE = {1: 2, 2: 5, 3: 5, 4: 3}  # GK, DEF, MID, FWD
 # Chip names as used by the API.
 CHIPS = ("wildcard", "freehit", "bboost", "3xc")
-# Two sets of 4 chips; set 1 expires at the GW19 deadline (2 Jan 2027) so GW19+ is half 2.
-# Source: third-party guide (2 Dec 2026) - confirm on the official FPL rules page.
-SECOND_HALF_STARTS_GW = 19
+# Two sets of 4 chips. Verified from the official bootstrap-static `chips` table (2 Dec 2026):
+# set 1 usable GW1/2-19 (stop_event 19), set 2 GW20-38. Better: read start/stop_event from the API.
+SECOND_HALF_STARTS_GW = 20
 # {gameweek: free transfers topped up to at least N}, e.g. AFCON top-up. VERIFY, fill if announced.
 FREE_TRANSFER_TOPUPS: dict[int, int] = {}
 POSITIONS = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}

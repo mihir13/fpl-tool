@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>FPL tool</title>
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
+<link rel="icon" href="/static/icon.svg">
+<style>
+:root{--bg:#0f1115;--card:#181b22;--fg:#e8eaed;--mut:#8b93a1;--acc:#00ff87;--bad:#ff5c7a;--warn:#ffc400;--line:#262b35}
+@media (prefers-color-scheme:light){:root{--bg:#f6f7f9;--card:#fff;--fg:#14171c;--mut:#5d6674;--acc:#0a8f4f;--bad:#c4264a;--warn:#b07d00;--line:#e3e6eb}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif;padding:12px;padding-bottom:40px}
+.wrap{max-width:1100px;margin-inline:auto}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:10px}
+h1{font-size:18px;margin:0}.mut{color:var(--mut)}
+nav a{color:var(--mut);text-decoration:none;margin-left:12px}nav a.on{color:var(--fg);font-weight:600}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:3px 12px;font-size:13px}
+.chip b{font-weight:650}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:thin}
+.gwb{flex:0 0 auto;min-width:52px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:5px 6px;cursor:pointer;color:var(--fg);font:inherit}
+.gwb small{display:block;color:var(--mut);font-size:11px}.gwb b{display:block;font-size:13px}
+.gwb.sel{outline:2px solid var(--acc)}.gwb.cur{border-color:var(--acc)}.gwb.fut b{color:var(--mut)}
+.bar{display:flex;align-items:center;gap:10px;margin:6px 0 10px}
+.bar button{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+.bar h2{margin:0;font-size:18px;flex:1;text-align:center}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:600;background:var(--line);margin-left:6px;vertical-align:middle}
+.tag.proj{background:#2a3b8f;color:#fff}.tag.live{background:#c4264a;color:#fff}.tag.chip{background:var(--acc);color:#000}
+.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.pitch{background:repeating-linear-gradient(180deg,#2e8b3d 0 56px,#2a8038 56px 112px);border-radius:14px;padding:14px 6px 8px;border:1px solid #1d5a28;position:relative;overflow:hidden}
+.pitch::before{content:"";position:absolute;inset:10px;border:2px solid rgba(255,255,255,.28);border-radius:6px;pointer-events:none}
+.pitch::after{content:"";position:absolute;left:50%;top:50%;width:90px;height:90px;margin:-45px;border:2px solid rgba(255,255,255,.22);border-radius:50%;pointer-events:none}
+.row{display:flex;justify-content:space-evenly;align-items:flex-start;margin:6px 0 14px;position:relative;z-index:1}
+.bench{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:10px;padding:8px 4px}
+.bench .row{margin:0}.bench .lbl{font-size:11px;color:var(--mut);padding:0 8px 4px}
+.pl{width:84px;text-align:center;position:relative;cursor:pointer;background:none;border:0;color:inherit;font:inherit;padding:0}
+.pl svg{width:46px;height:46px;display:block;margin:0 auto -6px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+.nm{background:#fff;color:#111;border-radius:5px 5px 0 0;font-weight:650;font-size:12px;padding:2px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fx{display:flex;flex-direction:column;font-size:10.5px;font-weight:650;border-radius:0 0 5px 5px;overflow:hidden}
+.fx span{padding:1px 2px}.fx .blank{background:#444;color:#ddd}
+.pts{position:absolute;top:-4px;right:2px;min-width:22px;height:22px;border-radius:11px;background:#111;color:#fff;font-weight:700;font-size:11.5px;display:flex;align-items:center;justify-content:center;padding:0 5px;border:2px solid #fff}
+.pts.hi{background:var(--acc);color:#000}.pts.lo{background:#7a2a3a}
+.cv{position:absolute;top:-4px;left:6px;width:20px;height:20px;border-radius:50%;background:#111;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
+.cv.c{background:#000}.cv.v{background:#555}
+.fl{position:absolute;top:22px;right:6px;width:16px;height:16px;border-radius:50%;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;color:#000}
+.fl.y{background:var(--warn)}.fl.r{background:var(--bad);color:#fff}
+.sb{position:absolute;top:22px;left:6px;font-size:13px;font-weight:700;text-shadow:0 1px 2px #000}.sb.in{color:#5dff9a}.sb.out{color:#ff7d92}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h3{margin:0 0 8px;font-size:14px}
+.kv{display:grid;grid-template-columns:1fr auto;gap:5px 10px}.kv b{text-align:right}
+table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{color:var(--mut);font-weight:500;font-size:12px}.num{text-align:right}
+.err{border-color:var(--bad);color:var(--bad)}
+dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:16px;max-width:380px;width:92vw}
+dialog::backdrop{background:rgba(0,0,0,.55)}dialog h3{margin:0 0 4px}dialog button{float:right;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer}
+.fxl span{display:inline-block;border-radius:5px;padding:1px 7px;margin:2px 4px 2px 0;font-weight:650;font-size:12px}
+</style></head><body>
+<div class="wrap">
+<header>
+  <div><h1>FPL tool <span class="mut" id="mgr"></span></h1></div>
+  <div class="chips" id="chips"></div>
+  <nav><a class="on" href="/">Pitch</a><a href="/analysis{{ '?team_id=' ~ team_id if team_id else '' }}">Transfers</a></nav>
+</header>
+<div class="strip" id="strip"></div>
+<div class="bar"><button id="prev" aria-label="Previous gameweek">‹</button><h2 id="title"></h2><button id="next" aria-label="Next gameweek">›</button></div>
+<div id="err"></div>
+<div class="grid">
+  <div><div class="pitch" id="pitch"></div><div class="bench"><div class="lbl">Bench</div><div class="row" id="bench"></div></div></div>
+  <div><div class="card" id="sum"></div><div class="card" id="plist"></div></div>
+</div>
+</div>
+<dialog id="dlg"></dialog>
+<script>
+const TEAM="{{ team_id }}";
+const FDR={1:["#375523","#fff"],2:["#00fc7a","#000"],3:["#e7e7e7","#000"],4:["#ff1751","#fff"],5:["#80072d","#fff"]};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtDate=(iso,o)=>iso?new Date(iso).toLocaleString("en-GB",{timeZone:"Europe/London",...o}):"";
+let gw=Number((location.hash.match(/gw=(\d+)/)||[])[1])||null, data=null, timer=null;
+
+function shirt(code){const h=(code*47)%360;return `<svg viewBox="0 0 48 48"><path d="M16 6 6 12l4 10 5-2v22h18V20l5 2 4-10-10-6c-1 4-4 6-8 6s-7-2-8-6z" fill="hsl(${h} 70% 48%)" stroke="rgba(0,0,0,.45)" stroke-width="1.5"/><path d="M19 6c1 3 3 5 5 5s4-2 5-5" fill="none" stroke="hsl(${(h+180)%360} 60% 90%)" stroke-width="2"/></svg>`}
+function fx(p){
+  if(!p.fixtures.length)return `<div class="fx"><span class="blank">–</span></div>`;
+  return `<div class="fx">`+p.fixtures.map(f=>{const[c,t]=FDR[f.fdr]||FDR[3];
+    return `<span style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})${f.score?" "+f.score:""}</span>`}).join("")+`</div>`}
+function badge(p,mode){
+  const v=mode==="projected"?p.xp:(p.starter?p.total:p.pts);
+  if(v==null)return "";
+  const cls=mode==="projected"?"":(p.pts>=8?"hi":(p.pts<=1?"lo":""));
+  return `<div class="pts ${cls}">${mode==="projected"?v.toFixed(1):v}</div>`}
+function player(p,mode){
+  const flag=p.status!=="a"||(p.chance!=null&&p.chance<100)?`<div class="fl ${p.chance===0||["i","s","u"].includes(p.status)?"r":"y"}">!</div>`:"";
+  const cv=p.captain?`<div class="cv c">C</div>`:p.vice?`<div class="cv v">V</div>`:"";
+  const sb=p.sub?`<div class="sb ${p.sub}">${p.sub==="in"?"▲":"▼"}</div>`:"";
+  return `<button class="pl" data-id="${p.id}" aria-label="${esc(p.name)}">${cv}${sb}${flag}${badge(p,mode)}${shirt(p.team_code)}<div class="nm">${esc(p.name)}</div>${fx(p)}</button>`}
+function open(id){
+  const p=[...data.xi,...data.bench].find(x=>x.id===id);if(!p)return;
+  const st=Object.entries(p.stats||{}).map(([k,v])=>`${k.replace(/_/g," ")}: ${v}`).join(", ");
+  $("dlg").innerHTML=`<form method="dialog"><button>Close</button></form><h3>${esc(p.name)} <span class="mut">${esc(p.team)} · ${p.pos}</span></h3>
+  <div class="kv"><span class="mut">Price</span><b>£${p.price.toFixed(1)}m</b>${p.sell!=null?`<span class="mut">Sell price</span><b>£${p.sell.toFixed(1)}m</b>`:""}
+  <span class="mut">Form</span><b>${p.form}</b><span class="mut">Selected by</span><b>${esc(p.selected)}%</b>
+  ${p.xp!=null?`<span class="mut">Projected GW${data.gw}</span><b>${p.xp.toFixed(2)}</b>`:""}
+  ${p.pts!=null?`<span class="mut">GW${data.gw} points</span><b>${p.pts}${p.minutes!=null?` (${p.minutes}')`:""}</b>`:""}</div>
+  ${st?`<p class="mut">${esc(st)}</p>`:""}${p.news?`<p style="color:var(--warn)">${esc(p.news)}</p>`:""}
+  <div class="fxl">${p.fixtures.map(f=>{const[c,t]=FDR[f.fdr]||FDR[3];return `<span style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})${f.score?" "+f.score:""}</span>`}).join("")||'<span class="mut">Blank gameweek</span>'}</div>`;
+  $("dlg").showModal()}
+function render(){
+  const d=data,mode=d.mode,rows={GK:[],DEF:[],MID:[],FWD:[]};
+  d.xi.forEach(p=>rows[p.pos].push(p));
+  $("pitch").innerHTML=["GK","DEF","MID","FWD"].map(k=>`<div class="row">${rows[k].map(p=>player(p,mode)).join("")}</div>`).join("");
+  $("bench").innerHTML=d.bench.map(p=>player(p,mode)).join("");
+  const tag=mode==="projected"?'<span class="tag proj">Projected</span>':mode==="live"?'<span class="tag live">Live</span>':d.provisional?'<span class="tag">Provisional</span>':"";
+  $("title").innerHTML=`Gameweek ${d.gw}${tag}${d.chip?`<span class="tag chip">${esc(d.chip)}</span>`:""}`;
+  $("prev").disabled=d.gw<=1;$("next").disabled=d.gw>=38;
+  $("strip").innerHTML=d.gws.map(g=>{const fut=g.gw>d.current_gw;
+    return `<button class="gwb ${g.gw===d.gw?"sel":""} ${g.current?"cur":""} ${fut?"fut":""}" data-gw="${g.gw}"><small>GW${g.gw}</small><b>${g.points??"·"}</b></button>`}).join("");
+  const sel=document.querySelector(".gwb.sel");if(sel)sel.scrollIntoView({inline:"center",block:"nearest"});
+  const s=d.summary;let kv;
+  if(mode==="projected")kv=[["Projected XI points",s.xpoints],["Bank","£"+s.bank.toFixed(1)+"m"],["Free transfers (now)",s.free_transfers],["Blank / double players",`${s.blanks} / ${s.doubles}`]];
+  else kv=[["Points",s.points+(s.hit?` (−${s.hit} hit)`:"")],["GW average",d.average??"–"],["Highest",d.highest??"–"],["GW rank",s.rank?.toLocaleString()],["Overall rank",s.overall_rank?.toLocaleString()],["Total points",s.total_points],["Bench points",s.bench_points],["Transfers",s.transfers],["Bank","£"+s.bank.toFixed(1)+"m"],["Squad value","£"+s.value.toFixed(1)+"m"]];
+  $("sum").innerHTML=`<h3>Gameweek ${d.gw}</h3><div class="kv">${kv.map(([a,b])=>`<span class="mut">${a}</span><b>${b}</b>`).join("")}</div>
+  <p class="mut" style="margin:10px 0 0">Deadline ${fmtDate(d.deadline,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})} <span id="cd"></span></p>`;
+  const all=[...d.xi,...d.bench];
+  $("plist").innerHTML=`<h3>Players</h3><table><tr><th>Player</th><th class="num">${mode==="projected"?"xP":"Pts"}</th><th>Fixture</th></tr>${all.map(p=>`<tr><td>${esc(p.name)}${p.captain?" (C)":p.vice?" (V)":""}${p.starter?"":' <span class="mut">bench</span>'}</td><td class="num">${mode==="projected"?p.xp.toFixed(1):(p.pts??"–")}</td><td class="mut">${p.fixtures.map(f=>esc(f.opp)+(f.home?" (H)":" (A)")+(f.score?" "+f.score:"")).join(", ")||"blank"}</td></tr>`).join("")}</table>`;
+  clearInterval(timer);
+  const tick=()=>{const ms=new Date(d.deadline)-new Date();const el=$("cd");if(!el)return;
+    el.textContent=ms>0?`· in ${Math.floor(ms/864e5)}d ${Math.floor(ms/36e5)%24}h ${Math.floor(ms/6e4)%60}m`:"· passed"};
+  tick();timer=setInterval(tick,30000);
+}
+async function load(g){
+  $("err").innerHTML="";document.body.style.cursor="progress";
+  try{
+    const r=await fetch(`/api/pitch?${g?`gw=${g}&`:""}${TEAM?`team_id=${encodeURIComponent(TEAM)}`:""}`);
+    if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.statusText);
+    data=await r.json();gw=data.gw;history.replaceState(null,"",`#gw=${gw}`);render();
+    if(!$("chips").children.length||true){const m=data.summary;
+      $("chips").innerHTML=`<span class="chip">Next GW <b>${data.next_gw}</b></span><span class="chip">Bank <b>£${(data.bank_now??m.bank).toFixed(1)}m</b></span><span class="chip">Free transfers <b>${data.free_transfers_now??m.free_transfers??"–"}</b></span>`}
+  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
+  finally{document.body.style.cursor=""}
+}
+$("prev").onclick=()=>load(gw-1);$("next").onclick=()=>load(gw+1);
+$("strip").onclick=e=>{const b=e.target.closest(".gwb");if(b)load(Number(b.dataset.gw))};
+document.addEventListener("click",e=>{const b=e.target.closest(".pl");if(b)open(Number(b.dataset.id))});
+document.addEventListener("keydown",e=>{if($("dlg").open)return;if(e.key==="ArrowLeft"&&gw>1)load(gw-1);if(e.key==="ArrowRight"&&gw<38)load(gw+1)});
+load(gw);
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js");
+</script></body></html>
