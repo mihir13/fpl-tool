@@ -8,17 +8,17 @@
 .layout{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
 @media(max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}.layout .todo-col{order:-1}}
 a.tile{text-decoration:none;color:inherit;display:block}a.tile:hover{filter:brightness(1.15)}
-.tiles{align-items:stretch;gap:10px}.tile{position:relative;overflow:hidden;padding:10px 14px;display:flex;flex-direction:column;justify-content:center}.tile .v{font-size:22px}
-.tile .ic{position:absolute;right:10px;top:8px;font-size:20px;opacity:.9}
+.tiles{align-items:stretch}.tile{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
+.tile .ic{position:absolute;right:12px;top:10px;font-size:26px;opacity:.9}
 .tile.amber{border-color:#8a6a00;background:linear-gradient(135deg,rgba(255,196,0,.20),rgba(255,196,0,.03))}.tile.amber .v{color:#ffc400}
 .tile.red{border-color:#a3263f;background:linear-gradient(135deg,rgba(255,92,122,.22),rgba(255,92,122,.03))}.tile.red .v{color:#ff7d92}
 .tile.blue{border-color:#2d5fa8;background:linear-gradient(135deg,rgba(77,153,255,.22),rgba(77,153,255,.03))}.tile.blue .v{color:#6db3ff}
 .tile.green{border-color:#1f7a4a;background:linear-gradient(135deg,rgba(0,255,135,.17),rgba(0,255,135,.02))}.tile.green .v{color:var(--acc)}
 .tile.chips{flex:2;border-color:var(--line)}
 @media(prefers-color-scheme:light){.tile.amber .v{color:#8a6a00}.tile.red .v{color:#c4264a}.tile.blue .v{color:#1a5fb4}}
-.chipset{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-.cb{width:56px;height:56px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:9.5px;font-weight:700;color:#fff;text-align:center;line-height:1.1;padding:2px}
-.cb i{font-style:normal;font-size:18px}
+.chipset{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;justify-content:center}
+.cb{width:70px;height:70px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10.5px;font-weight:700;color:#fff;text-align:center;line-height:1.1;padding:2px}
+.cb i{font-style:normal;font-size:22px}
 .cb.wildcard{background:#7c3aed}.cb.freehit{background:#0891b2}.cb.bboost{background:#ea580c}.cb.c3xc{background:#ca8a04}
 .cb.used{background:transparent;border:1.5px dashed var(--line);color:var(--mut);opacity:.7}.cb.used small{font-weight:500;font-size:9.5px}
 .teamcard{padding:0;overflow:hidden}
