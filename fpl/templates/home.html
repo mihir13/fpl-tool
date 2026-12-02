@@ -78,10 +78,19 @@ function mini(p){
   const f=p.fixtures[0],[c,t]=f?(FDRC[f.fdr]||FDRC[3]):["#444","#ddd"];
   return `<a class="pm" href="/players?q=${encodeURIComponent(p.name)}" title="${esc(p.name)} · view in Players">${p.captain?'<div class="c">C</div>':p.vice?'<div class="c" style="background:#555">V</div>':""}<div class="x">${p.xp.toFixed(1)}</div>${p.flag?`<div class="w ${p.flag}">!</div>`:""}${AV(p.id,"l")}<div class="n">${esc(p.name)}</div><div class="f" style="background:${c};color:${t}">${f?`${esc(f.opp)} ${f.home?"H":"A"}`:"BLANK"}</div></a>`;
 }
+function miniLive(p){
+  const f=p.fixtures[0],dnp=p.state==="dnp",pend=p.state==="pending";
+  const lab=f?`${esc(f.opp)} ${f.home?"H":"A"}`:"BLANK";
+  const bg=f&&f.started&&!f.done?"#c4264a":f&&f.done?"#2a3b8f":"#444",
+        pts=p.total??p.pts;
+  return `<a class="pm" href="/players?q=${encodeURIComponent(p.name)}" title="${esc(p.name)} · view in Players">${p.captain?'<div class="c">C</div>':p.vice?'<div class="c" style="background:#555">V</div>':""}<div class="x" style="${pend?"background:#555":pts>=8?"background:var(--acc);color:#000":""}">${pend?"–":pts}</div>${p.sub?`<div class="w ${p.sub==="in"?"":"red"}" style="${p.sub==="in"?"background:#5dff9a":""}">${p.sub==="in"?"▲":"▼"}</div>`:""}${AV(p.id,"l")}<div class="n">${esc(p.name)}</div><div class="f" style="background:${bg};color:#fff">${lab}</div></a>`;
+}
 function lineupCard(d){
-  const xi=d.lineup.filter(p=>p.slot<=11),bench=d.lineup.filter(p=>p.slot>11).sort((a,b)=>a.slot-b.slot);
-  const row=k=>`<div class="r">${xi.filter(p=>p.pos===k).map(mini).join("")}</div>`;
-  return `<div class="card"><h2><a href="/team#gw=${d.next_gw}" style="color:inherit;text-decoration:none">Your team for GW${d.next_gw} →</a> <span class="mut" style="font-weight:400">· projected points</span></h2><div class="pitchmini">${["GK","DEF","MID","FWD"].map(row).join("")}</div><div class="benchmini">${bench.map(mini).join("")}</div></div>`;
+  const L=d.live;
+  const xi=L?L.xi:d.lineup.filter(p=>p.slot<=11),bench=L?L.bench:d.lineup.filter(p=>p.slot>11).sort((a,b)=>a.slot-b.slot);
+  const m=L?miniLive:mini,gwn=L?L.gw:d.next_gw;
+  const row=k=>`<div class="r">${xi.filter(p=>p.pos===k).map(m).join("")}</div>`;
+  return `<div class="card"><h2><a href="/team#gw=${gwn}" style="color:inherit;text-decoration:none">Your team for GW${gwn} →</a> <span class="mut" style="font-weight:400">· ${L?"points so far":"projected points"}</span></h2><div class="pitchmini">${["GK","DEF","MID","FWD"].map(row).join("")}</div><div class="benchmini">${bench.map(m).join("")}</div></div>`;
 }
 function liveCard(l){
   return `<div class="card" style="padding:0"><a class="livebar card" style="border:0" href="/team#gw=${l.gw}"><span class="mut">GW${l.gw} ${l.to_play?"live":"final"}</span><span class="lb">${l.total}<span class="mut" style="font-size:13px;font-weight:400"> pts</span></span><span class="mut">${l.average?`avg ${l.average} · `:""}${l.to_play?`${l.to_play} still to play`:"all done"}${l.bonus_pending?" · provisional bonus":""}</span><span class="go">Details →</span></a></div>`;

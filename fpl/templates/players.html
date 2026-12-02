@@ -14,7 +14,7 @@ tr.mine td:first-child{border-left:3px solid var(--acc)}
 .news{max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .prog{display:inline-block;width:70px;height:8px;background:var(--line);border-radius:4px;overflow:hidden;vertical-align:middle;margin-right:6px}
 .prog i{display:block;height:100%}.prog i.up{background:var(--acc)}.prog i.dn{background:var(--bad)}
-.it{padding:7px 0;border-bottom:1px solid var(--line)}.it.mine{border-left:3px solid var(--acc);padding-left:8px}
+.it[data-id]{cursor:pointer}.it{padding:7px 0;border-bottom:1px solid var(--line)}.it.mine{border-left:3px solid var(--acc);padding-left:8px}
 dialog.pl{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:16px;width:min(92vw,420px)}
 dialog.pl::backdrop{background:rgba(0,0,0,.55)}
 </style></head><body>
@@ -33,7 +33,7 @@ dialog.pl::backdrop{background:rgba(0,0,0,.55)}
 <label class="mut">Max £ <input type="number" id="maxp" step="0.5" min="3.5" max="15" style="width:70px"></label>
 <label class="mut"><input type="checkbox" id="mine"> my squad</label>
 <label class="mut"><input type="checkbox" id="fit"> hide injured</label>
-<span class="mut" id="cnt"></span></div>
+<span class="mut" id="cnt"></span><button class="btn" id="clr" hidden>Clear filters</button></div>
 <div class="card" style="overflow-x:auto"><table class="tbl" id="t"></table></div></div>
 <div id="v-prices" hidden></div>
 <div id="v-injuries" hidden></div>
@@ -59,9 +59,10 @@ function renderAll(){
   const q=$("q").value.toLowerCase(),pos=$("pos").value,tm=$("team").value,mp=Number($("maxp").value)||99,mine=$("mine").checked,fit=$("fit").checked;
   let rows=ALL.players.filter(p=>(!q||p.name.toLowerCase().includes(q))&&(!pos||p.pos===pos)&&(!tm||p.team===tm)&&p.price<=mp&&(!mine||p.mine)&&(!fit||!SEV(p)));
   rows.sort((a,b)=>{const x=a[sort],y=b[sort];return (typeof x==="string"?x.localeCompare(y):x-y)*dir});
+  $("clr").hidden=!(q||pos||tm||$("maxp").value||mine||fit);
   $("cnt").textContent=`${rows.length} players${rows.length>150?" · top 150 shown":""}`;
   $("t").innerHTML=`<tr>${COLS.map(([k,l,n])=>`<th data-k="${k}" class="${k===sort?"s":""} ${n?"num":""}">${l}${k===sort?(dir<0?" ▼":" ▲"):""}</th>`).join("")}</tr>`+
-   rows.slice(0,150).map(p=>`<tr class="row ${p.mine?"mine":""}" data-id="${p.id}"><td><span class="who">${FPL.av(p.id,"s")}<b>${esc(p.name)}</b></span>${p.flag?` <span class="${p.flag==="rise"?"pos":"neg"}" style="font-size:11px">${p.flag==="rise"?"▲":"▼"}</span>`:""}</td><td>${FPL.badgeOf(p.id)} ${esc(p.team)}</td><td>${p.pos}</td>
+   rows.slice(0,150).map(p=>`<tr class="row ${p.mine?"mine":""}" data-id="${p.id}"><td><span class="who">${FPL.av(p.id,"s")}<b>${esc(p.name)}</b>${p.flag?`<span class="${p.flag==="rise"?"pos":"neg"}" style="font-size:11px">${p.flag==="rise"?"▲":"▼"}</span>`:""}</span></td><td>${FPL.badgeOf(p.id)} ${esc(p.team)}</td><td>${p.pos}</td>
     <td class="num">${p.price.toFixed(1)}</td><td class="num"><b>${p.xp1.toFixed(1)}</b></td><td class="num"><b>${p.xp5.toFixed(1)}</b></td><td class="num">${p.form}</td><td class="num">${p.selected}</td><td>${fxs(p.fixtures)}</td>
     <td>${p.status!=="a"||p.news?`<span class="pill ${SEV(p)?"todo":"watch"}" style="${SEV(p)?"background:var(--bad);color:#fff":""}" title="${esc(p.news)}">${p.chance!=null?p.chance+"%":p.status==="a"?"!":p.status}</span>`:""}</td></tr>`).join("");
 }
@@ -76,19 +77,19 @@ function renderPrices(){
   const d=PR,mv=d.squad.filter(r=>r.dir);
   const nw=d.next_window?new Date(d.next_window):null;
   $("v-prices").innerHTML=`<p class="mut" style="margin:0 0 12px">${nw?`Next price change: <b style="color:var(--fg)">${nw.toLocaleString("en-GB",{timeZone:"Europe/London",weekday:"short",hour:"2-digit",minute:"2-digit"})}</b>. `:""}A player moves when he reaches ±100% of FPL's own progress bar.</p>
-  <div class="card" style="margin-bottom:14px"><h2>In your squad</h2>${mv.length?mv.map(r=>`<div class="it"><b>${esc(r.name)}</b> ${r.dir==="rise"?'<span class="pos">▲ rising</span>':'<span class="neg">▼ falling</span>'} <span class="mut">${eta(r)}</span></div>`).join(""):`<p class="empty" style="margin:0">None of your players are due to change.</p>`}</div>
+  <div class="card" style="margin-bottom:14px"><h2>In your squad</h2>${mv.length?mv.map(r=>`<div class="it" data-id="${r.id}"><span class="who">${FPL.av(r.id,"s")}<span><b>${esc(r.name)}</b> ${r.dir==="rise"?'<span class="pos">▲ rising</span>':'<span class="neg">▼ falling</span>'} <span class="mut">${eta(r)}</span></div>`).join(""):`<p class="empty" style="margin:0">None of your players are due to change.</p>`}</div>
   <div class="two"><div class="card"><h2 class="pos">▲ Likely to rise</h2>${prTable(d.risers.slice(0,15),"Nothing close.")}</div><div class="card"><h2 class="neg">▼ Likely to fall</h2>${prTable(d.fallers.slice(0,15),"Nothing close.")}</div></div>
   <div class="card" style="margin-top:14px"><h2>Recent changes</h2>${d.log.length?`<table class="tbl">${d.log.slice(0,20).map(c=>`<tr class="row" data-id="${c.id}"><td class="mut">${when(c.ts)}</td><td>${esc(c.name)} <span class="mut">${esc(c.team)}</span></td><td class="num ${c.new>c.old?"pos":"neg"}">${c.old.toFixed(1)} → ${c.new.toFixed(1)}</td></tr>`).join("")}</table>`:`<p class="empty" style="margin:0">Nothing logged yet. Changes appear here after the next price window.</p>`}</div>`;
 }
 
 /* ---------- Injuries ---------- */
 const cls={red:"todo",amber:"watch",green:"ok"};
-const pl=p=>`<span class="pill ${cls[p.severity]}" style="${p.severity==="red"?"background:var(--bad);color:#fff":""}">${esc(p.status_label)}${p.chance!=null?" "+p.chance+"%":""}</span>`;
+const pl=p=>`<span class="pill ${cls[p.severity]}" style="${p.severity==="red"?"background:var(--bad);color:#fff":""}">${esc(p.status_label)}${p.chance!=null&&p.chance>0?" "+p.chance+"%":""}</span>`;
 function renderInjuries(){
   const d=NW,mine=d.current.filter(p=>p.mine),others=d.current.filter(p=>!p.mine);
-  $("v-injuries").innerHTML=`<div class="two"><div class="stack"><div class="card"><h2>Your players</h2>${mine.length?mine.map(p=>`<div class="it mine"><b>${esc(p.name)}</b> <span class="mut">${esc(p.team)}</span> ${pl(p)}<div class="mut">${esc(p.news)}</div></div>`).join(""):`<p class="empty" style="margin:0">All fit.</p>`}</div>
-   <div class="card"><h2>Other popular players <span class="mut" style="font-weight:400">owned by 3%+</span></h2>${others.map(p=>`<div class="it"><b>${esc(p.name)}</b> <span class="mut">${esc(p.team)} · ${p.owned}%</span> ${pl(p)}<div class="mut">${esc(p.news)}</div></div>`).join("")||`<p class="empty" style="margin:0">None.</p>`}</div></div>
-   <div class="card"><h2>Recent changes</h2>${d.log.map(p=>`<div class="it ${p.mine?"mine":""}"><b>${esc(p.name)}</b> <span class="mut">${esc(p.team)} · ${when(p.ts)}</span> ${pl(p)}<div class="mut">${esc(p.news)}</div></div>`).join("")||`<p class="empty" style="margin:0">Nothing logged yet. Status changes are recorded every 30 minutes from now on.</p>`}</div></div>`;
+  $("v-injuries").innerHTML=`<div class="two"><div class="stack"><div class="card"><h2>Your players</h2>${mine.length?mine.map(p=>`<div class="it mine" data-id="${p.id}"><span class="who">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b> <span class="mut">${esc(p.team)}</span> ${pl(p)}<div class="mut">${esc(p.news)}</div></span></span></div>`).join(""):`<p class="empty" style="margin:0">All fit.</p>`}</div>
+   <div class="card"><h2>Other popular players <span class="mut" style="font-weight:400">owned by 3%+</span></h2>${others.map(p=>`<div class="it" data-id="${p.id}"><span class="who">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b> <span class="mut">${esc(p.team)} · ${p.owned}%</span> ${pl(p)}<div class="mut">${esc(p.news)}</div></span></span></div>`).join("")||`<p class="empty" style="margin:0">None.</p>`}</div></div>
+   <div class="card"><h2>Recent changes</h2>${d.log.map(p=>`<div class="it ${p.mine?"mine":""}" data-id="${p.id}"><span class="who">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b> <span class="mut">${esc(p.team)} · ${when(p.ts)}</span> ${pl(p)}<div class="mut">${esc(p.news)}</div></span></span></div>`).join("")||`<p class="empty" style="margin:0">Nothing logged yet. Status changes are recorded every 30 minutes from now on.</p>`}</div></div>`;
 }
 
 /* ---------- player panel ---------- */
@@ -121,9 +122,9 @@ async function show(t){
 document.addEventListener("click",e=>{
   const tb=e.target.closest("#tabs .tab");if(tb)return show(tb.dataset.tab);
   const th=e.target.closest("th[data-k]");if(th&&ALL){const k=th.dataset.k;if(k==="fix"||k==="news")return;if(k===sort)dir=-dir;else{sort=k;dir=["name","team","pos"].includes(k)?1:-1}return renderAll()}
-  const r=e.target.closest("tr.row");if(r)openPlayer(Number(r.dataset.id));
+  const r=e.target.closest("tr.row,.it[data-id]");if(r)openPlayer(Number(r.dataset.id));
 });
-document.addEventListener("click",e=>{const b=e.target.closest("#pp .pb");if(b&&ALL){$("pos").value=b.dataset.p;renderAll()}});
+document.addEventListener("click",e=>{if(e.target.id==="clr"&&ALL){["q","pos","team","maxp"].forEach(i=>$(i).value="");$("mine").checked=$("fit").checked=false;renderAll();return}const b=e.target.closest("#pp .pb");if(b&&ALL){$("pos").value=b.dataset.p;renderAll()}});
 ["q","pos","team","maxp","mine","fit"].forEach(i=>$(i).oninput=$(i).onchange=()=>ALL&&renderAll());
 (async()=>{
   try{ALL=await get("/api/players?"+Q);$("sub").textContent=`projections for GW${ALL.horizon[0]}–${ALL.horizon[1]}`;
