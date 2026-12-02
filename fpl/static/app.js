@@ -1,5 +1,17 @@
 // Shared bits for every page: service worker + live deadline countdown in the top bar. Exposes window.FPL only.
 (function(){
+  // Retry transient server hiccups (5xx except 503 "no data yet", or a dropped connection) on read-only API calls.
+  const _fetch=window.fetch.bind(window);
+  window.fetch=async function(input,init){
+    const url=typeof input==="string"?input:(input&&input.url)||"",m=((init&&init.method)||"GET").toUpperCase();
+    const safe=url.startsWith("/api/")&&(m==="GET"||/^\/api\/(pitch|strategies|candidates)/.test(url));
+    for(let i=0;;i++){
+      try{const r=await _fetch(input,init);
+        if(!safe||i>=2||r.status<500||r.status===503)return r;
+      }catch(e){if(!safe||i>=2)throw e}
+      await new Promise(res=>setTimeout(res,400*(i+1)));
+    }
+  };
   const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const fmtLeft=ms=>{
     if(ms<=0)return "passed";

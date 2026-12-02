@@ -517,3 +517,39 @@ def test_players_table(world):
     assert all({"xp1", "xp5", "price", "fixtures"} <= set(p) for p in d["players"][:3])
     for path in ("/players", "/settings"):
         assert tc.get(path).status_code == 200
+
+
+def test_db_is_thread_safe(tmp_path):
+    import threading
+    conn = db.connect(tmp_path / "t.db")
+    for i in range(5):
+        db.put_snapshot(conn, "bootstrap", {"n": i, "pad": "x" * 200000})
+    errors = []
+
+    def reader():
+        try:
+            for _ in range(150):
+                d = db.latest_snapshot(conn, "bootstrap")
+                assert d is not None and len(d["pad"]) == 200000
+                db.get_meta(conn, "nothing", 1)
+        except Exception as e:                      # noqa
+            errors.append(repr(e))
+
+    def writer():
+        try:
+            for i in range(60):
+                db.put_snapshot(conn, "bootstrap", {"n": i, "pad": "x" * 200000})
+                db.set_meta(conn, "k", i)
+        except Exception as e:                      # noqa
+            errors.append(repr(e))
+
+    ts = [threading.Thread(target=reader) for _ in range(6)] + [threading.Thread(target=writer) for _ in range(2)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    assert not errors, errors[:3]
+
+
+def test_bad_team_id_is_400_not_500(world):
+    ingest.run(world["client"], world["conn"])
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    for path in ("/api/news", "/api/prices", "/api/settings", "/api/ticker", "/api/players", "/api/home", "/api/live"):
+        assert tc.get(path, params={"team_id": "abc"}).status_code == 400, path

@@ -39,6 +39,7 @@ class FPLClient:
         self.session.headers.update({"User-Agent": config.USER_AGENT})
         self._sleep, self._clock, self.retries = sleep, clock, retries
         self._last_request = 0.0
+        self._lock = threading.Lock()      # one outbound request at a time: spacing + no duplicate fetches
         self.live_requests = 0
 
     # -- cache ---------------------------------------------------------
@@ -72,15 +73,19 @@ class FPLClient:
         cached = self._read_cache(path)
         if cached and not force and self._clock() - cached[0] < ttl:
             return cached[1]
-        try:
-            data = self._fetch(path)
-        except FPLError:
-            if cached:
-                log.warning("FPL API unavailable for %s, serving stale cache", path)
-                return cached[1]
-            raise
-        self._write_cache(path, data)
-        return data
+        with self._lock:
+            cached2 = self._read_cache(path)          # another thread may have just fetched it
+            if cached2 and not force and self._clock() - cached2[0] < ttl:
+                return cached2[1]
+            try:
+                data = self._fetch(path)
+            except FPLError:
+                if cached:
+                    log.warning("FPL API unavailable for %s, serving stale cache", path)
+                    return cached[1]
+                raise
+            self._write_cache(path, data)
+            return data
 
     def _fetch(self, path: str):
         last_err = None

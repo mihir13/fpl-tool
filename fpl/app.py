@@ -39,6 +39,14 @@ def create_app(conn=None, client=None) -> FastAPI:
         except FPLError as e:
             raise HTTPException(502, f"FPL API problem: {e}")
 
+    def _tid(tid):
+        if not tid:
+            return None
+        try:
+            return int(tid)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "team_id must be a number")
+
     @app.get("/healthz")
     def healthz():
         return {"ok": True, "last_ingest": db.get_meta(app.state.conn, "last_ingest")}
@@ -81,7 +89,7 @@ def create_app(conn=None, client=None) -> FastAPI:
         if tid:
             try:
                 boot = service.load_ingested(app.state.conn)[0]
-                sq = squadmod.load_squad(app.state.client, int(tid), boot, use_overrides=False)
+                sq = squadmod.load_squad(app.state.client, _tid(tid), boot, use_overrides=False)
                 out["derived"] = {"bank": sq.bank / 10, "ft": sq.free_transfers, "next_gw": sq.next_gw}
             except (service.NoDataError, FPLError, ValueError):
                 pass
@@ -134,7 +142,7 @@ def create_app(conn=None, client=None) -> FastAPI:
             ids = set()
             if tid:
                 from .squad import load_squad
-                ids = {p.element for p in load_squad(app.state.client, int(tid), boot).picks}
+                ids = {p.element for p in load_squad(app.state.client, _tid(tid), boot).picks}
             return news.build(app.state.conn, boot, ids)
         except service.NoDataError as e:
             raise HTTPException(503, str(e))
@@ -154,7 +162,7 @@ def create_app(conn=None, client=None) -> FastAPI:
         tid = team_id or config.TEAM_ID
         try:
             return ticker.build(service.load_ingested(app.state.conn), app.state.client,
-                                int(tid) if tid else None, start, n)
+                                _tid(tid), start, n)
         except service.NoDataError as e:
             raise HTTPException(503, str(e))
         except ValueError as e:
@@ -167,7 +175,7 @@ def create_app(conn=None, client=None) -> FastAPI:
         tid = team_id or config.TEAM_ID
         try:
             return prices.build(service.load_ingested(app.state.conn), app.state.conn, app.state.client,
-                                int(tid) if tid else None)
+                                _tid(tid))
         except service.NoDataError as e:
             raise HTTPException(503, str(e))
         except FPLError as e:

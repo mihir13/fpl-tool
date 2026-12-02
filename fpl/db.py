@@ -1,6 +1,7 @@
 """SQLite storage: dated JSON snapshots of API responses (history for later modelling)."""
 import json
 import sqlite3
+import threading
 from datetime import datetime, timezone
 
 from . import config
@@ -21,13 +22,65 @@ CREATE TABLE IF NOT EXISTS news_log (
 """
 
 
-def connect(path=None) -> sqlite3.Connection:
+class _Rows:
+    """Fully fetched result: safe to read after the lock is released."""
+    def __init__(self, rows, rowcount=-1):
+        self._rows, self.rowcount = rows, rowcount
+
+    def fetchone(self):
+        return self._rows.pop(0) if self._rows else None
+
+    def fetchall(self):
+        rows, self._rows = self._rows, []
+        return rows
+
+    def __iter__(self):
+        return iter(self.fetchall())
+
+
+class SafeConn:
+    """One sqlite connection shared by the web server's worker threads.
+
+    A bare sqlite3 connection must not be used from several threads at once (cursors interleave and return
+    wrong/empty rows, "API misuse", half-read JSON). Every call here holds one lock and fully fetches its result
+    before releasing it. File databases use WAL + a busy timeout so the cron ingest can write while pages read.
+    """
+    def __init__(self, path):
+        self._lock = threading.RLock()
+        self._c = sqlite3.connect(str(path), check_same_thread=False, timeout=30)
+        if str(path) != ":memory:":
+            self._c.execute("PRAGMA journal_mode=WAL")
+            self._c.execute("PRAGMA synchronous=NORMAL")
+        self._c.execute("PRAGMA busy_timeout=30000")
+        self._c.executescript(SCHEMA)
+
+    def execute(self, sql, params=()):
+        with self._lock:
+            cur = self._c.execute(sql, params)
+            return _Rows(cur.fetchall() if cur.description else [], cur.rowcount)
+
+    def executemany(self, sql, seq):
+        with self._lock:
+            return _Rows([], self._c.executemany(sql, seq).rowcount)
+
+    def executescript(self, sql):
+        with self._lock:
+            self._c.executescript(sql)
+
+    def commit(self):
+        with self._lock:
+            self._c.commit()
+
+    def close(self):
+        with self._lock:
+            self._c.close()
+
+
+def connect(path=None) -> SafeConn:
     path = path or config.DB_PATH
     if str(path) != ":memory:":
         path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), check_same_thread=False)
-    conn.executescript(SCHEMA)
-    return conn
+    return SafeConn(path)
 
 
 def _now():
