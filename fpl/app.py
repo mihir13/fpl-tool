@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, home, pitch, planner, prices, service, strategy
+from . import config, db, home, pitch, planner, prices, service, strategy, ticker
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -60,6 +60,19 @@ def create_app(conn=None, client=None) -> FastAPI:
     @app.post("/api/pitch")
     def api_pitch_plan(body: dict = Body(...), team_id: str | None = None):
         return pitch_call(pitch.build, team_id, body.get("gw"), body.get("transfers") or [], body.get("chips") or [])
+
+    @app.get("/api/ticker")
+    def api_ticker(start: int | None = None, n: int = 8, team_id: str | None = None):
+        tid = team_id or config.TEAM_ID
+        try:
+            return ticker.build(service.load_ingested(app.state.conn), app.state.client,
+                                int(tid) if tid else None, start, n)
+        except service.NoDataError as e:
+            raise HTTPException(503, str(e))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except FPLError as e:
+            raise HTTPException(502, f"FPL API problem: {e}")
 
     @app.get("/api/prices")
     def api_prices(team_id: str | None = None):

@@ -429,3 +429,14 @@ def test_home_and_status(world):
         r = tc.get(path, params={"team_id": 1})
         assert r.status_code == 200 and 'class="topbar"' in r.text
     assert tc.get("/api/home").status_code == 400
+
+
+def test_ticker(world):
+    ingest.run(world["client"], world["conn"])
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    d = tc.get("/api/ticker", params={"team_id": 1, "n": 5}).json()
+    assert d["start"] == 14 and len(d["gws"]) == 5 and len(d["rows"]) == fd.N_TEAMS
+    assert all(len(r["cells"]) == 5 for r in d["rows"])
+    assert d["rows"][0]["mine"] >= d["rows"][-1]["mine"] and d["rows"][0]["mine"] > 0
+    assert tc.get("/api/ticker", params={"start": 99}).status_code == 400
+    assert tc.get("/api/ticker").status_code == 200          # works without a team (nothing pinned)

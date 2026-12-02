@@ -60,6 +60,13 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h3{margin:0 0 4px}dialog butt
 .cand:hover{background:var(--bg)}.cand .sub{grid-column:1/-1;font-size:12px}
 #pdlg{max-width:520px}#pdlg .list{max-height:55vh;overflow:auto;margin-top:8px}#pdlg input{width:100%;font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
 .pf.rise{color:#0a8f4f}.pf.fall{color:#c4264a}.nm .pf{font-size:10px}
+.gwb .mk{display:block;font-size:10px;min-height:12px;color:var(--mut)}.gwb .mk.ch{color:var(--acc);font-weight:700}.gwb .mk.hit{color:var(--bad)}
+.gwb{min-width:60px}.gwb .dl{display:block;color:var(--mut);font-size:10px}
+.tk{overflow-x:auto}.tk table{width:auto;min-width:100%}.tk td,.tk th{padding:2px 3px;text-align:center}.tk td.t{text-align:left;font-weight:600;position:sticky;left:0;background:var(--card)}
+.tk .c{display:inline-block;min-width:46px;border-radius:4px;padding:2px 3px;font-size:11px;font-weight:650;margin:1px}
+.tk tr.mine td.t{color:var(--acc)}.tk th.selc{outline:2px solid var(--acc);outline-offset:-2px}.tk th{cursor:pointer}
+.tk .dbl{display:flex;flex-direction:column;gap:1px}
+.sug h3 span{font-weight:400}.sug .mv{font-size:13px;margin:4px 0}
 .net{font-size:20px;font-weight:700}.pos{color:var(--acc)}.neg{color:var(--bad)}
 </style></head><body>
 {% set active = 'planner' %}{% include '_topbar.html' %}
@@ -74,8 +81,9 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h3{margin:0 0 4px}dialog butt
 <div id="err"></div>
 <div class="grid">
   <div><div class="pitch" id="pitch"></div><div class="bench"><div class="lbl">Bench</div><div class="row" id="bench"></div></div></div>
-  <div><div class="card" id="sum"></div><div class="card" id="plan"></div><div class="card" id="plist"></div></div>
+  <div><div class="card" id="sum"></div><div class="card sug" id="sug" style="display:none"></div><div class="card" id="plan"></div><div class="card" id="plist"></div></div>
 </div>
+<div class="card" style="margin-top:12px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Fixture difficulty</h3><span class="mut">your clubs first · click a GW to open it</span><span style="flex:1"></span><label class="mut">Show <select id="tkn"><option value="6">6 GWs</option><option value="8" selected>8 GWs</option><option value="12">12 GWs</option></select></label> <label class="mut"><input type="checkbox" id="tkmine"> my clubs only</label> <label class="mut"><input type="checkbox" id="tksort"> sort by avg</label></div><div class="tk" id="ticker"></div></div>
 </div>
 <dialog id="dlg"></dialog><dialog id="pdlg"></dialog>
 <script>
@@ -87,6 +95,7 @@ const FDR={1:["#375523","#fff"],2:["#00fc7a","#000"],3:["#e7e7e7","#000"],4:["#f
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtDate=(iso,o)=>iso?new Date(iso).toLocaleString("en-GB",{timeZone:"Europe/London",...o}):"";
+let LEDGER={},SUG={};
 let gw=Number((location.hash.match(/gw=(\d+)/)||[])[1])||null, data=null, timer=null;
 
 const pfl=f=>f&&f.dir?` <span class="pf ${f.dir}" title="${f.dir==='rise'?'Price rise':'Price fall'} ${f.eta===0?'expected next window':'within '+(f.eta+1)+' windows'}">${f.dir==='rise'?'▲':'▼'}</span>`:"";
@@ -126,8 +135,10 @@ function render(){
   const tag=mode==="projected"?'<span class="tag proj">Projected</span>':mode==="live"?'<span class="tag live">Live</span>':d.provisional?'<span class="tag">Provisional</span>':"";
   $("title").innerHTML=`Gameweek ${d.gw}${tag}${d.chip?`<span class="tag chip">${esc(d.chip)}</span>`:""}`;
   $("prev").disabled=d.gw<=1;$("next").disabled=d.gw>=38;
-  $("strip").innerHTML=d.gws.map(g=>{const fut=g.gw>d.current_gw;
-    return `<button class="gwb ${g.gw===d.gw?"sel":""} ${g.current?"cur":""} ${fut?"fut":""}" data-gw="${g.gw}"><small>GW${g.gw}</small><b>${g.points??"·"}</b></button>`}).join("");
+  if(d.plan)LEDGER=Object.fromEntries(d.plan.ledger.map(r=>[r.gw,r]));
+  $("strip").innerHTML=d.gws.map(g=>{const fut=g.gw>d.current_gw,L=fut?LEDGER[g.gw]:null,tr=P.transfers.filter(t=>t.gw===g.gw).length,ch=P.chips.find(c=>c.gw===g.gw);
+    const mk=ch?`<span class="mk ch">${esc(CHIPS[ch.chip])}</span>`:L&&L.hit?`<span class="mk hit">${tr} tr · −${L.hit}</span>`:tr?`<span class="mk ch">${tr} tr</span>`:`<span class="mk">${L&&hasPlan()?L.ft_before+" FT":""}</span>`;
+    return `<button class="gwb ${g.gw===d.gw?"sel":""} ${g.current?"cur":""} ${fut?"fut":""}" data-gw="${g.gw}" title="Deadline ${fmtDate(g.deadline,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}"><small>GW${g.gw}</small><b>${g.points??"·"}</b>${fut?`<span class="dl">${fmtDate(g.deadline,{day:"numeric",month:"short"})}</span>`:""}${fut?mk:""}</button>`}).join("");
   const sel=document.querySelector(".gwb.sel");if(sel)sel.scrollIntoView({inline:"center",block:"nearest"});
   const s=d.summary;let kv;
   if(mode==="projected")kv=[["Projected XI points",s.xpoints],["Bank","£"+s.bank.toFixed(1)+"m"],["Free transfers",s.free_transfers],["Blank / double players",`${s.blanks} / ${s.doubles}`]];
@@ -136,7 +147,7 @@ function render(){
   <p class="mut" style="margin:10px 0 0">Deadline ${fmtDate(d.deadline,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})} <span id="cd"></span></p>`;
   const all=[...d.xi,...d.bench];
   $("plist").innerHTML=`<h3>Players</h3><table><tr><th>Player</th><th class="num">${mode==="projected"?"xP":"Pts"}</th><th>Fixture</th></tr>${all.map(p=>`<tr><td>${esc(p.name)}${p.captain?" (C)":p.vice?" (V)":""}${p.starter?"":' <span class="mut">bench</span>'}</td><td class="num">${mode==="projected"?p.xp.toFixed(1):(p.pts??"–")}</td><td class="mut">${p.fixtures.map(f=>esc(f.opp)+(f.home?" (H)":" (A)")+(f.score?" "+f.score:"")).join(", ")||"blank"}</td></tr>`).join("")}</table>`;
-  renderPlan();
+  renderPlan();renderTicker();renderSuggestion();
   clearInterval(timer);
   const tick=()=>{const ms=new Date(d.deadline)-new Date();const el=$("cd");if(!el)return;
     el.textContent=ms>0?`· in ${Math.floor(ms/864e5)}d ${Math.floor(ms/36e5)%24}h ${Math.floor(ms/6e4)%60}m`:"· passed"};
@@ -160,6 +171,34 @@ function renderPlan(){
     return `<tr><td>GW${t.gw}</td><td>${esc(m.out_name||"#"+t.out)} → <b>${esc(m.in_name||"#"+t.in)}</b></td><td class="num"><button class="btn sm" data-rm="${i}" aria-label="Remove transfer">✕</button></td></tr>`}).join("")}</table>`:""}
   ${hasPlan()?`<table style="margin-top:8px"><tr><th>GW</th><th class="num">FT</th><th class="num">Moves</th><th class="num">Hit</th><th class="num">Bank</th></tr>${pl.ledger.map(r=>`<tr><td>${r.gw}${r.chip?` <span class="tag chip">${esc(CHIPS[r.chip])}</span>`:""}</td><td class="num">${r.ft_before}</td><td class="num">${r.transfers}</td><td class="num ${r.hit?"neg":""}">${r.hit?"−"+r.hit:"–"}</td><td class="num">£${r.bank.toFixed(1)}m</td></tr>`).join("")}</table>
   <p style="margin:10px 0 0"><button class="btn" id="reset">Reset plan</button></p>`:""}`;
+}
+let TK=null,tkKey="";
+async function renderTicker(){
+  const n=$("tkn").value,start=Math.max(data.next_gw,1),key=n+"|"+start;
+  if(key!==tkKey){try{const r=await fetch(`/api/ticker?start=${start}&n=${n}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:""));
+    if(!r.ok)throw 0;TK=await r.json();tkKey=key}catch(e){$("ticker").innerHTML='<p class="mut">Fixture grid unavailable.</p>';return}}
+  let rows=TK.rows.slice();
+  if($("tkmine").checked)rows=rows.filter(r=>r.mine);
+  if($("tksort").checked)rows.sort((a,b)=>(a.avg??9)-(b.avg??9));
+  const cell=c=>c.length?`<div class="dbl">${c.map(f=>{const[bg,t]=FDR[f.fdr]||FDR[3];return `<span class="c" style="background:${bg};color:${t}">${esc(f.opp)} ${f.home?"(H)":"(A)"}</span>`}).join("")}</div>`:`<span class="c" style="background:#444;color:#ddd">–</span>`;
+  $("ticker").innerHTML=`<table><tr><th style="text-align:left">Club</th>${TK.gws.map(g=>`<th data-gw="${g.gw}" class="${g.gw===data.gw?"selc":""}">GW${g.gw}</th>`).join("")}<th>Avg</th></tr>`+
+    rows.map(r=>`<tr class="${r.mine?"mine":""}"><td class="t">${esc(r.short)}${r.mine?` <span class="mut">×${r.mine}</span>`:""}</td>${r.cells.map(cell).map(c=>`<td>${c}</td>`).join("")}<td class="mut">${r.avg??"–"}</td></tr>`).join("")+`</table>`;
+}
+async function renderSuggestion(){
+  const el=$("sug");
+  if(data.mode!=="projected"){el.style.display="none";return}
+  el.style.display="";
+  const key=data.gw+"|"+JSON.stringify(P);
+  if(!SUG[key]){el.innerHTML=`<h3>Suggested for GW${data.gw}</h3><p class="mut" style="margin:0">Calculating the best move…</p>`;
+    try{SUG[key]=await post("/api/strategies",{gw:data.gw,transfers:P.transfers,chips:P.chips,horizon:5})}catch(e){if(key.split("|")[0]==data.gw)el.innerHTML=`<h3>Suggested</h3><p class="mut">${esc(e.message)}</p>`;return}}
+  if(key!==data.gw+"|"+JSON.stringify(P))return;
+  const d=SUG[key],t=d.strategies[0],sg=v=>(v>=0?"+":"")+v;
+  el.innerHTML=`<h3>Suggested for GW${d.gw} <span class="mut">${esc(t.label)}</span></h3>
+  <div class="net ${t.score>=0?"pos":"neg"}">${sg(t.score)} pts <span class="mut" style="font-size:12px;font-weight:400">vs doing nothing</span></div>
+  <div class="mut">${esc(t.why)}</div>
+  ${t.moves.map(m=>`<div class="mv">${esc(m.out_name)} → <b>${esc(m.in_name)}</b> <span class="mut">£${m.price.toFixed(1)}m</span></div>`).join("")}
+  <p style="margin:8px 0 0"><button class="btn pri sm" id="applysug">Apply</button> <a class="mut" href="/strategies#gw=${d.gw}">All options →</a></p>`;
+  el._t=t;
 }
 async function post(url,body){
   const r=await fetch(url+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -201,9 +240,12 @@ document.addEventListener("click",e=>{
   const rc=e.target.closest("[data-rmchip]");if(rc){P.chips=P.chips.filter(x=>x.gw!==Number(rc.dataset.rmchip));savePlan();return load(data.gw)}
   const cb=e.target.closest("[data-chip]");if(cb&&!cb.disabled){const c=cb.dataset.chip,had=P.chips.find(x=>x.gw===data.gw&&x.chip===c);
     P.chips=P.chips.filter(x=>x.gw!==data.gw);if(!had)P.chips.push({gw:data.gw,chip:c});savePlan();return load(data.gw)}
+  if(e.target.id==="applysug"){const t=$("sug")._t;P.transfers=P.transfers.filter(x=>x.gw!==data.gw);P.chips=P.chips.filter(x=>x.gw!==data.gw);
+    P.transfers.push(...t.apply.transfers);P.chips.push(...t.apply.chips);savePlan();return load(data.gw)}
+  const th=e.target.closest("#ticker th[data-gw]");if(th)return load(Number(th.dataset.gw));
   if(e.target.closest("#reset")){P={transfers:[],chips:[]};savePlan();load(gw)}
 });
 document.addEventListener("keydown",e=>{if($("dlg").open)return;if(e.key==="ArrowLeft"&&gw>1)load(gw-1);if(e.key==="ArrowRight"&&gw<38)load(gw+1)});
+$("tkn").onchange=$("tkmine").onchange=$("tksort").onchange=()=>renderTicker();
 load(gw);
-
 </script></body></html>
