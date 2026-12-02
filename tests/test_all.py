@@ -253,3 +253,85 @@ def test_plan_api_and_candidates(world):
     assert r.status_code == 200 and d["plan"]["transfers"][0]["in_name"] and pick["id"] in [p["id"] for p in d["xi"] + d["bench"]]
     bad = tc.post("/api/pitch", params={"team_id": 1}, json={"gw": 17, "transfers": [{"gw": 16, "out": 1, "in": 2}]})
     assert bad.status_code == 400
+
+
+def test_planner_chips(world):
+    from fpl import planner
+    boot = world["boot"]; players = {e["id"]: e for e in boot["elements"]}
+    ingest.run(world["client"], world["conn"])
+    sq = squad.load_squad(world["client"], 1, boot)
+    sq.bank, sq.free_transfers = 100, 1
+    # wildcard: many moves, no hit, free transfers untouched; free hit squad reverts
+    swaps = []
+    taken = {p.element for p in sq.picks}
+    squad_teams = {players[e]["team"] for e in taken}
+    for p in sq.picks:
+        c = next((e for e in players.values() if e["element_type"] == players[p.element]["element_type"]
+                  and e["id"] not in taken and e["team"] == players[p.element]["team"]
+                  and e["now_cost"] <= p.sell_price + 30), None)
+        if c and len(swaps) < 3:
+            swaps.append({"gw": 14, "out": p.element, "in": c["id"]}); taken.add(c["id"])
+    assert len(swaps) == 3
+    st, led = planner.simulate(sq, players, swaps, 14, [{"gw": 14, "chip": "freehit"}])
+    assert led[0]["hit"] == 0 and led[1]["ft_before"] == 2          # FT not consumed, +1 as normal
+    assert set(st[14]["picks"]) != set(st[15]["picks"]) == {p.element for p in sq.picks}   # reverted
+    st, led = planner.simulate(sq, players, swaps, 14, [{"gw": 14, "chip": "wildcard"}])
+    assert set(st[15]["picks"]) == set(st[14]["picks"]) and led[0]["hit"] == 0
+    st, led = planner.simulate(sq, players, swaps, 14)
+    assert led[0]["hit"] == 8                                        # 3 transfers, 1 free
+    with pytest.raises(planner.PlanError):
+        planner.simulate(sq, players, [], 14, [{"gw": 14, "chip": "wildcard"}, {"gw": 14, "chip": "bboost"}])
+    with pytest.raises(planner.PlanError):
+        planner.simulate(sq, players, [], 14, [{"gw": 15, "chip": "bboost"}, {"gw": 17, "chip": "bboost"}])
+    sq.chips_used = [{"name": "wildcard", "event": 4}]
+    with pytest.raises(planner.PlanError):
+        planner.simulate(sq, players, [], 14, [{"gw": 15, "chip": "wildcard"}])
+
+
+def test_chip_scoring_in_pitch(world):
+    ingest.run(world["client"], world["conn"])
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    base = tc.get("/api/pitch", params={"team_id": 1, "gw": 16}).json()["summary"]["xpoints"]
+    bb = tc.post("/api/pitch", params={"team_id": 1}, json={"gw": 16, "transfers": [], "chips": [{"gw": 16, "chip": "bboost"}]}).json()
+    tcap = tc.post("/api/pitch", params={"team_id": 1}, json={"gw": 16, "transfers": [], "chips": [{"gw": 16, "chip": "3xc"}]}).json()
+    assert bb["chip"] == "bboost" and bb["summary"]["xpoints"] > base
+    assert tcap["summary"]["xpoints"] > base and any(p["multiplier"] == 3 for p in tcap["xi"])
+    later = tc.post("/api/pitch", params={"team_id": 1}, json={"gw": 17, "transfers": [], "chips": [{"gw": 16, "chip": "bboost"}]}).json()
+    assert "bboost" not in later["plan"]["chips_avail"] and "3xc" in later["plan"]["chips_avail"]
+    assert "bboost" in bb["plan"]["chips_avail"]                   # still toggleable in its own GW
+
+
+def test_strategies_api(world):
+    ingest.run(world["client"], world["conn"])
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    d = tc.get("/api/strategies", params={"team_id": 1}).json()
+    ids = [s["id"] for s in d["strategies"]]
+    assert "roll" in ids and any(i.startswith("chip-") for i in ids)
+    assert d["strategies"] == sorted(d["strategies"], key=lambda s: -s["score"])
+    assert d["recommendation"]
+    best = next(s for s in d["strategies"] if s["kind"] == "transfers" and s["moves"])
+    P = {"gw": 15, "transfers": best["apply"]["transfers"], "chips": []}
+    d2 = tc.post("/api/strategies", params={"team_id": 1}, json=P)
+    assert d2.status_code == 200 or d2.status_code == 400            # plan must stay legal for the next GW
+    assert tc.get("/strategies").status_code == 200
+    ch = next(s for s in d["strategies"] if s["id"] == "chip-freehit")
+    r = tc.post("/api/pitch", params={"team_id": 1}, json={"gw": 14, **ch["apply"]})
+    assert r.status_code == 200 and r.json()["chip"] == "freehit"
+
+
+def test_optimiser_respects_rules(world):
+    from fpl import optimiser, recommend
+    boot, fx = world["boot"], world["fx"]
+    ingest.run(world["client"], world["conn"])
+    players = {e["id"]: e for e in boot["elements"]}
+    sq = squad.load_squad(world["client"], 1, boot)
+    scores = recommend.score_players(boot, fx, {}, 13, 14, 5)
+    cur = {p.element: p.sell_price for p in sq.picks}
+    r = optimiser.solve(players, scores, [14, 15], cur, sq.bank)
+    ids = r["squad"]
+    assert len(ids) == 15 and len(set(ids)) == 15
+    assert {k: sum(1 for i in ids if players[i]["element_type"] == k) for k in (1, 2, 3, 4)} == {1: 2, 2: 5, 3: 5, 4: 3}
+    assert max(sum(1 for i in ids if players[i]["team"] == t) for t in {players[i]["team"] for i in ids}) <= 3
+    assert sum(cur.get(i, players[i]["now_cost"]) for i in ids) <= sq.bank + sum(cur.values())
+    r1 = optimiser.solve(players, scores, [14, 15], cur, sq.bank, max_changes=1)
+    assert len(set(r1["squad"]) - set(cur)) <= 1

@@ -65,7 +65,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h3{margin:0 0 4px}dialog butt
 <header>
   <div><h1>FPL tool <span class="mut" id="mgr"></span></h1></div>
   <div class="chips" id="chips"></div>
-  <nav><a class="on" href="/">Pitch</a><a href="/analysis{{ '?team_id=' ~ team_id if team_id else '' }}">Transfers</a></nav>
+  <nav><a class="on" href="/">Pitch</a><a href="/strategies">Strategies</a><a href="/analysis{{ '?team_id=' ~ team_id if team_id else '' }}">Classic</a></nav>
 </header>
 <div class="strip" id="strip"></div>
 <div class="bar"><button id="prev" aria-label="Previous gameweek">‹</button><h2 id="title"></h2><button id="next" aria-label="Next gameweek">›</button></div>
@@ -78,7 +78,9 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h3{margin:0 0 4px}dialog butt
 <dialog id="dlg"></dialog><dialog id="pdlg"></dialog>
 <script>
 let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";   // raw file preview: no server-side render
-let plan=JSON.parse(localStorage.getItem("fpl-plan")||"[]");const savePlan=()=>localStorage.setItem("fpl-plan",JSON.stringify(plan));
+let P=JSON.parse(localStorage.getItem("fpl-plan2")||'{"transfers":[],"chips":[]}');
+const savePlan=()=>localStorage.setItem("fpl-plan2",JSON.stringify(P));const hasPlan=()=>P.transfers.length||P.chips.length;
+const CHIPS={wildcard:"Wildcard",freehit:"Free Hit",bboost:"Bench Boost","3xc":"Triple Captain"};
 const FDR={1:["#375523","#fff"],2:["#00fc7a","#000"],3:["#e7e7e7","#000"],4:["#ff1751","#fff"],5:["#80072d","#fff"]};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -138,20 +140,22 @@ function render(){
 }
 
 function renderPlan(){
-  const d=data,pl=d.plan;
-  if(d.mode!=="projected"&&!plan.length){$("plan").style.display="none";return}
+  const d=data,pl=d.plan,proj=d.mode==="projected";
+  if(!proj&&!hasPlan()){$("plan").style.display="none";return}
   $("plan").style.display="";
-  if(!plan.length){$("plan").innerHTML=`<h3>Planner</h3><p class="mut" style="margin:0">Pick a future gameweek, tap a player and choose <b>Transfer out</b> to plan moves. Free transfers, hits and budget are tracked for you.</p>`;return}
-  if(!pl){$("plan").innerHTML=`<h3>Your plan</h3><p class="mut" style="margin:0 0 8px">${plan.length} planned transfer(s). Open a future gameweek to see their effect.</p><button class="btn" id="reset">Reset plan</button>`;return}
-  const nm=pl.transfers;
-  const net=pl?pl.net:0;
+  if(!proj||!pl){$("plan").innerHTML=`<h3>Your plan</h3><p class="mut" style="margin:0 0 8px">${P.transfers.length} transfer(s), ${P.chips.length} chip(s) planned. Open a future gameweek to see their effect.</p><button class="btn" id="reset">Reset plan</button>`;return}
+  const net=pl.net,here=d.chip;
+  const chipBtns=Object.keys(CHIPS).map(c=>{const on=here===c,ok=on||pl.chips_avail.includes(c);
+    return `<button class="btn sm ${on?"pri":""}" data-chip="${c}" ${ok?"":"disabled"} title="${ok?"":"Not available this half / already planned"}" style="${ok?"":"opacity:.4"}">${CHIPS[c]}</button>`}).join(" ");
   $("plan").innerHTML=`<h3>Your plan</h3>
-  ${pl?`<div class="net ${net>=0?"pos":"neg"}">${net>=0?"+":""}${net} pts <span class="mut" style="font-size:12px;font-weight:400">net over GW${pl.horizon[0]}–${pl.horizon[1]}${pl.hits?` · includes −${pl.hits} hits`:""}</span></div>
-  <p class="mut" style="margin:2px 0 8px">Projected ${pl.plan_xp} vs ${pl.base_xp} with no changes</p>`:""}
-  <table>${plan.map((t,i)=>{const m=nm.find(x=>x.gw===t.gw&&x.out===t.out&&x.in===t.in)||{};
-    return `<tr><td>GW${t.gw}</td><td>${esc(m.out_name||"#"+t.out)} → <b>${esc(m.in_name||"#"+t.in)}</b></td><td class="num"><button class="btn sm" data-rm="${i}" aria-label="Remove transfer">✕</button></td></tr>`}).join("")}</table>
-  ${pl?`<table style="margin-top:8px"><tr><th>GW</th><th class="num">FT</th><th class="num">Moves</th><th class="num">Hit</th><th class="num">Bank</th></tr>${pl.ledger.map(r=>`<tr><td>${r.gw}</td><td class="num">${r.ft_before}</td><td class="num">${r.transfers}</td><td class="num ${r.hit?"neg":""}">${r.hit?"−"+r.hit:"–"}</td><td class="num">£${r.bank.toFixed(1)}m</td></tr>`).join("")}</table>`:""}
-  <p style="margin:10px 0 0"><button class="btn" id="reset">Reset plan</button></p>`;
+  ${hasPlan()?`<div class="net ${net>=0?"pos":"neg"}">${net>=0?"+":""}${net} pts <span class="mut" style="font-size:12px;font-weight:400">net over GW${pl.horizon[0]}–${pl.horizon[1]}${pl.hits?` · includes −${pl.hits} hits`:""}</span></div>
+  <p class="mut" style="margin:2px 0 8px">Projected ${pl.plan_xp} vs ${pl.base_xp} with no changes</p>`:`<p class="mut" style="margin:0 0 8px">Tap a player to plan a transfer, or play a chip in GW${d.gw}. <a href="/strategies#gw=${d.gw}" style="color:var(--acc)">See ranked strategies →</a></p>`}
+  <div style="margin:0 0 8px"><span class="mut">Chip in GW${d.gw}:</span> ${chipBtns}</div>
+  ${pl.chips.length?`<table>${pl.chips.map(c=>`<tr><td>GW${c.gw}</td><td><b>${esc(c.label)}</b></td><td class="num"><button class="btn sm" data-rmchip="${c.gw}" aria-label="Remove chip">✕</button></td></tr>`).join("")}</table>`:""}
+  ${P.transfers.length?`<table style="margin-top:6px">${P.transfers.map((t,i)=>{const m=pl.transfers.find(x=>x.gw===t.gw&&x.out===t.out&&x.in===t.in)||{};
+    return `<tr><td>GW${t.gw}</td><td>${esc(m.out_name||"#"+t.out)} → <b>${esc(m.in_name||"#"+t.in)}</b></td><td class="num"><button class="btn sm" data-rm="${i}" aria-label="Remove transfer">✕</button></td></tr>`}).join("")}</table>`:""}
+  ${hasPlan()?`<table style="margin-top:8px"><tr><th>GW</th><th class="num">FT</th><th class="num">Moves</th><th class="num">Hit</th><th class="num">Bank</th></tr>${pl.ledger.map(r=>`<tr><td>${r.gw}${r.chip?` <span class="tag chip">${esc(CHIPS[r.chip])}</span>`:""}</td><td class="num">${r.ft_before}</td><td class="num">${r.transfers}</td><td class="num ${r.hit?"neg":""}">${r.hit?"−"+r.hit:"–"}</td><td class="num">£${r.bank.toFixed(1)}m</td></tr>`).join("")}</table>
+  <p style="margin:10px 0 0"><button class="btn" id="reset">Reset plan</button></p>`:""}`;
 }
 async function post(url,body){
   const r=await fetch(url+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -160,7 +164,7 @@ let pctx=null;
 async function picker(out,q=""){
   pctx={out};
   try{
-    const c=await post("/api/candidates",{gw:data.gw,transfers:plan,out,q});
+    const c=await post("/api/candidates",{gw:data.gw,transfers:P.transfers,chips:P.chips,out,q});
     $("pdlg").innerHTML=`<form method="dialog"><button>Close</button></form><h3>Replace ${esc(c.out.name)} <span class="mut">GW${data.gw}</span></h3>
     <p class="mut" style="margin:0 0 8px">Budget £${c.budget.toFixed(1)}m · sells for £${c.out.sell.toFixed(1)}m · ${esc(c.out.name)} projects ${c.out.xp_5} over GW${c.window[0]}–${c.window[1]}</p>
     <input id="pq" placeholder="Search name or club" value="${esc(q)}" autocomplete="off">
@@ -174,13 +178,13 @@ async function picker(out,q=""){
 async function load(g){
   $("err").innerHTML="";document.body.style.cursor="progress";
   try{
-    if(plan.length)data=await post("/api/pitch",{gw:g||null,transfers:plan});
+    if(hasPlan())data=await post("/api/pitch",{gw:g||null,transfers:P.transfers,chips:P.chips});
     else{const r=await fetch(`/api/pitch?${g?`gw=${g}&`:""}${TEAM?`team_id=${encodeURIComponent(TEAM)}`:""}`);
       if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.statusText);data=await r.json()}
     gw=data.gw;history.replaceState(null,"",`#gw=${gw}`);render();
     if(!$("chips").children.length||true){const m=data.summary;
       $("chips").innerHTML=`<span class="chip">Next GW <b>${data.next_gw}</b></span><span class="chip">Bank <b>£${(data.bank_now??m.bank).toFixed(1)}m</b></span><span class="chip">Free transfers <b>${data.free_transfers_now??m.free_transfers??"–"}</b></span>`}
-  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}${plan.length?' <button class="btn sm" id="reset">Reset plan</button>':""}</div>`}
+  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}${hasPlan()?' <button class="btn sm" id="reset">Reset plan</button>':""}</div>`}
   finally{document.body.style.cursor=""}
 }
 $("prev").onclick=()=>load(gw-1);$("next").onclick=()=>load(gw+1);
@@ -188,9 +192,12 @@ $("strip").onclick=e=>{const b=e.target.closest(".gwb");if(b)load(Number(b.datas
 document.addEventListener("click",e=>{
   const b=e.target.closest(".pl");if(b)return open(Number(b.dataset.id));
   const t=e.target.closest("#tout");if(t){$("dlg").close();return picker(Number(t.dataset.id))}
-  const c=e.target.closest(".cand");if(c&&pctx){plan.push({gw:data.gw,out:pctx.out,in:Number(c.dataset.in)});savePlan();$("pdlg").close();return load(data.gw)}
-  const rm=e.target.closest("[data-rm]");if(rm){plan.splice(Number(rm.dataset.rm),1);savePlan();return load(data.gw)}
-  if(e.target.closest("#reset")){plan=[];savePlan();load(gw)}
+  const c=e.target.closest(".cand");if(c&&pctx){P.transfers.push({gw:data.gw,out:pctx.out,in:Number(c.dataset.in)});savePlan();$("pdlg").close();return load(data.gw)}
+  const rm=e.target.closest("[data-rm]");if(rm){P.transfers.splice(Number(rm.dataset.rm),1);savePlan();return load(data.gw)}
+  const rc=e.target.closest("[data-rmchip]");if(rc){P.chips=P.chips.filter(x=>x.gw!==Number(rc.dataset.rmchip));savePlan();return load(data.gw)}
+  const cb=e.target.closest("[data-chip]");if(cb&&!cb.disabled){const c=cb.dataset.chip,had=P.chips.find(x=>x.gw===data.gw&&x.chip===c);
+    P.chips=P.chips.filter(x=>x.gw!==data.gw);if(!had)P.chips.push({gw:data.gw,chip:c});savePlan();return load(data.gw)}
+  if(e.target.closest("#reset")){P={transfers:[],chips:[]};savePlan();load(gw)}
 });
 document.addEventListener("keydown",e=>{if($("dlg").open)return;if(e.key==="ArrowLeft"&&gw>1)load(gw-1);if(e.key==="ArrowRight"&&gw<38)load(gw+1)});
 load(gw);

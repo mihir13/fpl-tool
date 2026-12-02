@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, pitch, planner, service
+from . import config, db, pitch, planner, service, strategy
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -59,12 +59,25 @@ def create_app(conn=None, client=None) -> FastAPI:
 
     @app.post("/api/pitch")
     def api_pitch_plan(body: dict = Body(...), team_id: str | None = None):
-        return pitch_call(pitch.build, team_id, body.get("gw"), body.get("transfers") or [])
+        return pitch_call(pitch.build, team_id, body.get("gw"), body.get("transfers") or [], body.get("chips") or [])
+
+    @app.get("/api/strategies")
+    def api_strategies(gw: int | None = None, horizon: int = 5, team_id: str | None = None):
+        return pitch_call(strategy.build, team_id, gw, None, None, horizon)
+
+    @app.post("/api/strategies")
+    def api_strategies_plan(body: dict = Body(...), team_id: str | None = None):
+        return pitch_call(strategy.build, team_id, body.get("gw"), body.get("transfers") or [],
+                          body.get("chips") or [], int(body.get("horizon") or 5))
+
+    @app.get("/strategies", response_class=HTMLResponse)
+    def strategies_page(request: Request, team_id: str | None = None):
+        return templates.TemplateResponse(request, "strategies.html", {"team_id": team_id or config.TEAM_ID or ""})
 
     @app.post("/api/candidates")
     def api_candidates(body: dict = Body(...), team_id: str | None = None):
         return pitch_call(pitch.candidates, team_id, int(body["gw"]), body.get("transfers") or [],
-                          int(body["out"]), body.get("q") or "")
+                          int(body["out"]), body.get("q") or "", chips=body.get("chips") or [])
 
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request, team_id: str | None = None):

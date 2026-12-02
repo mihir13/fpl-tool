@@ -7,7 +7,7 @@ projected gw > current: the current squad (plus transfers already made), best le
 """
 from __future__ import annotations
 
-from . import planner, recommend, rules
+from . import chips as chipmod, planner, recommend, rules
 from .squad import gw_context, load_squad
 
 POS = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
@@ -54,6 +54,18 @@ def best_xi(players: list[dict]) -> tuple[list[dict], list[dict]]:
     return xi, bench_gk + bench_out
 
 
+def lineup_xp(pool: list[dict], chip: str | None = None) -> float:
+    """Expected points of the best XI + captain; triple captain adds a third multiple, bench boost adds the bench."""
+    xi, bench = best_xi(pool)
+    cap = max((p["xp"] for p in xi), default=0.0)
+    total = sum(p["xp"] for p in xi) + cap
+    if chip == "3xc":
+        total += cap
+    elif chip == "bboost":
+        total += sum(p["xp"] for p in bench)
+    return total
+
+
 def gw_list(boot: dict, history_rows: dict[int, dict]) -> list[dict]:
     out = []
     for e in boot["events"]:
@@ -75,7 +87,8 @@ def _stats_for(summary: dict | None, gw: int) -> dict:
             "stats": {k: v for k, v in stats.items() if v}}
 
 
-def build(conn_data, client, team_id: int, gw: int | None = None, transfers: list[dict] | None = None) -> dict:
+def build(conn_data, client, team_id: int, gw: int | None = None, transfers: list[dict] | None = None,
+          chips: list[dict] | None = None) -> dict:
     """conn_data = (boot, fixtures, summaries, ready_gw) from service.load_ingested."""
     boot, fixtures, summaries, ready_gw = conn_data
     cur, nxt = gw_context(boot["events"])
@@ -138,27 +151,25 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
                              "bank": eh["bank"] / 10, "value": eh["value"] / 10})
         return base
 
-    # projected: current squad (incl. transfers already made for next GW) + planned transfers
+    # projected: current squad (incl. transfers already made for next GW) + planned transfers and chips
     scores = recommend.score_players(boot, fixtures, summaries, ready_gw, nxt, 38 - nxt + 1)
-    states, ledger = planner.simulate(squad, players, transfers or [], nxt)
+    states, ledger = planner.simulate(squad, players, transfers or [], nxt, chips)
+    chip_at = {r["gw"]: r["chip"] for r in ledger if r["chip"]}
     base_ids = [p.element for p in squad.picks]
 
     def pool_for(picks: dict[int, int], g: int):
         return [{"pos": players[e]["element_type"], "xp": scores[e].by_gw.get(g, 0.0), "id": e,
                  "sell": sp, "score": scores[e]} for e, sp in picks.items()]
 
-    def xi_total(pool):
-        xi_, _ = best_xi(pool)
-        return sum(p["xp"] for p in xi_) + (max((p["xp"] for p in xi_), default=0))
-
-    last_move = max([t["gw"] for t in ledger if t["moves"]], default=nxt)
-    end = min(38, max(nxt + 4, last_move + 4))
+    last_plan = max([r["gw"] for r in ledger if r["moves"] or r["chip"]], default=nxt)
+    end = min(38, max(nxt + 4, last_plan + 4))
     base_picks = {p.element: p.sell_price for p in squad.picks}
-    base_xp = sum(xi_total(pool_for(base_picks, g)) for g in range(nxt, end + 1))
-    plan_xp = sum(xi_total(pool_for(states[g]["picks"], g)) for g in range(nxt, end + 1))
+    base_xp = sum(lineup_xp(pool_for(base_picks, g)) for g in range(nxt, end + 1))
+    plan_xp = sum(lineup_xp(pool_for(states[g]["picks"], g), chip_at.get(g)) for g in range(nxt, end + 1))
     hits = sum(r["hit"] for r in ledger if r["gw"] <= end)
 
     state = states[gw]
+    chip = chip_at.get(gw)
     pool = pool_for(state["picks"], gw)
     xi_raw, bench_raw = best_xi(pool)
     cap_id = max(xi_raw, key=lambda p: p["xp"])["id"] if xi_raw else None
@@ -166,33 +177,39 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
 
     def pcard(p, starter, slot):
         pid = p["id"]
-        mult = 2 if pid == cap_id else 1
+        mult = (3 if chip == "3xc" else 2) if pid == cap_id else 1
+        if not starter and chip == "bboost":
+            mult = 1
+        played = starter or chip == "bboost"
         return card(pid, slot=slot, captain=pid == cap_id, vice=pid == vice_id, starter=starter,
-                    multiplier=mult if starter else 0, xp=round(p["xp"], 2), p_play=p["score"].p_play,
-                    total=round(p["xp"] * mult, 2) if starter else 0, sell=p["sell"] / 10,
+                    multiplier=mult if played else 0, xp=round(p["xp"], 2), p_play=p["score"].p_play,
+                    total=round(p["xp"] * mult, 2) if played else 0, sell=p["sell"] / 10,
                     new=pid not in base_ids)
 
     xi = [pcard(p, True, i + 1) for i, p in enumerate(xi_raw)]
     bench = [pcard(p, False, 12 + i) for i, p in enumerate(bench_raw)]
     planned = [dict(m, out_name=players[m["out"]]["web_name"], in_name=players[m["in"]]["web_name"])
                for r in ledger for m in r["moves"]]
-    gl = states[gw]
-    base.update(mode="projected", xi=xi, bench=bench, chip=None,
-                summary={"xpoints": round(sum(c["total"] for c in xi), 1), "bank": gl["bank"] / 10,
+    used_for_avail = list(squad.chips_used) + [{"name": c, "event": g} for g, c in chip_at.items() if g != gw]
+    base.update(mode="projected", xi=xi, bench=bench, chip=chip,
+                summary={"xpoints": round(sum(c["total"] for c in xi + bench), 1), "bank": state["bank"] / 10,
                          "free_transfers": ledger[gw - nxt]["ft_before"],
                          "pending_transfers": squad.pending_transfers,
                          "blanks": sum(1 for c in xi + bench if not c["fixtures"]),
                          "doubles": sum(1 for c in xi + bench if len(c["fixtures"]) > 1)},
                 plan={"transfers": planned, "horizon": [nxt, end], "hits": hits,
+                      "chips": [{"gw": g, "chip": c, "label": chipmod.LABELS[c]} for g, c in sorted(chip_at.items())],
+                      "chips_avail": chipmod.available_chips(used_for_avail, gw),
                       "base_xp": round(base_xp, 1), "plan_xp": round(plan_xp, 1),
                       "net": round(plan_xp - base_xp - hits, 1),
                       "ledger": [{"gw": r["gw"], "ft_before": r["ft_before"], "transfers": r["transfers"],
-                                  "hit": r["hit"], "bank": r["bank"]} for r in ledger if r["gw"] <= max(end, last_move)]})
+                                  "hit": r["hit"], "bank": r["bank"], "chip": r["chip"]}
+                                 for r in ledger if r["gw"] <= max(end, last_plan)]})
     return base
 
 
 def candidates(conn_data, client, team_id: int, gw: int, transfers: list[dict], out_id: int,
-               q: str = "", limit: int = 40) -> dict:
+               q: str = "", limit: int = 40, chips: list[dict] | None = None) -> dict:
     """Replacement options for `out_id` in `gw` given the plan so far, best projected points first."""
     boot, fixtures, summaries, ready_gw = conn_data
     cur, nxt = gw_context(boot["events"])
@@ -202,9 +219,10 @@ def candidates(conn_data, client, team_id: int, gw: int, transfers: list[dict], 
     teams = {t["id"]: t for t in boot["teams"]}
     squad = load_squad(client, team_id, boot)
     scores = recommend.score_players(boot, fixtures, summaries, ready_gw, nxt, 38 - nxt + 1)
-    prior = [t for t in transfers if int(t["gw"]) < gw]
-    states, _ = planner.simulate(squad, players, prior, nxt)
-    st = states[gw - 1] if gw - 1 >= nxt else {"picks": {p.element: p.sell_price for p in squad.picks}, "bank": squad.bank}
+    prior = [t for t in transfers if int(t["gw"]) <= gw]
+    states, _ = planner.simulate(squad, players, prior, nxt, [c for c in (chips or []) if int(c["gw"]) <= gw])
+    st = states[gw]
+    free_chip = any(int(c["gw"]) == gw and c["chip"] in ("wildcard", "freehit") for c in (chips or []))
     if out_id not in st["picks"]:
         raise ValueError("Player is not in the squad at that point")
     po = players[out_id]
@@ -236,4 +254,4 @@ def candidates(conn_data, client, team_id: int, gw: int, transfers: list[dict], 
     cur_out = scores[out_id]
     return {"out": {"id": out_id, "name": po["web_name"], "sell": st["picks"][out_id] / 10,
                     "xp_5": round(sum(cur_out.by_gw.get(g, 0) for g in range(gw, end + 1)), 1)},
-            "budget": budget / 10, "window": [gw, end], "candidates": out[:limit]}
+            "budget": budget / 10, "window": [gw, end], "free_chip": free_chip, "candidates": out[:limit]}
