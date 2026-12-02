@@ -8,8 +8,11 @@ upcoming GW; the same ratio over the next 5 GWs is shown as the outlook.
 """
 from __future__ import annotations
 
-from . import optimiser
+import json
+
+from . import optimiser, planner, recommend
 from .pitch import POS, best_xi, lineup_xp
+from .squad import gw_context, load_squad
 
 
 def _xp(players, scores, picks, g, chip=None):
@@ -87,3 +90,43 @@ def build(boot, scores, squad, strat, gw: int) -> dict:
                  "xi": final["xi"], "bench": final["bench"], "captain": final["captain"],
                  "players": {e: card(e, 0) for e in final["xi"] + final["bench"]}}],
             "score_final": final["total"], "outlook_final": final["outlook"]}
+
+
+_PLAN: dict = {}
+
+
+def plan(conn_data, client, team_id: int, gw: int, transfers: list[dict], chips: list[dict]) -> dict:
+    """Score for any planned gameweek: the squad before this GW's transfers (step 1) and after them (step 3)."""
+    boot, fixtures, summaries, ready_gw = conn_data
+    _cur, nxt = gw_context(boot["events"])
+    if not nxt <= gw <= 38:
+        raise ValueError(f"gw must be {nxt}-38")
+    key = (team_id, gw, ready_gw, json.dumps([transfers, chips], sort_keys=True), recommend.projections_at())
+    if key in _PLAN:
+        return _PLAN[key]
+    players = {e["id"]: e for e in boot["elements"]}
+    scores = recommend.score_players(boot, fixtures, summaries, ready_gw, nxt, 38 - nxt + 1)
+    squad = load_squad(client, team_id, boot)
+    states, ledger = planner.simulate(squad, players, transfers, nxt, chips)
+    if gw > nxt:
+        c = states[gw - 1]["carry"]
+        before_p, bank0 = dict(c["picks"]), c["bank"]
+    else:
+        before_p, bank0 = {p.element: p.sell_price for p in squad.picks}, squad.bank
+    after_p = states[gw]["picks"]
+    horizon = list(range(gw, min(38, gw + 4) + 1))
+    sol_gw = optimiser.solve(players, scores, [gw], before_p, bank0)
+    sol_h = optimiser.solve(players, scores, horizon, before_p, bank0)
+    ids_b, ids_a = list(before_p), list(after_p)
+    ideal_ids = sol_gw["squad"] if sol_gw else ids_b
+    ideal_gw = max(_xp(players, scores, ideal_ids, gw), _xp(players, scores, ids_b, gw), _xp(players, scores, ids_a, gw))
+    ideal_h = max(sum(_xp(players, scores, (sol_h or {"squad": ids_b})["squad"], g) for g in horizon),
+                  sum(_xp(players, scores, ids_b, g) for g in horizon), sum(_xp(players, scores, ids_a, g) for g in horizon))
+    S = lambda ids: score_team(players, scores, ids, gw, horizon, ideal_gw, ideal_h, ideal_ids)
+    b, a = S(ids_b), S(ids_a)
+    out = {"gw": gw, "ideal_xp": round(ideal_gw, 1), "before": b, "after": a, "ledger": ledger[gw - nxt],
+           "changed": ids_a != ids_b and set(ids_a) != set(ids_b)}
+    if len(_PLAN) > 32:
+        _PLAN.clear()
+    _PLAN[key] = out
+    return out

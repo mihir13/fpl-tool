@@ -95,9 +95,9 @@ function wfCard(d){
    <div class="parts"><div><span class="mut">This GW</span><span class="bar2"><i style="width:${w.score}%"></i></span><span>${w.xp_now}/${w.ideal_xp}</span></div><div><span class="mut">Next 5 GWs</span><span class="bar2"><i style="width:${w.outlook}%"></i></span><span>${w.outlook}/100</span></div></div></div></div>
   ${w.gaps.length?`<div class="card" style="padding:12px 16px"><b style="font-size:13px">Where you lose points vs the best possible team</b>${w.gaps.map(g=>`<div class="okrow" style="padding:4px 0"><span>${esc(g.out_name)} <span class="mut">${g.out_xp}</span> → <b>${esc(g.in_name)}</b> <span class="mut">${g.in_xp}</span></span><b class="pos" style="margin-left:auto">+${g.gap}</b></div>`).join("")}</div>`:""}
   <div class="card stack" style="gap:12px;padding:14px 16px">
-   <div class="stage"><span class="n">1</span><div><h3>Best lineup, no transfers</h3><p>${lineup}</p></div><a class="btn" href="/team#gw=${w.gw}">View</a></div>
-   <div class="stage"><span class="n">2</span><div><h3>Best transfer${b.roll?"":": "+esc(b.label)}</h3><p>${trans}${b.roll?"":` · +${b.gain} xP over 5 GWs${b.hit?` (−${b.hit} hit)`:""}`}</p></div>${b.apply&&!b.roll?`<button class="btn pri" data-apply="${d.recommendation.id}">Apply</button>`:""}</div>
-   <div class="stage"><span class="n">3</span><div><h3>Final team</h3><p>Projected ${c.xp} xP in GW${w.gw}, score <b style="color:${scol(c.score)}">${c.score}/100</b>.</p></div><a class="btn" href="/team#gw=${w.gw}">Open</a></div></div>`;
+   <div class="stage"><span class="n">1</span><div><h3>Best lineup, no transfers</h3><p>${lineup}</p></div><a class="btn" href="/team#gw=${w.gw}">Open</a></div>
+   <div class="stage"><span class="n">2</span><div><h3>Best transfer${b.roll?"":": "+esc(b.label)}</h3><p>${trans}${b.roll?"":` · +${b.gain} xP over 5 GWs${b.hit?` (−${b.hit} hit)`:""}`}</p></div>${b.apply&&!b.roll?`<button class="btn pri" data-apply="${d.recommendation.id}">Apply</button>`:`<a class="btn" href="/team#gw=${w.gw}&tab=suggest">Options</a>`}</div>
+   <div class="stage"><span class="n">3</span><div><h3>Final team</h3><p>Projected ${c.xp} xP in GW${w.gw}, score <b style="color:${scol(c.score)}">${c.score}/100</b>.</p></div><a class="btn" href="/team#gw=${w.gw}&tab=final">Open</a></div></div>`;
 }
 function hero(d){
   const ms=new Date(d.deadline)-Date.now(),urgent=ms<86400e3;

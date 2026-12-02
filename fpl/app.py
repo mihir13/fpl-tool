@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, Response, JSONResponse, RedirectResp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import imgcache, recommend, transfers as transfersmod, config, db, home, ingest, media, live, news, pitch, players, squad as squadmod, planner, prices, service, strategy, ticker
+from . import imgcache, recommend, transfers as transfersmod, config, db, home, ingest, media, live, news, pitch, players, squad as squadmod, planner, prices, service, strategy, ticker, workflow
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -222,6 +222,10 @@ def create_app(conn=None, client=None) -> FastAPI:
     @app.get("/api/strategies")
     def api_strategies(gw: int | None = None, horizon: int = 5, team_id: str | None = None):
         return pitch_call(strategy.build, team_id, gw, None, None, horizon)
+
+    @app.post("/api/workflow")
+    def api_workflow(body: dict = Body(...), team_id: str | None = None):
+        return pitch_call(workflow.plan, team_id, int(body["gw"]), body.get("transfers") or [], body.get("chips") or [])
 
     @app.post("/api/strategies")
     def api_strategies_plan(body: dict = Body(...), team_id: str | None = None):

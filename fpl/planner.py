@@ -77,17 +77,13 @@ def simulate(squad, players: dict[int, dict], transfers: list[dict], nxt: int, c
             new_bank = cur_bank + cur[o] - players[i]["now_cost"]
             after = {k: v for k, v in cur.items() if k != o}
             team = players[i]["team"]
-            if not free_chip:        # sequential rules; chips only need the final squad to be legal
-                if new_bank < 0:
-                    raise PlanError(f"Not enough budget for {_n(players, i)} in GW{g} (short £{-new_bank / 10:.1f}m)")
-                if sum(1 for k in after if players[k]["team"] == team) >= rules.MAX_PER_TEAM:
-                    raise PlanError(f"Max {rules.MAX_PER_TEAM} players per club (GW{g})")
             cur = after
             cur[i] = players[i]["now_cost"]
             cur_bank = new_bank
-        if free_chip and moves:
+        if moves:             # FPL checks the squad after all of a GW's transfers, so their order does not matter
+            label = chipmod.LABELS[chip] + " squad" if free_chip else "Squad"
             if cur_bank < 0:
-                raise PlanError(f"{chipmod.LABELS[chip]} squad is £{-cur_bank / 10:.1f}m over budget in GW{g}")
+                raise PlanError(f"{label} is £{-cur_bank / 10:.1f}m over budget in GW{g}")
             counts: dict[int, int] = {}
             for k in cur:
                 counts[players[k]["team"]] = counts.get(players[k]["team"], 0) + 1

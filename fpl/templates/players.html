@@ -99,7 +99,7 @@ async function openPlayer(id){
   $("dlg").innerHTML=FPL.modalHTML(`<span class="who">${FPL.av(p.id,"l")}<span>${esc(p.name)}<span class="mut" style="display:block;font-weight:400;font-size:13px">${FPL.badgeOf(p.id)} ${esc(p.team)} · ${p.pos} · £${p.price.toFixed(1)}m${p.mine?" · in your squad":""}</span></span></span>`,`
   <p style="margin:0 0 4px">${fxs(p.fixtures)}</p>
   <p style="margin:6px 0">Projected <b>${p.xp1.toFixed(1)}</b> next GW · <b>${p.xp5.toFixed(1)}</b> over five · form ${p.form}</p>
-  ${p.news?`<p style="color:var(--warn);margin:6px 0">${esc(p.news)}</p>`:""}<div id="hist" class="mut" style="margin-top:8px">Loading price history…</div>`);
+  ${p.news?`<p style="color:var(--warn);margin:6px 0">${esc(p.news)}</p>`:""}${p.mine?"":`<p style="margin:8px 0"><button class="btn pri" id="addplan" data-id="${p.id}">Add to plan (transfer in)</button></p>`}<div id="hist" class="mut" style="margin-top:8px">Loading price history…</div>`);
   $("dlg").showModal();
   try{const r=await fetch(`/api/prices/history?element=${id}`);const h=await r.json();const g=h.by_gw;
     const cs=g.map(x=>x.cost),lo=Math.min(...cs)-.1,hi=Math.max(...cs)+.1,W=400,H=130,L=34,R=8,T=10,B=22;
@@ -128,6 +128,7 @@ async function show(t){
 document.addEventListener("click",e=>{
   const tb=e.target.closest("#tabs .tab");if(tb)return show(tb.dataset.tab);
   const th=e.target.closest("th[data-k]");if(th&&ALL){const k=th.dataset.k;if(k==="fix"||k==="news")return;if(k===sort)dir=-dir;else{sort=k;dir=["name","team","pos"].includes(k)?1:-1}return renderAll()}
+  const ap=e.target.closest("#addplan");if(ap){const p=byId(Number(ap.dataset.id));localStorage.setItem("fpl-pick",JSON.stringify({id:p.id,pos:p.pos,name:p.name}));location.href=`/team#gw=${ALL.horizon[0]}&tab=suggest`;return}
   const pg=e.target.closest("#pg button");if(pg&&ALL){PAGE+=Number(pg.dataset.pg);renderAll(false);window.scrollTo({top:0});return}
   const r=e.target.closest("tr.row,.it[data-id]");if(r)openPlayer(Number(r.dataset.id));
 });
