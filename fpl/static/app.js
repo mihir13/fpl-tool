@@ -142,20 +142,18 @@
     <div class="big hi"><span class="k">Highest</span><b>${d.highest??"–"}</b></div>
     <div class="big"><span class="k">Overall rank</span><b style="font-size:26px">${s.overall_rank?.toLocaleString()??"–"}</b>${arrow(orank)}</div></div>
   <div class="sec2"><div class="card"><h3>Points</h3><div class="kv2"><span class="mut">GW rank</span><b>${s.rank?.toLocaleString()??"–"}${arrow(grank)}</b><span class="mut">Total points</span><b>${s.total_points}</b><span class="mut">Bench points</span><b>${s.bench_points}</b></div></div>
-  <div class="card"><h3>Squad</h3><div class="kv2"><span class="mut">Transfers</span><b>${s.transfers}${s.hit?` <span class="neg">(−${s.hit})</span>`:""}</b><span class="mut">In the bank</span><b>£${s.bank.toFixed(1)}m</b><span class="mut">Squad value</span><b>£${s.value.toFixed(1)}m</b></div></div></div>`;
+  <div class="card"><h3>Squad</h3><div class="kv2"><span class="mut">Transfers used</span><b>${s.transfers}${s.hit?` <span class="neg">(−${s.hit})</span>`:""}</b><span class="mut">In the bank</span><b>£${s.bank.toFixed(1)}m</b><span class="mut">Squad value</span><b>£${s.value.toFixed(1)}m</b></div></div></div>`;
   }
   // compact full-width version of the stats (Home)
   function statsBar(d){
     const s=d.summary,avg=d.average||null,low=avg!=null&&s.points<avg,live=d.mode==="live",L=d.live||{};
     const mv=(a,b)=>a&&b?a-b:0,arrow=m=>m?` <span class="arrow ${m>0?"up":"down"}">${m>0?"▲":"▼"} ${Math.abs(m).toLocaleString()}</span>`:"";
     const cell=(k,v,x)=>`<div class="sc"><span class="k">${k}</span><b>${v}</b>${x?`<small>${x}</small>`:""}</div>`;
-    const status=live?`<span class="lv">LIVE</span> ${L.in_play?`<b style="color:var(--acc)">${L.in_play} playing</b>`:""} ${L.yet_to_play?`<span class="mut">${L.yet_to_play} yet to play</span>`:""}${!L.to_play?'<span class="mut">All matches done</span>':""}`:`<span class="mut">Final</span>`;
-    return `<div class="card sbar"><div class="sc main ${low?"low":""}"><span class="k">GW${d.gw} ${status}</span><b>${s.points}<i>pts</i></b>${avg!=null?`<small>${s.points>=avg?"+":""}${s.points-avg} vs average</small>`:""}</div>
+    const pills=live?`<div class="pills">${L.in_play?`<span class="pill on">${L.in_play} playing now</span>`:""}${L.yet_to_play?`<span class="pill">${L.yet_to_play} yet to play</span>`:""}${!L.to_play?'<span class="pill">All matches done</span>':""}</div>`:"";
+    return `<div class="card sbar"><div class="sc main ${low?"low":""}"><div class="mh2"><span class="k">Gameweek ${d.gw}</span>${live?'<span class="lv">LIVE</span>':'<span class="k">Final</span>'}</div><div class="pts"><b>${s.points}<i>pts</i></b>${avg!=null?`<small>${s.points>=avg?"+":""}${s.points-avg} vs average</small>`:""}</div>${pills}</div>
     ${cell("Average",avg??"–")}${cell("Highest",d.highest??"–")}
     ${cell("Overall rank",s.overall_rank?.toLocaleString()??"–",arrow(mv(s.prev_overall_rank,s.overall_rank)))}
-    ${cell("GW rank",s.rank?.toLocaleString()??"–",arrow(mv(s.prev_rank,s.rank)))}
-    ${cell("Total points",s.total_points)}${cell("Bench",s.bench_points)}
-    ${cell("Transfers",s.transfers+(s.hit?` (−${s.hit})`:""))}${cell("Squad value","£"+s.value.toFixed(1)+"m")}</div>`;
+    ${cell("GW rank",s.rank?.toLocaleString()??"–",arrow(mv(s.prev_rank,s.rank)))}</div>`;
   }
   window.FPL={statsBar,stats,esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr,proj,pcard,pitch,recalcBtn,FD,ticker,modalHTML};
 })();
