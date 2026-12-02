@@ -48,6 +48,7 @@ a.tile{text-decoration:none;color:inherit;display:block}a.tile:hover{filter:brig
 <script src="/static/app.js?v={{ v }}"></script>
 <div class="page">
 <div id="hero"></div>
+<div id="statsbar"></div>
 <div id="err"></div>
 <div class="layout" id="grid"></div>
 </div>
@@ -86,12 +87,12 @@ function teamCard(d){
 }
 function liveCard(p){
   const href=c=>`/players?q=${encodeURIComponent(c.name)}`;
-  return `<div class="card teamcard"><div class="pitchwrap" style="padding:14px"><div class="ctl" style="display:flex;align-items:center;margin:0 0 8px"><b style="font-size:16px">Gameweek ${p.gw}</b><span style="flex:1"></span><a class="btn" href="/team#gw=${p.gw}">Full breakdown →</a></div>${FPL.stats(p)}${FPL.pitch(p.xi,p.bench,"points",{href})}</div></div>`;
+  return `<div class="card teamcard"><div class="pitchwrap" style="padding:14px"><div class="ctl" style="display:flex;align-items:center;margin:0 0 8px"><b style="font-size:16px">Gameweek ${p.gw}</b><span style="flex:1"></span><a class="btn" href="/team#gw=${p.gw}">Full breakdown →</a></div>${FPL.pitch(p.xi,p.bench,"points",{href})}</div></div>`;
 }
 function loadLive(d){
   if(!d.live)return;
   const url=`/api/pitch?gw=${d.live.gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:"");
-  const paint=p=>{if(p.mode==="live"&&$("teamcol")){$("teamcol").innerHTML=liveCard(p);$("teamcol").dataset.live=1}};
+  const paint=p=>{if(p.mode==="live"&&$("teamcol")){$("statsbar").innerHTML=FPL.statsBar(p);$("teamcol").innerHTML=liveCard(p);$("teamcol").dataset.live=1}};
   FPL.swr(url,paint).catch(()=>{});
   clearInterval(window._lv);window._lv=setInterval(async()=>{if(document.hidden)return;try{const r=await fetch(url);if(r.ok)paint(await r.json())}catch(e){}},60000);
 }
