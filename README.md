@@ -20,6 +20,15 @@ shape (fixtures/, element-summary, entry/*) and save real samples.
 `/strategies` ranked strategies for a deadline (roll, 1-4 transfers via an exact MILP, chips) and chip timing ·
 `/analysis` the original transfer list.
 
+## Projection model
+`fpl/model.py` (v2) builds expected points per fixture from components: minutes/role, xG/xA per 90 shrunk to last
+season + position, opponent attack/defence and home/away (Poisson clean sheets and goals conceded), saves, bonus,
+defensive contribution, cards. Scoring values come from the game's own `game_config`.
+`python scripts/backtest.py` replays GWs using only earlier data (no hindsight) against naive baselines and the
+original v1 model. On GW5-12 (3045 player-GWs): RMSE 2.71 vs 2.79 (v1) / 2.90 (last-5 form); bias -0.10 vs -0.49;
+correlation about 0.37 either way - weekly FPL points are noisy, so further gains need new information
+(team news, set-piece roles, odds) rather than tuning. Tuning on GW5-9 did not improve unseen GW10-12, so defaults stand.
+
 ## Layout
 `pitch.py` per-GW pitch data + planner candidates · `planner.py` transfer/chip plan simulation ·
 `optimiser.py` MILP squad optimiser (scipy/HiGHS) · `strategy.py` strategy ranking + chip timeline ·

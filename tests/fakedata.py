@@ -50,8 +50,10 @@ def make_fixtures(current=13, gws=10):
 
 def make_summary(boot, pid, current=13):
     p = next(e for e in boot["elements"] if e["id"] == pid)
-    rows = [{"round": r, "minutes": 90 if p["minutes"] > 800 else 30, "total_points": 4,
-             "expected_goal_involvements": "0.3"} for r in range(1, current + 1)]
+    rows = [{"round": r, "fixture": r * 1000 + pid, "was_home": r % 2 == 0, "minutes": 90 if p["minutes"] > 800 else 30,
+             "total_points": 4, "expected_goal_involvements": "0.3", "expected_goals": "0.2", "expected_assists": "0.1",
+             "goals_scored": 0, "assists": 0, "bonus": 0, "saves": 0, "yellow_cards": 0, "defensive_contribution": 4, "expected_goals_conceded": "1.0"}
+            for r in range(1, current + 1)]
     return {"history": rows, "fixtures": [], "history_past": []}
 
 

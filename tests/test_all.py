@@ -120,7 +120,7 @@ def test_availability_and_scores(world):
     boot = world["boot"]
     boot["elements"][0].update(status="i", news="Knee")
     sc = recommend.score_players(boot, world["fx"], {}, 12, 14, 5)
-    assert sc[1].total == 0 and sc[1].note == "Knee"
+    assert sc[1].by_gw[14] == 0 and sc[1].by_gw[15] == 0 and sc[1].note == "Knee"   # out for the next two GWs
     assert all(len(s.by_gw) == 5 for s in sc.values())
     assert max(s.total for s in sc.values()) > 0
 
@@ -335,3 +335,33 @@ def test_optimiser_respects_rules(world):
     assert sum(cur.get(i, players[i]["now_cost"]) for i in ids) <= sq.bank + sum(cur.values())
     r1 = optimiser.solve(players, scores, [14, 15], cur, sq.bank, max_changes=1)
     assert len(set(r1["squad"]) - set(cur)) <= 1
+
+
+def test_model_components(world):
+    from fpl import model
+    assert model._pois_cs_and_gc(0.0) == (1.0, 0.0)
+    p0a, ea = model._pois_cs_and_gc(0.8); p0b, eb = model._pois_cs_and_gc(2.0)
+    assert p0a > p0b and ea < eb
+    boot, fx = world["boot"], world["fx"]
+    summ = {str(e["id"]): fd.make_summary(boot, e["id"]) for e in boot["elements"]}
+    sc = model.predict(boot, fx, summ, [14, 15], as_of=14)
+    assert all(v.total >= 0 for v in sc.values()) and max(v.total for v in sc.values()) > 1
+    # a double gameweek roughly doubles a player's expected points
+    team = boot["elements"][10]["team"]
+    extra = {"id": 99999, "event": 14, "team_h": team, "team_a": 1 if team != 1 else 2, "finished": False,
+             "team_h_difficulty": 3, "team_a_difficulty": 3}
+    dgw = model.predict(boot, fx + [extra], summ, [14], as_of=14)
+    single = model.predict(boot, fx, summ, [14], as_of=14)
+    pid = boot["elements"][10]["id"]
+    assert dgw[pid].total > 1.6 * single[pid].total
+    # blank gameweek -> zero
+    nofx = [f for f in fx if f["event"] != 14]
+    assert model.predict(boot, nofx, summ, [14], as_of=14)[pid].total == 0
+
+
+def test_backtest_runs_leak_free(world):
+    from fpl import backtest
+    boot, fx = world["boot"], world["fx"]
+    summ = {str(e["id"]): fd.make_summary(boot, e["id"]) for e in boot["elements"]}
+    d = backtest.collect(boot, fx, summ, 8, __import__("fpl.model", fromlist=["Params"]).Params(), True)
+    assert len(d["ids"]) > 10 and len(d["v2"]) == len(d["actual"]) == len(d["v1"])

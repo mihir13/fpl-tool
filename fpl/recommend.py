@@ -76,7 +76,18 @@ def per_game_points(p: dict) -> float:
 
 
 def score_players(boot: dict, fixtures: list[dict], summaries: dict | None = None,
-                  ready_gw: int = 0, next_gw: int | None = None, horizon: int = 5) -> dict[int, PlayerScore]:
+                  ready_gw: int = 0, next_gw: int | None = None, horizon: int = 5) -> dict:
+    """Live projections: model v2 (see model.py) for next_gw .. next_gw+horizon-1, using every finished fixture."""
+    from . import model
+    from .squad import gw_context
+    next_gw = next_gw or gw_context(boot["events"])[1]
+    gws = list(range(next_gw, min(38, next_gw + horizon - 1) + 1))
+    return model.predict(boot, fixtures, summaries or {}, gws, as_of=next_gw)
+
+
+def score_players_v1(boot: dict, fixtures: list[dict], summaries: dict | None = None,
+                     ready_gw: int = 0, next_gw: int | None = None, horizon: int = 5) -> dict[int, PlayerScore]:
+    """Original first-cut model, kept for reference/comparison."""
     from .squad import gw_context
     summaries = summaries or {}
     cur, nxt = gw_context(boot["events"])
