@@ -72,14 +72,14 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h3{margin:0 0 4px}dialog butt
 {% set active = 'team' %}{% include '_topbar.html' %}
 <script src="/static/app.js?v={{ v }}"></script>
 <div class="page">
-<div class="ph"><h1>Team</h1><span class="sub" id="mgr"></span><span class="sp"></span><div class="chips" id="chips"></div></div>
+<div class="ph"><h1>Team</h1><span class="sub" id="mgr"></span></div>
 <div class="strip" id="strip"></div>
 <div class="bar"><button id="prev" aria-label="Previous gameweek">‹</button><h2 id="title"></h2><button id="next" aria-label="Next gameweek">›</button></div>
 <div id="err"></div>
 <div class="tabs" id="tabs"><button class="tab on" data-tab="pitch">Pitch</button><button class="tab" data-tab="suggest">Suggestions</button><button class="tab" data-tab="fix">Fixtures</button></div>
 <div id="pane-pitch"><div class="grid">
   <div><div class="pitch" id="pitch"></div><div class="bench"><div class="lbl">Bench</div><div class="row" id="bench"></div></div></div>
-  <div><div class="card" id="sum"></div><div class="card sug" id="sug" style="display:none"></div><div class="card" id="plan"></div><div class="card" id="plist"></div></div>
+  <div><div class="card" id="sum"></div><div class="card sug" id="sug" style="display:none"></div><div class="card" id="plan"></div></div>
 </div>
 </div>
 <div id="pane-suggest" hidden><div id="sugtab"></div></div>
@@ -147,17 +147,11 @@ function render(){
     return `<button class="gwb ${g.gw===d.gw?"sel":""} ${g.current?"cur":""} ${fut?"fut":""}" data-gw="${g.gw}" title="Deadline ${fmtDate(g.deadline,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}"><small>GW${g.gw}</small><b>${g.points??"·"}</b>${fut?`<span class="dl">${fmtDate(g.deadline,{day:"numeric",month:"short"})}</span>`:""}${fut?mk:""}</button>`}).join("");
   const sel=document.querySelector(".gwb.sel");if(sel)sel.scrollIntoView({inline:"center",block:"nearest"});
   const s=d.summary;let kv;
-  if(mode==="projected")kv=[["Projected XI points",s.xpoints],["Bank","£"+s.bank.toFixed(1)+"m"],["Free transfers",s.free_transfers],["Blank / double players",`${s.blanks} / ${s.doubles}`]];
+  if(mode==="projected")kv=[["Projected XI points",s.xpoints],["Bank","£"+s.bank.toFixed(1)+"m"],["Free transfers",s.free_transfers],...(s.blanks||s.doubles?[["Blank / double",`${s.blanks} / ${s.doubles}`]]:[])];
   else kv=[["Points",s.points+(s.hit?` (−${s.hit} hit)`:"")],["GW average",d.average??"–"],["Highest",d.highest??"–"],["GW rank",s.rank?.toLocaleString()],["Overall rank",s.overall_rank?.toLocaleString()],["Total points",s.total_points],["Bench points",s.bench_points],["Transfers",s.transfers],["Bank","£"+s.bank.toFixed(1)+"m"],["Squad value","£"+s.value.toFixed(1)+"m"]];
   $("sum").innerHTML=`<div class="st">${kv.map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join("")}</div>
-  <p class="mut" style="margin:10px 0 0">Deadline ${fmtDate(d.deadline,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})} <span id="cd"></span></p>`;
-  const all=[...d.xi,...d.bench];
-  $("plist").innerHTML=`<details><summary style="cursor:pointer;font-weight:650">All 15 players</summary><table style="margin-top:8px"><tr><th>Player</th><th class="num">${mode==="projected"?"xP":"Pts"}</th><th>Fixture</th></tr>${all.map(p=>`<tr><td>${esc(p.name)}${p.captain?" (C)":p.vice?" (V)":""}${p.starter?"":' <span class="mut">bench</span>'}</td><td class="num">${mode==="projected"?p.xp.toFixed(1):(p.pts??"–")}</td><td class="mut">${p.fixtures.map(f=>esc(f.opp)+(f.home?" (H)":" (A)")+(f.score?" "+f.score:"")).join(", ")||"blank"}</td></tr>`).join("")}</table></details>`;
+`;
   renderPlan();renderTicker();renderSuggestion();
-  clearInterval(timer);
-  const tick=()=>{const ms=new Date(d.deadline)-new Date();const el=$("cd");if(!el)return;
-    el.textContent=ms>0?`· in ${Math.floor(ms/864e5)}d ${Math.floor(ms/36e5)%24}h ${Math.floor(ms/6e4)%60}m`:"· passed"};
-  tick();timer=setInterval(tick,30000);
 }
 
 function renderPlan(){
@@ -249,8 +243,6 @@ async function load(g){
     else{const r=await fetch(`/api/pitch?${g?`gw=${g}&`:""}${TEAM?`team_id=${encodeURIComponent(TEAM)}`:""}`);
       if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.statusText);data=await r.json()}
     gw=data.gw;render();showTab(TAB);
-    if(!$("chips").children.length||true){const m=data.summary;
-      $("chips").innerHTML=`<span class="chip">Next GW <b>${data.next_gw}</b></span><span class="chip">Bank <b>£${(data.bank_now??m.bank).toFixed(1)}m</b></span><span class="chip">Free transfers <b>${data.free_transfers_now??m.free_transfers??"–"}</b></span>`}
   }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}${hasPlan()?' <button class="btn sm" id="reset">Reset plan</button>':""}</div>`}
   finally{document.body.style.cursor=""}
 }

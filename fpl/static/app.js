@@ -46,13 +46,12 @@
       <div class="row"><button class="btn pri" id="s-save">Save</button><button class="btn" id="s-clear">Use automatic</button><span id="s-msg" class="mut"></span></div>
       <h3 style="font-size:14px;margin:16px 0 4px">Data</h3>
       <p class="mut" style="margin:0 0 8px">${li?`${li.summaries} player histories loaded.`:"No full ingest yet."} Prices and news refresh every 30 minutes; the rest daily at 06:30.</p>
-      <div class="row"><button class="btn" id="s-refresh">Refresh prices &amp; news</button><button class="btn" id="s-reset">Reset my plan</button></div>`;
+      <div class="row"><button class="btn" id="s-refresh">Refresh prices &amp; news</button></div>`;
       const save=async(b,f)=>{const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bank:b,ft:f})});
         const x=await r.json().catch(()=>({}));if(r.ok){location.reload()}else d.querySelector("#s-msg").textContent=x.detail||"Failed"};
       d.querySelector("#s-save").onclick=()=>save(d.querySelector("#s-bank").value,d.querySelector("#s-ft").value);
       d.querySelector("#s-clear").onclick=()=>save(null,null);
       d.querySelector("#s-refresh").onclick=async e=>{e.target.textContent="Refreshing…";await fetch("/api/refresh",{method:"POST"});location.reload()};
-      d.querySelector("#s-reset").onclick=()=>{localStorage.setItem("fpl-plan2",'{"transfers":[],"chips":[]}');location.reload()};
     }).catch(()=>{d.innerHTML=`<h2>Settings</h2><p class="neg">Could not load settings.</p>`});
   }
   document.addEventListener("click",e=>{if(e.target.closest("#gear"))drawer()});
