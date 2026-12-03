@@ -89,21 +89,13 @@ def effective_ownership(boot, scores: dict, gw: int) -> dict[int, float]:
 
 def relative_variance(boot, scores: dict, picks: list[int], gws: list[int], chip: str | None = None) -> float:
     """Variance of (your points - the field's points) over gws: players where you and the field disagree carry risk."""
-    from .pitch import best_xi
+    from . import valuation
     players = {e["id"]: e for e in boot["elements"]}
     ids = [pid for pid in players if pid in scores]
     total = 0.0
     for g in gws:
         e = effective_ownership(boot, scores, g)
-        pool = [{"id": p, "pos": players[p]["element_type"], "xp": scores[p].by_gw.get(g, 0.0)} for p in picks]
-        xi, bench = best_xi(pool)
-        w = {p["id"]: 1.0 for p in xi}
-        cap = max(xi, key=lambda p: p["xp"])["id"] if xi else None
-        if cap is not None:
-            w[cap] = 3.0 if chip == "3xc" else 2.0
-        if chip == "bboost":
-            for p in bench:
-                w[p["id"]] = 1.0
+        w = valuation.lineup(players, scores, picks, g, chip)["weights"]
         for pid in ids:
             v = VAR_A + VAR_B * max(scores[pid].by_gw.get(g, 0.0), 0.0)
             total += (w.get(pid, 0.0) - e.get(pid, 0.0)) ** 2 * v
@@ -112,12 +104,12 @@ def relative_variance(boot, scores: dict, picks: list[int], gws: list[int], chip
 
 def diagnostics(boot, scores, squad_ids: list[int], field: Field, gws: list[int], scale: float, summaries=None) -> dict:
     """What the backend 'sees' about your position: edge over the field, risk, template holes and differentials."""
-    from .pitch import best_xi, lineup_xp
+    from . import valuation
     players = {e["id"]: e for e in boot["elements"]}
     o = own(boot)
     rows, edge_total = [], 0.0
     for g in gws:
-        mine = lineup_xp([{"pos": players[p]["element_type"], "xp": scores[p].by_gw.get(g, 0.0)} for p in squad_ids])
+        mine = valuation.squad_xp(players, scores, squad_ids, g)
         fld = scale * sum(o[p] * scores[p].by_gw.get(g, 0.0) for p in o if p in scores)
         rows.append({"gw": g, "mine": round(mine, 1), "field": round(fld, 1), "edge": round(mine - fld, 1)})
         edge_total += mine - fld
@@ -160,10 +152,10 @@ def cached_scale(boot, summaries) -> float:
 
 def captain_options(boot, scores, squad_ids, field: Field, gw: int, edge_total: float, var: float, n: int = 4) -> list[dict]:
     """Armband candidates by expected final rank: points favour the highest xP, ownership (the field's armband) adds risk."""
-    from .pitch import best_xi
+    from . import valuation
     players = {e["id"]: e for e in boot["elements"]}
     e0 = effective_ownership(boot, scores, gw)
-    xi, _ = best_xi([{"id": p, "pos": players[p]["element_type"], "xp": scores[p].by_gw.get(gw, 0.0)} for p in squad_ids])
+    xi = valuation.lineup(players, scores, squad_ids, gw)["xi"]
     rows = []
     for p in sorted(xi, key=lambda p: -p["xp"])[:n]:
         v = VAR_A + VAR_B * p["xp"]

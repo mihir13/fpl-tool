@@ -37,6 +37,7 @@ class Params:
     minutes_prior_weight: float = 1.0
     half_life_team: float = 8.0       # GWs: how fast old matches fade for team attack/defence strength
     opp_adjust: bool = True           # rate teams against the quality of opposition they actually faced
+    player_opp_power: float = 0.0     # OFF: tested (GW+1, +3, +5 backtests), no gain; scales past goals/xG/assists by opponent ease
 
 
 @dataclass
@@ -212,8 +213,16 @@ class PlayerModel:
         wr = [_w(c.as_of, r["round"], p.half_life_rates) for r in rows]
         n90 = sum(w * r["minutes"] / 90 for w, r in zip(wr, rows))
 
-        def rate(field_fn, prior_key, past_key=None):
-            s = sum(w * field_fn(r) for w, r in zip(wr, rows))
+        pw = p.player_opp_power
+
+        def ease(r):   # >1 when the opponent's defence was weak (or we were at home): returns against them count for less
+            if not pw:
+                return 1.0
+            f = c.dfn.get(r.get("opponent_team"), 1.0) * c.venue(bool(r.get("was_home")))
+            return max(f, 0.3) ** pw
+
+        def rate(field_fn, prior_key, past_key=None, adj=False):
+            s = sum(w * field_fn(r) / (ease(r) if adj else 1.0) for w, r in zip(wr, rows))
             pp = pr[prior_key]
             num, den = s + p.n0_pos * pp, n90 + p.n0_pos
             if last and last["minutes"] >= 900:
@@ -225,10 +234,10 @@ class PlayerModel:
             return num / den
 
         bl = p.goal_blend
-        xg = rate(lambda r: float(r.get("expected_goals") or 0), "xg", "expected_goals")
-        gl = rate(lambda r: float(r.get("goals_scored") or 0), "xg", "goals_scored")
-        xa = rate(lambda r: float(r.get("expected_assists") or 0), "xa", "expected_assists")
-        asv = rate(lambda r: float(r.get("assists") or 0), "xa", "assists")
+        xg = rate(lambda r: float(r.get("expected_goals") or 0), "xg", "expected_goals", adj=True)
+        gl = rate(lambda r: float(r.get("goals_scored") or 0), "xg", "goals_scored", adj=True)
+        xa = rate(lambda r: float(r.get("expected_assists") or 0), "xa", "expected_assists", adj=True)
+        asv = rate(lambda r: float(r.get("assists") or 0), "xa", "assists", adj=True)
         self.g90 = (1 - bl) * xg + bl * gl
         self.a90 = (1 - bl) * xa + bl * asv
         self.bonus90 = rate(lambda r: float(r.get("bonus") or 0), "bonus", "bonus")

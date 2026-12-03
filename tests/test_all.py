@@ -619,3 +619,49 @@ def test_rank_field_and_conversion():
     assert f.rank_at(570) < f.rank_at(560) < f.rank_at(550)  # more points, better rank
     assert f.rank_at(560, extra_var=900) > f.rank_at(560)    # extra variance only costs when you are ahead of the mean
     assert f.ranks_per_point > 0
+
+
+# ---- invariants: the layers must agree with each other ----
+def _toy():
+    from types import SimpleNamespace as NS
+    pos = [1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4]
+    xp = [4, 2, 6, 5, 4, 3, 1, 8, 6, 5, 3, 2, 7, 4, 1]
+    players = {i + 1: {"element_type": p} for i, p in enumerate(pos)}
+    scores = {i + 1: NS(by_gw={20: x, 21: x * 0.5}) for i, x in enumerate(xp)}
+    return players, scores, list(players)
+
+
+def test_valuation_matches_pitch_and_weights():
+    from fpl import pitch, valuation
+    players, scores, ids = _toy()
+    for chip, slots in ((None, 12), ("3xc", 13), ("bboost", 16)):
+        lu = valuation.lineup(players, scores, ids, 20, chip)
+        assert sum(lu["weights"].values()) == slots
+        assert lu["xp"] == pytest.approx(pitch.lineup_xp(valuation.pool(players, scores, ids, 20), chip))
+        assert len(lu["xi"]) == 11 and len(lu["bench"]) == 4
+    assert valuation.window_xp(players, scores, ids, [20, 21]) == pytest.approx(
+        valuation.squad_xp(players, scores, ids, 20) + valuation.squad_xp(players, scores, ids, 21))
+    assert valuation.window_xp(players, scores, ids, [20, 21], "3xc", 21) > valuation.window_xp(players, scores, ids, [20, 21])
+
+
+def test_strategy_gains_equal_valuation_difference(world):
+    from fpl import strategy, valuation
+    boot, fx = world["boot"], world["fx"]
+    cd = (boot, fx, {}, 12)
+    res = strategy.build(cd, world["client"], 1, horizon=3)
+    players = {e["id"]: e for e in boot["elements"]}
+    sc = recommend.score_players(boot, fx, {}, 12, res["next_gw"], 38 - res["next_gw"] + 1)
+    sq = squad.load_squad(world["client"], 1, boot)
+    base = [p.element for p in sq.picks]
+    gws = list(range(res["horizon"][0], res["horizon"][1] + 1))
+    assert res["base_xp"] == pytest.approx(valuation.window_xp(players, sc, base, gws), abs=0.06)
+    roll = next(s for s in res["strategies"] if s["id"] == "roll")
+    assert roll["gain"] == 0 and roll["hit"] == 0
+    for s in res["strategies"]:
+        assert s["net"] == pytest.approx(s["gain"] - s["hit"], abs=0.01)
+        if s["kind"] == "transfers" and s["moves"]:
+            new = (set(base) - {m["out"] for m in s["moves"]}) | {m["in"] for m in s["moves"]}
+            assert s["gain"] == pytest.approx(valuation.window_xp(players, sc, new, gws) - valuation.window_xp(players, sc, base, gws), abs=0.02)
+    if res.get("rank_model"):   # rank order never contradicts points except through risk: a big points gap wins
+        gains = [s["rank_gain"] for s in res["strategies"]]
+        assert gains == sorted(gains, reverse=True)

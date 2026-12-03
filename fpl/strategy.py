@@ -11,8 +11,7 @@ and a chip played now is charged for the better window it would forfeit later in
 """
 from __future__ import annotations
 
-from . import chips as chipmod, optimiser, planner, prices, rank as rankmod, recommend, rules
-from .pitch import best_xi, lineup_xp
+from . import chips as chipmod, optimiser, planner, prices, rank as rankmod, recommend, rules, valuation
 from .squad import gw_context, load_squad
 
 FT_VALUE = 1.0          # points of value per free transfer still banked after the deadline
@@ -51,11 +50,8 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
     gws = list(range(gw, min(38, gw + horizon - 1) + 1))
     roll_ft_after = min(ft + 1, rules.MAX_BANKED_FREE_TRANSFERS)
 
-    def pool(picks, g):
-        return [{"pos": players[e]["element_type"], "xp": scores[e].by_gw.get(g, 0.0)} for e in picks]
-
     def value(picks, window=gws, chip=None, chip_gw=None):
-        return sum(lineup_xp(pool(picks, g), chip if g == chip_gw else None) for g in window)
+        return valuation.window_xp(players, scores, picks, window, chip, chip_gw)
 
     base_val = value(picks0)
 
@@ -149,10 +145,9 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
     solutions: dict[tuple[str, int], list[int]] = {}
     for g in range(gw, half_end + 1):
         if "bboost" in avail:
-            xi, bench = best_xi(pool(picks0, g))
-            timeline["bboost"][g] = round(sum(p["xp"] for p in bench), 2)
+            timeline["bboost"][g] = round(sum(p["xp"] for p in valuation.lineup(players, scores, picks0, g)["bench"]), 2)
         if "3xc" in avail:
-            xi, _ = best_xi(pool(picks0, g))
+            xi = valuation.lineup(players, scores, picks0, g)["xi"]
             timeline["3xc"][g] = round(max((p["xp"] for p in xi), default=0), 2)
         if "freehit" in avail:
             sol = optimiser.solve(players, scores, [g], picks0, bank0)

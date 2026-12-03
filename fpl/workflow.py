@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import json
 
-from . import optimiser, planner, recommend
-from .pitch import POS, best_xi, lineup_xp
+from . import optimiser, planner, recommend, valuation
+from .pitch import POS, best_xi
 from .squad import gw_context, load_squad
 
 
 def _xp(players, scores, picks, g, chip=None):
-    return lineup_xp([{"pos": players[e]["element_type"], "xp": scores[e].by_gw.get(g, 0.0)} for e in picks], chip)
+    return valuation.squad_xp(players, scores, picks, g, chip)
 
 
 def score_team(players, scores, picks: list[int], gw: int, horizon: list[int], ideal_gw: float, ideal_h: float,
