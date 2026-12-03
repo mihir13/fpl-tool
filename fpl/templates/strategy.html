@@ -30,14 +30,17 @@ const $=id=>document.getElementById(id),esc=FPL.esc,q=TEAM?`team_id=${encodeURIC
 const CH={wildcard:["🃏","Wildcard"],freehit:["⚡","Free Hit"],bboost:["🪑","Bench Boost"],"3xc":["👑","Triple Captain"]};
 let N=8,MINE=false,SORT=false,MODEL=true,TK=null;
 function chips(d){
-  const live=d.chips.filter(c=>c.available&&c.values&&c.values.length),have=new Set(live.map(c=>c.chip));
-  const cards=live.map(c=>{const mx=Math.max(...c.values.map(v=>v.value),1);
+  const held=d.chips,have=new Set(held.map(c=>c.chip)),sched=d.schedule||[];
+  const cards=held.map(c=>{const ks=d.gws.filter(g=>c.relative[g]!=null),mx=Math.max(...ks.map(g=>c.relative[g]),1),f=c.field||{};
+    const pr=c.field_play_rate&&c.field_play_rate[c.best_gw];
     return `<div class="chipc ${c.chip==="3xc"?"c3xc":c.chip}"><span class="i">${CH[c.chip][0]}</span><h3>${CH[c.chip][1]}</h3><div class="v">${esc(c.verdict)}</div>
-    <small>Best: GW${c.best_gw} (+${(c.best_value||0).toFixed(1)} pts)</small><small>This GW: +${c.now.toFixed(1)}</small>
-    <div class="bars">${c.values.map(v=>`<i class="${v.gw===c.best_gw?"b":""}" style="height:${Math.max(4,v.value/mx*100)}%" title="GW${v.gw}: +${v.value.toFixed(1)}"></i>`).join("")}</div></div>`}).join("");
+    <small>Best: GW${c.best_gw} (+${c.best_value.toFixed(1)} pts vs the field)</small><small>This GW: +${c.now.toFixed(1)}</small>
+    ${f.used_share!=null&&c.chip!=="wildcard"?`<small>${Math.round(f.used_share*100)}% of managers have played it${pr!=null?` · ~${(pr*100).toFixed(1)}% in GW${c.best_gw}`:""}</small>`:""}
+    <div class="bars">${ks.map(g=>`<i class="${g===c.best_gw?"b":""}" style="height:${Math.max(4,c.relative[g]/mx*100)}%" title="GW${g}: +${c.relative[g].toFixed(1)} (own gain +${c.my_gain[g].toFixed(1)})"></i>`).join("")}</div></div>`}).join("");
   const used=Object.keys(CH).filter(k=>!have.has(k)).map(k=>`<div class="chipc used"><span class="i">${CH[k][0]}</span><h3>${CH[k][1]}</h3><small>Used or unavailable</small></div>`).join("");
-  $("chips").innerHTML=`<div class="ctl"><b style="font-size:16px">Chip timing</b><span class="sp"></span>${FPL.recalcBtn()}</div><div class="chipgrid">${cards}${used}</div>
-  <p class="mut" style="margin:10px 0 0">Bars show the projected gain from playing the chip in each upcoming GW; the highlighted bar is the best window.</p>`}
+  const plan=sched.length?`<p style="margin:0 0 10px"><b>Suggested plan</b> <span class="mut">(one chip per gameweek, first-half chips expire after GW${d.half_end}):</span> ${sched.map(x=>`<span class="tag chip">${CH[x.chip][1]} · GW${x.gw}</span>`).join(" ")}</p>`:"";
+  $("chips").innerHTML=`<div class="ctl"><b style="font-size:16px">Chip timing</b><span class="sp"></span>${FPL.recalcBtn()}</div>${plan}<div class="chipgrid">${cards}${used}</div>
+  <p class="mut" style="margin:10px 0 0">Bars show each week's value of the chip <b>relative to the field</b>: your gain minus what the average manager gains from chips played that week. With no double or blank gameweeks scheduled, few managers play chips in any one week, so the field barely changes the timing yet; that changes when doubles appear. The highlighted bar is the best week.</p>`}
 function teams(){
   const rows=TK.rows.slice().sort((a,b)=>b.xgf-a.xgf),F={W:"#00fc7a",D:"#e7e7e7",L:"#ff1751"};
   return `<h3 style="margin:18px 0 6px;font-size:15px">Club strength</h3><div class="tk" style="overflow-x:auto"><table class="tbl"><tr><th style="text-align:left">Club</th><th>xG for</th><th>xG against</th><th>Form (last 5)</th><th>Missing minutes</th></tr>${rows.map(r=>`<tr><td class="t">${esc(r.short)}</td><td>${r.xgf}</td><td>${r.xga}</td><td>${r.form.map(x=>`<b style="color:${F[x]}">${x}</b>`).join(" ")}</td><td class="${r.missing>.15?"neg":"mut"}">${Math.round(r.missing*100)}%</td></tr>`).join("")}</table></div>
@@ -55,6 +58,6 @@ document.addEventListener("click",e=>{
   const m=e.target.closest("#sm button");if(m){MINE=m.dataset.m==="mine";return fx()}
   const dd=e.target.closest("#sd button");if(dd){MODEL=dd.dataset.d==="1";return fx()}
   const s=e.target.closest("#ss button");if(s){SORT=s.dataset.s==="1";return fx()}});
-FPL.swr("/api/strategies"+(q?"?"+q:""),chips).catch(e=>{$("chips").innerHTML=`<p class="err">${esc(e.message)}</p>`});
+FPL.swr("/api/chips"+(q?"?"+q:""),chips).catch(e=>{$("chips").innerHTML=`<p class="err">${esc(e.message)}</p>`});
 loadFx().catch(e=>{$("fx").innerHTML=`<p class="err">${esc(e.message)}</p>`});
 </script></body></html>

@@ -162,3 +162,5 @@ dialog.modal.wide{width:min(94vw,560px)}
 .why{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.wh{display:flex;justify-content:space-between;margin-bottom:6px}
 .wr{display:grid;grid-template-columns:120px 1fr 52px;gap:8px;align-items:center;font-size:13px;padding:1px 0}.wr b{text-align:right}
 .wb{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.wb i{display:block;height:100%;background:var(--acc)}.wb i.neg{background:var(--bad)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{font:inherit;background:var(--card);color:var(--fg);border:0;padding:5px 12px;cursor:pointer}.seg button.on{background:var(--acc);color:#000;font-weight:700}

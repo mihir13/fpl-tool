@@ -75,7 +75,10 @@ const CHIPS={wildcard:"Wildcard",freehit:"Free Hit",bboost:"Bench Boost","3xc":"
 const FDR=FPL.FD;
 const $=id=>document.getElementById(id),esc=FPL.esc;
 const fmtDate=(iso,o)=>iso?new Date(iso).toLocaleString("en-GB",{timeZone:"Europe/London",...o}):"";
-let LEDGER={},SUG={},TK=null;
+let LEDGER={},SUG={},TK=null,RK=null;
+const MODES={safe:["Safe","Stay close to the template (what most managers own)"],balanced:["Balanced","Points first; risk only breaks ties"],differential:["Differential","Back low-owned players with upside"],punt:["Punt","Chase variance: big swings, accepts fewer expected points"]};
+let RISK=localStorage.getItem("fpl-risk");if(!MODES[RISK])RISK="balanced";
+const kfmt=n=>{const a=Math.abs(n);return (n<0?"−":"+")+(a>=1e6?(a/1e6).toFixed(2)+"M":a>=1e3?Math.round(a/1e3)+"k":a)};
 let gw=Number((location.hash.match(/gw=(\d+)/)||[])[1])||null, data=null;
 let TAB=(location.hash.match(/tab=(\w+)/)||[])[1]||"pitch";
 const setHash=()=>history.replaceState(null,"",`#gw=${gw}${TAB!=="pitch"?"&tab="+TAB:""}`);
@@ -182,23 +185,35 @@ function renderPlan(){
 async function post(url,body){
   const r=await fetch(url+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);return j}
+function rankCard(){
+  const r=RK&&RK.d;if(!r)return RK&&RK.loading?'<div class="card"><p class="mut" style="margin:0">Reading the field…</p></div>':"";
+  const f=r.field,e=r.edge,avg=e.length?(r.edge_total/e.length):0;
+  const li=a=>a.length?a.map(x=>`<li><b>${esc(x.name)}</b> <span class="mut">${x.ownership}% owned · ${x.xp} xP${x.haul!=null?` · ${Math.round(x.haul*100)}% haul`:""}</span></li>`).join(""):'<li class="mut">None</li>';
+  return `<div class="card"><b>Your position</b>
+  <p class="mut" style="margin:6px 0">Rank ${f.your_rank?f.your_rank.toLocaleString():"–"} of ${f.players.toLocaleString()} (top ${f.percentile!=null?(100-f.percentile).toFixed(0):"–"}%). One point ≈ ${f.ranks_per_point.toLocaleString()} places; a −4 hit costs ≈ ${f.hit_cost_ranks.toLocaleString()}.</p>
+  <p style="margin:0 0 8px">Projected edge over the average squad: <b class="${avg>=0?"pos":"neg"}">${avg>=0?"+":""}${avg.toFixed(1)} pts/GW</b> <span class="mut">(your best XI vs an average manager's squad; probably a little optimistic)</span></p>
+  <b style="font-size:13px">Armband options</b><ul style="margin:4px 0 8px;padding-left:18px">${(r.captain_options||[]).slice(0,3).map(x=>`<li><b>${esc(x.name)}</b> <span class="mut">${x.xp} xP · ${x.ownership}% owned${x.haul!=null?` · ${Math.round(x.haul*100)}% chance of a haul`:""}</span></li>`).join("")}</ul>
+  <b style="font-size:13px">Template players you don't own</b><ul style="margin:4px 0 8px;padding-left:18px">${li(r.template_holes.slice(0,4))}</ul>
+  <b style="font-size:13px">Low-owned upside</b><ul style="margin:4px 0 0;padding-left:18px">${li(r.differentials.slice(0,4))}</ul></div>`}
 async function renderSuggestTab(){
   const el=$("sugtab");
   if(!data||data.mode!=="projected"){el.innerHTML="";return}
-  const key=data.gw+"|"+JSON.stringify(P);
+  const key=data.gw+"|"+JSON.stringify(P)+"|"+RISK;
+  if(!RK||RK.gw!==data.gw){RK={gw:data.gw,loading:1};fetch(`/api/rank?gw=${data.gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:"")).then(r=>r.ok?r.json():null).then(j=>{RK={gw:data.gw,d:j};if(TAB==="suggest")renderSuggestTab()}).catch(()=>{RK={gw:data.gw,d:null}})}
   if(!SUG[key]){el.innerHTML=`<div class="card"><p class="empty" style="margin:0">Working out the best options for GW${data.gw}…</p></div>`;
-    try{SUG[key]=await post("/api/strategies",{gw:data.gw,transfers:P.transfers,chips:P.chips,horizon:5})}
+    try{SUG[key]=await post("/api/strategies",{gw:data.gw,transfers:P.transfers,chips:P.chips,horizon:5,risk:RISK})}
     catch(e){if(key.split("|")[0]==data.gw)el.innerHTML=`<div class="card err">${esc(e.message)}</div>`;return}}
-  if(key!==data.gw+"|"+JSON.stringify(P)||TAB!=="suggest")return;
+  if(key!==data.gw+"|"+JSON.stringify(P)+"|"+RISK||TAB!=="suggest")return;
   const d=SUG[key];
   if(!TK||TK.start!==data.gw){try{const r=await fetch(`/api/ticker?start=${data.gw}&n=5`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:""));TK=r.ok?await r.json():null}catch(e){TK=null}}
   el.innerHTML=`<div class="two"><div class="stack">
-    <div class="ctl" style="margin:0"><span class="mut">Ranked by projected points over the next ${d.horizon[1]-d.horizon[0]+1} GWs</span><span class="sp"></span>${FPL.recalcBtn()}</div>
+    <div class="ctl" style="margin:0"><div class="seg" id="risk">${Object.keys(MODES).map(m=>`<button data-risk="${m}" class="${m===RISK?"on":""}" title="${esc(MODES[m][1])}">${MODES[m][0]}</button>`).join("")}</div><span class="sp"></span>${FPL.recalcBtn()}</div>
+    <p class="mut" style="margin:0">${esc(MODES[RISK][1])}. Ranked by expected overall rank over the next ${d.horizon[1]-d.horizon[0]+1} GWs${d.rank_model?` (at your rank one point is worth about ${d.rank_model.ranks_per_point.toLocaleString()} places)`:""}.</p>
     ${d.strategies.slice(0,5).map(s=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><div><b>${s.rank}. ${esc(s.label)}</b> ${s.chip?`<span class="tag chip">${esc(CHIPS[s.chip])}</span>`:""}${s.hit?`<span class="tag" style="background:#7a2a3a;color:#fff">−${s.hit} hit</span>`:""}${s.moves.length?"":`<div class="mut">${esc(s.why)}</div>`}
       ${s.moves.map(m=>`<div class="mv"><span class="who" style="display:inline-flex">${FPL.av(m.out,"s")}${esc(m.out_name)}</span> → <span class="who" style="display:inline-flex">${FPL.av(m.in,"s")}<b>${esc(m.in_name)}</b></span> <span class="mut">£${m.price.toFixed(1)}m</span></div>`).join("")}</div>
-      <div style="text-align:right;white-space:nowrap"><div class="${s.score>=0?"pos":"neg"}" style="font-size:18px;font-weight:700">${sgn(s.score)}</div><button class="btn sm ${s.rank===1?"pri":""}" data-applystrat="${s.id}" style="margin-top:6px">Apply</button></div></div></div>`).join("")}
-    <p class="mut" style="margin:0">Score = expected points of your best XI and captain over the horizon, minus hits, plus a small credit for each free transfer you keep.</p></div>
-    <div class="stack"><div class="card"><div class="ctl" style="margin:0 0 8px"><b>Upcoming fixtures · your clubs</b><span class="sp"></span><a class="mut" href="/strategy" style="color:var(--acc)">Full grid & chip timing →</a></div>${TK?FPL.ticker(TK,{mine:true}):'<p class="mut">Fixtures unavailable.</p>'}</div></div></div>`;
+      <div style="text-align:right;white-space:nowrap">${(s.rank_gain!=null)?`<div class="${s.rank_gain>=0?"pos":"neg"}" style="font-size:18px;font-weight:700">${kfmt(s.rank_gain)} places</div><div class="mut" style="font-size:12px">${sgn(s.pts_score!=null?s.pts_score:s.score)} pts · risk ±${s.rel_sd}</div>`:`<div class="${s.score>=0?"pos":"neg"}" style="font-size:18px;font-weight:700">${sgn(s.score)}</div>`}<button class="btn sm ${s.rank===1?"pri":""}" data-applystrat="${s.id}" style="margin-top:6px">Apply</button></div></div></div>`).join("")}
+    <p class="mut" style="margin:0">Places = how far your expected final rank moves versus rolling the transfer. Points = expected points of your best XI and captain over the horizon, minus hits, plus a small credit for each free transfer you keep. Risk = how much the result can swing against the average manager.</p></div>
+    <div class="stack">${rankCard()}<div class="card"><div class="ctl" style="margin:0 0 8px"><b>Upcoming fixtures · your clubs</b><span class="sp"></span><a class="mut" href="/strategy" style="color:var(--acc)">Full grid & chip timing →</a></div>${TK?FPL.ticker(TK,{mine:true}):'<p class="mut">Fixtures unavailable.</p>'}</div></div></div>`;
   el._d=d;
 }
 let pctx=null;
@@ -239,6 +254,7 @@ $("sl").onclick=()=>$("strip").scrollBy({left:-300,behavior:"smooth"});$("sr").o
 $("now").onclick=()=>load(data.current_gw);$("prev").onclick=()=>load(gw-1);$("next").onclick=()=>load(gw+1);
 $("strip").onclick=e=>{const b=e.target.closest(".gwb");if(b)load(Number(b.dataset.gw))};
 document.addEventListener("click",e=>{
+  const rk=e.target.closest("#risk button");if(rk){RISK=rk.dataset.risk;localStorage.setItem("fpl-risk",RISK);return renderSuggestTab()}
   const tb=e.target.closest("#tabs .tab");if(tb)return showTab(tb.dataset.tab);
   const go=e.target.closest("[data-tab-go]");if(go){e.preventDefault();return showTab(go.dataset.tabGo)}
   const as=e.target.closest("[data-applystrat]");if(as){const st=$("sugtab")._d.strategies.find(x=>x.id===as.dataset.applystrat);
