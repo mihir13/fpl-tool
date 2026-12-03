@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
 from statistics import NormalDist
 
 ND = NormalDist()
@@ -140,7 +139,7 @@ def diagnostics(boot, scores, squad_ids: list[int], field: Field, gws: list[int]
             "expected_rank_if_edge_holds": round(field.rank_at(exp_total, var)),
             "template_holes": [{"name": nm(p), "ownership": round(o[p] * 100, 1), "xp": round(scores[p].by_gw.get(h, 0), 1)} for _, p in holes],
             "differentials": [{"name": nm(p), "ownership": round(o[p] * 100, 1), "xp": round(scores[p].by_gw.get(h, 0), 1),
-                               "haul": scores[p].haul.get(h)} for _, p in diffs]}
+                               "haul": (getattr(scores[p], "haul", None) or {}).get(h)} for _, p in diffs]}
 
 
 _SCALE: dict = {}
@@ -175,7 +174,7 @@ def captain_options(boot, scores, squad_ids, field: Field, gw: int, edge_total: 
         r = field.rank_at(field.total + edge_total + p["xp"], extra)
         rows.append({"name": players[p["id"]]["web_name"], "xp": round(p["xp"], 2),
                      "ownership": round(float(players[p["id"]].get("selected_by_percent") or 0), 1),
-                     "haul": scores[p["id"]].haul.get(gw), "rank": round(r)})
+                     "haul": (getattr(scores[p["id"]], "haul", None) or {}).get(gw), "rank": round(r)})
     return sorted(rows, key=lambda r: r["rank"])
 
 

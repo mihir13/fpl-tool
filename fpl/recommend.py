@@ -9,7 +9,7 @@ Only gameweeks that are finished AND data_checked feed the recent-minutes signal
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from itertools import combinations
 
 from . import rules

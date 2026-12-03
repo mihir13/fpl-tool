@@ -14,7 +14,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from . import chips as chipmod, optimiser, rank, rules, valuation
+from . import chips as chipmod, optimiser, rules, valuation
 
 SURGE = (1.5, 2.5, 4.0)       # hazard multiplier in the last three gameweeks before the half's chips expire (assumption)
 MAX_HAZARD = 0.6
@@ -66,7 +66,7 @@ def template_squad(boot) -> dict[int, int]:
             return True
         return False
 
-    gk = next((e for e in sorted((e for e in els if e["element_type"] == 1 and e["now_cost"] <= 45), key=own) if take(e)), None)
+    next((e for e in sorted((e for e in els if e["element_type"] == 1 and e["now_cost"] <= 45), key=own) if take(e)), None)
     n = 0
     for e in sorted((e for e in els if e["element_type"] != 1 and e["now_cost"] <= 50), key=own):
         if n < 3 and take(e):
@@ -174,4 +174,10 @@ def plan(players, scores, boot, avail, picks0, bank0, gw, value, horizon: int = 
         ri, ci = linear_sum_assignment(cost)
         sched = sorted(({"chip": held[i], "gw": gws[j], "value": rel[held[i]].get(gws[j], 0.0)} for i, j in zip(ri, ci)
                         if rel[held[i]].get(gws[j]) is not None), key=lambda s: s["gw"])
+    when = {x["chip"]: x["gw"] for x in sched}
+    for r in rows:   # one answer: what the schedule says (it already accounts for one chip per week)
+        g = when.get(r["chip"])
+        if g is not None:
+            r["verdict"] = "Use now" if g == gw else f"Plan for GW{g}"
+            r["plan_gw"] = g
     return {"half_end": half_end, "gws": gws, "chips": rows, "schedule": sched, "shape": shape}

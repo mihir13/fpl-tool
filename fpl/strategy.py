@@ -11,9 +11,12 @@ and a chip played now is charged for the better window it would forfeit later in
 """
 from __future__ import annotations
 
+import logging
+
 from . import chips as chipmod, chipplan, optimiser, planner, prices, rank as rankmod, recommend, rules, valuation
 from .squad import gw_context, load_squad
 
+log = logging.getLogger(__name__)
 FT_VALUE = 1.0          # points of value per free transfer still banked after the deadline
 FUTURE_DISCOUNT = 0.85  # uncertainty haircut on a chip's best future window
 HALF_END = {1: rules.SECOND_HALF_STARTS_GW - 1, 2: 38}
@@ -198,6 +201,8 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
         field = rankmod.context(boot, summaries, client, team_id)
         rankmod.annotate(out, boot, real, field, picks0, valuation.window_xp(players, real, picks0, gws), gws, rankmod.cached_scale(boot, summaries), gw)
     except Exception:
+        log.exception("rank layer failed; falling back to points order")
+        field = None
         out.sort(key=lambda s: -s["score"])
     top = out[0]
     rec = ("Roll the transfer" if top["id"] == "roll" else top["label"])
