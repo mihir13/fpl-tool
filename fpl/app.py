@@ -280,6 +280,30 @@ def create_app(conn=None, client=None) -> FastAPI:
             return {"gw": r["gw"], "horizon": r["horizon"], "risk": risk, "sims": montecarlo.SIMS, "your_rank": f.rank, "options": sims}
         return pitch_call(go, team_id)
 
+    @app.get("/api/tiers")
+    def api_tiers(tier: int = 10000, gw: int | None = None, team_id: str | None = None):
+        """Your squad against what the top 10k / 100k actually hold (from the sampled rival squads)."""
+        def go(conn_data, client, tid):
+            from . import rank as rankmod, recommend as rec, tiers
+            from .squad import gw_context, load_squad
+            boot, fixtures, summaries, ready = conn_data
+            s = tiers.load()
+            if not s:
+                raise ValueError("no rival sample yet (run scripts/sample_rivals)")
+            if tier not in tiers.TIERS:
+                raise ValueError(f"tier must be one of {', '.join(map(str, tiers.TIERS))}")
+            _c, nxt = gw_context(boot["events"])
+            to = tiers.tier_ownership(s, int(boot.get("total_players") or 10**7), tier)
+            if not to:
+                raise ValueError("not enough sampled managers in that tier yet")
+            scores = rec.score_players(boot, fixtures, summaries, ready, nxt, 38 - nxt + 1)
+            ids = [p.element for p in load_squad(client, tid, boot).picks]
+            out = tiers.compare(boot, scores, ids, to, rankmod.own(boot), gw or nxt)
+            out["tier"] = tier
+            out["sample"] = {"top": len(s["top"]), "random": len(s["random"])}
+            return out
+        return pitch_call(go, team_id)
+
     @app.get("/api/modes")
     def api_modes(gw: int | None = None, horizon: int = 5, team_id: str | None = None):
         """The best move under each risk mode side by side: points, expected rank, risk (sd vs the field), and what changes."""

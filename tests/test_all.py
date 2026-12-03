@@ -805,3 +805,23 @@ def test_monte_carlo_team_shocks_correlate_teammates():
     assert r(cop, 1, 4) < 0.0             # a defender and the opposing club's defender: opposite sides of the same score
     for k in pmfs:                          # marginals are untouched
         assert cop[k].mean() == pytest.approx(ind[k].mean(), abs=0.08)
+
+
+def test_tier_ownership_weights_and_compare():
+    from fpl import tiers
+    N = 1_000_000
+    def sq(*ids, cap):
+        return {"12": {"p": [[i, 2 if i == cap else 1, int(i == cap)] for i in ids], "pts": 50}}
+    top = ([{"tier": "A", "rank": 100 + i, "sq": sq(1, 2, cap=1)} for i in range(5)] +
+           [{"tier": "B", "rank": 2000 + i, "sq": sq(1, 3, cap=3)} for i in range(5)] +
+           [{"tier": "C", "rank": 7000 + i, "sq": sq(4, 3, cap=4)} for i in range(5)])
+    rnd = [{"rank": 400_000 + i, "sq": sq(9, 8, cap=9)} for i in range(10)]
+    s = {"top": top, "random": rnd, "gws": [12]}
+    t = tiers.tier_ownership(s, N, 10_000)
+    assert t and t["n"] == 15 and 1 in t["own"] and 9 not in t["own"]               # random managers (rank 400k) are outside the top 10k
+    # band A stands for 1,000 managers, B for 4,000, C for 15,000: player 4 (only in C) outweighs player 2 (only in A)
+    assert t["own"][4] > t["own"][2]
+    assert t["own"][1] == pytest.approx((1000 + 4000) / 10000, abs=1e-9)
+    assert t["eo"][1] > t["own"][1] * 0.99 and 0 < t["n_eff"] <= t["n"]
+    assert tiers.tier_ownership(s, N, 1_000) is None                                  # only five sampled managers inside the top 1k: too few to say
+    assert tiers.tier_ownership({"top": top[:3], "random": [], "gws": [12]}, N, 10_000) is None   # too few managers to say anything

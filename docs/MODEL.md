@@ -124,6 +124,18 @@ N (1 - Phi((your total - (field mean + field points)) / field sd)); the edge shr
   vs actual 2.26 / 2.92 / 3.54, so the old spread stretch is gone.
 - Limits: the field is its expected squad plus a normal spread; double-gameweek fixtures share one shock per week.
 
+### Top-manager reference (`tiers.py`, `scripts/sample_rivals.py`, `GET /api/tiers`)
+What the top 1k and top 10k actually hold, from a sample of real squads read from the public FPL API (no names stored; `data/rivals/`,
+never committed). The league standings give ranks 1-10,000 directly: pages are sampled in three bands (ranks 1-1,000, 1,001-5,000,
+5,001-10,000), a few managers from each, each weighted by how many managers his band stands for. About 60 pages x 2 managers; one
+request per 1.1 s, so roughly 15 minutes for the whole job (a deeper "top 100k" needs random managers and ~80 minutes, so it is off).
+- Output: share of the tier holding each player, effective ownership (captain counts 2), captaincy share, your overlap with the tier, the players
+  they hold and you don't, players you hold and they rarely do. Always shows the effective sample size and the +- error (about +-10 points
+  at 25 managers, +-5 at 100).
+- Cross-check against LiveFPL's public top-10k table (GW13): Haaland 96% owned here vs 164% EO there (95% owned + captaincy), Rogers 87 vs 87%,
+  Tavernier 79 vs 79%, Van Hecke 87 vs 79%, N.Jackson 62 vs 74%: within the stated error.
+- Not yet used by the rank layer: risk modes still define "template" by overall ownership.
+
 ## Calibration log (Dec 2026, GW4-12; small samples, treat as soft)
 | Setting | Evidence | Applied |
 |---------|----------|---------|
