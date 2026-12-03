@@ -91,9 +91,25 @@ The adjusted score drives candidate search (optimiser, single swaps) and the ord
 your own squad for the rest). Today (GW14, 1-week-old calibration): safe gives up about 0.7 xP versus balanced, punt about 1.6 xP.
 Gamma values were chosen so a mode costs a few points, not a squad (0.6 once swapped Haaland for Barry, -13 xP).
 
+### Chip planner (`chipplan.py`, `GET /api/chips`)
+Value of chip c in gameweek g = my gain - P(a random manager plays c in g) x field gain. My gain uses your real squad
+(Bench Boost = bench points; Triple Captain = one extra captain score; Free Hit = best one-week squad minus yours; Wildcard = best squad
+over the window minus yours). One chip per gameweek: the schedule is the best assignment of held chips to distinct weeks, and the
+"use now / wait" call needs now >= 0.85 x the best later week.
+- **Field use** comes from `chip_plays` in the game data: share already used this half, the hazard of the rest (average of the last
+  six gameweeks), a deadline surge before the half's chips expire (x1.5, x2.5, x4 in the last three weeks; assumption), and a boost
+  when a week has doubles (BB/TC) or blanks (FH) (assumption, `EVENT_BOOST`).
+- **Field gain** is measured on a template squad (most-owned players; cheap most-owned bench).
+- **Rules (checked online, Dec 2026):** two of each chip, first set expires at the GW19 deadline, second set from GW20, one chip a week.
+  No double or blank gameweek is scheduled before GW19, so today every week is a single-fixture week.
+- **Finding:** with no doubles, only 1-5% of managers play any chip in a given week, so the field correction is small (<=0.7 points) and
+  chip timing is driven by your own squad. The field matters when doubles and blanks appear: that is when the model's boost applies.
+- **Known weakness:** the template bench is probably too strong (field Bench Boost gain ~12 vs a typical real bench), which overstates the
+  field's side slightly. It is multiplied by a small play rate, so the effect on timing is small.
+
 ## Known gaps (build order)
 1. (done: distributions and haul probability) Next: Monte Carlo rank distribution from these.
 2. (done: risk modes) Next: tune gamma against what actually moves rank, and a Monte Carlo rank distribution.
-3. Chip planner: season schedule, value relative to the field's chip use.
+3. (done: chip planner) Next: DGW/BGW appear around GW20+, recheck then; calibrate EVENT_BOOST and SURGE against past DGW weeks.
 4. Price-change value, free-transfer value, press-conference/team news, penalty takers.
 5. Forecast edge is overstated (about +12/GW vs ~+7 historically): shrink toward history.

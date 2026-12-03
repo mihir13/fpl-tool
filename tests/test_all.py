@@ -709,3 +709,41 @@ def test_risk_modes(world):
         assert adj[1].by_gw[20] > 5.0 > adj[2].by_gw[20] or adj[1].by_gw[20] > adj[2].by_gw[20]
     safe = rank.risk_adjust(boot, sc, "safe", [20])
     assert safe[2].by_gw[20] > safe[1].by_gw[20]
+
+
+def test_chip_planner(world):
+    from fpl import chipplan, rules
+    boot = world["boot"]
+    t = chipplan.template_squad(boot)
+    by = {p["id"]: p for p in boot["elements"]}
+    assert len(t) == 15
+    pos = [by[i]["element_type"] for i in t]
+    assert [pos.count(k) for k in (1, 2, 3, 4)] == [2, 5, 5, 3]
+    clubs = [by[i]["team"] for i in t]
+    assert max(clubs.count(c) for c in set(clubs)) <= rules.MAX_PER_TEAM
+    # field chip use: shares are sane, the rate never exceeds what is left, and the deadline rush raises the rate
+    ev = [{"id": i, "finished": i <= 10, "chip_plays": [{"chip_name": c, "num_played": 100_000} for c in rules.CHIPS]} for i in range(1, 21)]
+    fu = chipplan.field_use({"total_players": 10_000_000, "events": ev}, 1, list(range(11, 20)), 19)["bboost"]
+    assert 0 < fu["used_share"] < 1 and abs(fu["used_share"] - 0.1) < 1e-6
+    rate = fu["play_rate"]
+    assert sum(rate.values()) <= fu["remaining_share"] + 1e-9
+    assert rate[19] > rate[12] and rate[17] > rate[12]            # surge in the last three weeks
+    # doubles pull the field into Bench Boost that week
+    shaped = chipplan.field_use({"total_players": 10_000_000, "events": ev}, 1, list(range(11, 20)), 19, {15: {"doubles": 10, "blanks": 0}})["bboost"]["play_rate"]
+    assert shaped[15] > rate[15]
+
+
+def test_chip_schedule_uses_distinct_weeks_and_relative_never_exceeds_own(world):
+    from fpl import chipplan, chips as chipmod, recommend, squad, valuation
+    boot, fx = world["boot"], world["fx"]
+    sq = squad.load_squad(world["client"], 1, boot)
+    sc = recommend.score_players(boot, fx, {}, 12, 14, 25)
+    players = {e["id"]: e for e in boot["elements"]}
+    picks0 = {p.element: p.sell_price for p in sq.picks}
+    value = lambda picks, window, chip=None, chip_gw=None: valuation.window_xp(players, sc, picks, window, chip, chip_gw)
+    out = chipplan.plan(players, sc, boot, ["bboost", "3xc", "freehit"], picks0, sq.bank, 14, value, fixtures=fx)
+    weeks = [s["gw"] for s in out["schedule"]]
+    assert len(weeks) == len(set(weeks))
+    for c in out["chips"]:
+        for g, rel in c["relative"].items():
+            assert rel <= c["my_gain"][g] + 1e-9

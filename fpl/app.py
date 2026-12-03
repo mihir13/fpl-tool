@@ -228,6 +228,28 @@ def create_app(conn=None, client=None) -> FastAPI:
     def api_strategies(gw: int | None = None, horizon: int = 5, team_id: str | None = None, risk: str = "balanced"):
         return pitch_call(strategy.build, team_id, gw, None, None, horizon, risk=risk)
 
+    @app.get("/api/chips")
+    def api_chips(gw: int | None = None, horizon: int = 5, team_id: str | None = None):
+        """When to play each chip you still hold: your gain, minus what the field gains from the chips it plays that week."""
+        def go(conn_data, client, tid):
+            from . import chips as chipmod, chipplan, recommend as rec, valuation
+            from .squad import gw_context, load_squad
+            boot, fixtures, summaries, ready = conn_data
+            _c, nxt = gw_context(boot["events"])
+            g0 = gw or nxt
+            if not nxt <= g0 <= 38:
+                raise ValueError(f"gw must be {nxt}-38")
+            players = {e["id"]: e for e in boot["elements"]}
+            scores = rec.score_players(boot, fixtures, summaries, ready, nxt, 38 - nxt + 1)
+            sq = load_squad(client, tid, boot)
+            picks0 = {p.element: p.sell_price for p in sq.picks}
+            avail = chipmod.available_chips(sq.chips_used, g0)
+            value = lambda picks, window, chip=None, chip_gw=None: valuation.window_xp(players, scores, picks, window, chip, chip_gw)
+            out = chipplan.plan(players, scores, boot, avail, picks0, sq.bank, g0, value, max(1, min(horizon, 10)), fixtures=fixtures)
+            out["gw"], out["available"] = g0, avail
+            return out
+        return pitch_call(go, team_id)
+
     @app.get("/api/modes")
     def api_modes(gw: int | None = None, horizon: int = 5, team_id: str | None = None):
         """The best move under each risk mode side by side: points, expected rank, risk (sd vs the field), and what changes."""

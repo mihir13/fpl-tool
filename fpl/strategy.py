@@ -11,7 +11,7 @@ and a chip played now is charged for the better window it would forfeit later in
 """
 from __future__ import annotations
 
-from . import chips as chipmod, optimiser, planner, prices, rank as rankmod, recommend, rules, valuation
+from . import chips as chipmod, chipplan, optimiser, planner, prices, rank as rankmod, recommend, rules, valuation
 from .squad import gw_context, load_squad
 
 FT_VALUE = 1.0          # points of value per free transfer still banked after the deadline
@@ -155,25 +155,7 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
 
     # chips: value of each chip in every remaining GW of the half (current squad held fixed)
     half_end = _half_end(gw)
-    timeline: dict[str, dict[int, float]] = {c: {} for c in avail}
-    solutions: dict[tuple[str, int], list[int]] = {}
-    for g in range(gw, half_end + 1):
-        if "bboost" in avail:
-            timeline["bboost"][g] = round(sum(p["xp"] for p in valuation.lineup(players, scores, picks0, g)["bench"]), 2)
-        if "3xc" in avail:
-            xi = valuation.lineup(players, scores, picks0, g)["xi"]
-            timeline["3xc"][g] = round(max((p["xp"] for p in xi), default=0), 2)
-        if "freehit" in avail:
-            sol = optimiser.solve(players, scores, [g], picks0, bank0)
-            if sol:
-                solutions[("freehit", g)] = sol["squad"]
-                timeline["freehit"][g] = round(value(sol["squad"], [g]) - value(picks0, [g]), 2)
-        if "wildcard" in avail and g <= min(half_end, gw + 7):
-            win = list(range(g, min(38, g + horizon - 1) + 1))
-            sol = optimiser.solve(players, scores, win, picks0, bank0)
-            if sol:
-                solutions[("wildcard", g)] = sol["squad"]
-                timeline["wildcard"][g] = round(value(sol["squad"], win) - value(picks0, win), 2)
+    timeline, solutions = chipplan.timeline(players, scores, avail, picks0, bank0, gw, half_end, horizon, value)
 
     best_transfer = max([s["score"] for s in out if s["kind"] == "transfers"] + [0.0])
     chip_rows = []
