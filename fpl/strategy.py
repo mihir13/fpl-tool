@@ -11,7 +11,7 @@ and a chip played now is charged for the better window it would forfeit later in
 """
 from __future__ import annotations
 
-from . import chips as chipmod, optimiser, planner, prices, recommend, rules
+from . import chips as chipmod, optimiser, planner, prices, rank as rankmod, recommend, rules
 from .pitch import best_xi, lineup_xp
 from .squad import gw_context, load_squad
 
@@ -202,6 +202,12 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
                              chip_window={"best_gw": best_g, "best_value": vals.get(best_g)}))
 
     out.sort(key=lambda s: -s["score"])
+    field = None
+    try:   # rank layer: re-order by expected overall rank (see rank.py); falls back to points if the field model is unavailable
+        field = rankmod.context(boot, summaries, client, team_id)
+        rankmod.annotate(out, boot, scores, field, picks0, base_val, gws, rankmod.cached_scale(boot, summaries), gw)
+    except Exception:
+        out.sort(key=lambda s: -s["score"])
     top = out[0]
     rec = ("Roll the transfer" if top["id"] == "roll" else top["label"])
     for i, s in enumerate(out):
@@ -209,4 +215,5 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
     return {"gw": gw, "next_gw": nxt, "horizon": [gws[0], gws[-1]], "free_transfers": ft, "bank": bank0 / 10,
             "chips_available": avail, "base_xp": round(base_val, 1), "ft_value": ft_value,
             "recommendation": rec, "strategies": out, "chips": chip_rows,
-            "prior_plan": {"transfers": prior_t, "chips": prior_c}}
+            "prior_plan": {"transfers": prior_t, "chips": prior_c},
+            "rank_model": ({"rank": field.rank, "ranks_per_point": round(field.ranks_per_point)} if field else None)}

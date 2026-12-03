@@ -606,3 +606,16 @@ def test_explain_components_sum_to_projection(world):
     assert ex["fixtures"] and abs(sum(f["total"] for f in ex["fixtures"]) - pred.total) < 0.05
     f0 = ex["fixtures"][0]
     assert 0 <= f0["inputs"]["p_clean_sheet"] <= 1 and abs(sum(f0["points"].values()) - f0["total"]) < 0.05
+
+
+def test_rank_field_and_conversion():
+    from fpl import rank
+    boot = {"total_players": 10_000_000, "events": [{"id": i, "finished": True, "average_entry_score": 50} for i in range(1, 11)],
+            "elements": []}
+    rows = [{"event": 10, "total_points": 560, "overall_rank": 1_000_000}]
+    f = rank.Field(boot, rows)
+    assert f.mean == 500 and f.sd > 20
+    assert abs(f.rank_at(560) - 1_000_000) < 20_000          # calibrated through your own point
+    assert f.rank_at(570) < f.rank_at(560) < f.rank_at(550)  # more points, better rank
+    assert f.rank_at(560, extra_var=900) > f.rank_at(560)    # extra variance only costs when you are ahead of the mean
+    assert f.ranks_per_point > 0

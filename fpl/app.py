@@ -241,6 +241,24 @@ def create_app(conn=None, client=None) -> FastAPI:
             raise HTTPException(400, f"unknown player or gameweek (GW{nxt}-38)")
         return model.explain(boot, fixtures, summaries, nxt, pid, gw)
 
+    @app.get("/api/rank")
+    def api_rank(gw: int | None = None, horizon: int = 5, team_id: str | None = None):
+        """Backend view of your rank position: field model, edge over the average squad, risk, template holes, armband options."""
+        def go(conn_data, client, tid):
+            from . import rank as rankmod, recommend as rec
+            from .squad import gw_context, load_squad
+            boot, fixtures, summaries, ready = conn_data
+            _c, nxt = gw_context(boot["events"])
+            g0 = gw or nxt
+            gws = list(range(g0, min(38, g0 + max(1, min(horizon, 10)) - 1) + 1))
+            scores = rec.score_players(boot, fixtures, summaries, ready, nxt, 38 - nxt + 1)
+            ids = [p.element for p in load_squad(client, tid, boot).picks]
+            f = rankmod.context(boot, summaries, client, tid)
+            d = rankmod.diagnostics(boot, scores, ids, f, gws, rankmod.cached_scale(boot, summaries))
+            d["captain_options"] = rankmod.captain_options(boot, scores, ids, f, gws[0], d["edge_total"], d["relative_sd"] ** 2)
+            return d
+        return pitch_call(go, team_id)
+
     @app.post("/api/workflow")
     def api_workflow(body: dict = Body(...), team_id: str | None = None):
         return pitch_call(workflow.plan, team_id, int(body["gw"]), body.get("transfers") or [], body.get("chips") or [])
