@@ -107,6 +107,16 @@ over the window minus yours). One chip per gameweek: the schedule is the best as
 - **Known weakness:** the template bench is probably too strong (field Bench Boost gain ~12 vs a typical real bench), which overstates the
   field's side slightly. It is multiplied by a small play rate, so the effect on timing is small.
 
+## Calibration log (Dec 2026, GW4-12; small samples, treat as soft)
+| Setting | Evidence | Applied |
+|---------|----------|---------|
+| Edge over field (`rank.EDGE_SHRINK`) | Projected edge of your actual squads +7.8/GW vs realised +6.3/GW (ratio .81, n=9). Week-to-week the two are uncorrelated (r -.15): single-week edge is noise. | forecast edge x0.8 (level only, never changes the order of options) |
+| Triple Captain field rate (`chipplan.TC_SLOPE`) | Observed TC hazard vs the week's top projected points: r .76 (slope 1.3/pt; 0.8 without GW7). | slope 0.8, centred on 5.8 pts |
+| Bench Boost, Free Hit, Wildcard field rate | Hazard vs template bench: r .48 / -.47 / -.72, n=9. No usable signal. | none (flat hazard) |
+| Deadline surge `SURGE`, double boost `EVENT_BOOST` | No finished first-half deadline or double gameweek yet this season. | assumptions stay; recheck at GW19/20 |
+| Risk gammas `GAMMA` | Cannot be backtested (needs rival managers' squads). Cost check only: safe gives up ~0.7 xP, punt ~1.6 xP vs balanced. | unchanged (judgement) |
+| Level of projections | Your squads projected 51.7 vs actual 57.7; field 43.9 vs 51.3 (autosubs, bench and ownership hindsight not modelled). Both sides are low by similar amounts, so the edge is fine; absolute totals are not. | none |
+
 ## Known gaps (build order)
 1. (done: distributions and haul probability) Next: Monte Carlo rank distribution from these.
 2. (done: risk modes) Next: tune gamma against what actually moves rank, and a Monte Carlo rank distribution.

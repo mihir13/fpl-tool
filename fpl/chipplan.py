@@ -18,6 +18,9 @@ from . import chips as chipmod, optimiser, rank, rules, valuation
 
 SURGE = (1.5, 2.5, 4.0)       # hazard multiplier in the last three gameweeks before the half's chips expire (assumption)
 MAX_HAZARD = 0.6
+# Triple Captain play rate follows how good the best captain looks (GW4-12: correlation 0.76 between the week's top projected
+# points and the rate; slope 1.3 per point, 0.8 without the one extreme week; n=9, so the conservative figure is used).
+TC_SLOPE, TC_REF = 0.8, 5.8
 FUTURE_DISCOUNT = 0.85        # a better week later is uncertain (fixtures, injuries, form move)
 FIELD_CHIPS = ("freehit", "bboost", "3xc")   # a Wildcard rebuilds a squad for good; no clean week-specific field effect
 
@@ -86,7 +89,7 @@ def gw_shape(fixtures: list[dict], gws: list[int]) -> dict[int, dict]:
 EVENT_BOOST = 8.0   # assumption: with every club doubling, ~9x as many managers play Bench Boost / Triple Captain; same for Free Hit in blanks
 
 
-def field_use(boot, half: int, gws: list[int], half_end: int, shape: dict | None = None) -> dict:
+def field_use(boot, half: int, gws: list[int], half_end: int, shape: dict | None = None, top_xp: dict | None = None) -> dict:
     """Per chip: share already used this half, how fast the rest are playing it, and the expected share of ALL managers per gameweek."""
     N = int(boot.get("total_players") or 10_000_000)
     start = 1 if half == 1 else rules.SECOND_HALF_STARTS_GW
@@ -109,6 +112,8 @@ def field_use(boot, half: int, gws: list[int], half_end: int, shape: dict | None
             sh = (shape or {}).get(g, {})
             ev = (sh.get("doubles", 0) if c in ("bboost", "3xc") else (sh.get("doubles", 0) + sh.get("blanks", 0)) if c == "freehit" else 0)
             boost = 1 + EVENT_BOOST * ev / 20
+            if c == "3xc" and top_xp and g in top_xp:
+                boost *= float(np.exp(np.clip(TC_SLOPE * (top_xp[g] - TC_REF), -1.0, 1.2)))
             h = min(MAX_HAZARD, base * boost * (SURGE[k] if 0 <= k < len(SURGE) else 1.0)) if g <= half_end else 0.0
             rate[g] = round(r * h, 4)
             r *= (1 - h)
@@ -139,7 +144,8 @@ def plan(players, scores, boot, avail, picks0, bank0, gw, value, horizon: int = 
     gws = list(range(gw, half_end + 1))
     tl, sols = timeline(players, scores, avail, picks0, bank0, gw, half_end, horizon, value)
     shape = gw_shape(fixtures or [], gws)
-    fu = field_use(boot, half, gws, half_end, shape)
+    top = {g: max((sc.by_gw.get(g, 0.0) for sc in scores.values()), default=0.0) for g in gws}
+    fu = field_use(boot, half, gws, half_end, shape, top)
     fg = field_gain(players, scores, boot, bank0, gws, avail)
     rows, rel = [], {}
     for c in avail:

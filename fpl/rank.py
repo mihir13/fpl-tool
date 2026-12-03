@@ -27,6 +27,9 @@ ND = NormalDist()
 VAR_A, VAR_B = 1.85, 2.49          # per-player per-gameweek variance of points = A + B * expected points (backtest fit)
 START_SHARE = 0.85                 # share of a manager's owners who have the player in their XI
 FALLBACK_SD = 62.0
+# Calibration (GW4-12, your squads): projected edge over the field averaged +7.8/GW, realised +6.3/GW (ratio 0.81, n=9, noisy).
+# Forecast edge is shrunk by this factor; it never changes the order of options, only the expected-rank level.
+EDGE_SHRINK = 0.8
 
 
 def pvar(score, g: int) -> float:
@@ -127,11 +130,13 @@ def diagnostics(boot, scores, squad_ids: list[int], field: Field, gws: list[int]
     diffs = sorted(((scores[p].by_gw.get(h, 0.0) * (1 - o[p]), p) for p in o if p in scores and o[p] < 0.08
                     and players[p].get("status") == "a" and scores[p].p_play > 0.8), reverse=True)[:6]
     nm = lambda p: players[p]["web_name"]
+    edge_raw = edge_total
+    edge_total *= EDGE_SHRINK
     exp_total = field.total + edge_total
     return {"field": {"players": field.N, "mean_total": round(field.mean), "sd": round(field.sd, 1), "your_total": field.total,
                       "your_rank": field.rank, "percentile": round(100 * (1 - field.rank / field.N), 1) if field.rank else None,
                       "ranks_per_point": round(field.ranks_per_point), "hit_cost_ranks": round(4 * field.ranks_per_point)},
-            "edge": rows, "edge_total": round(edge_total, 1), "relative_sd": round(math.sqrt(var), 1),
+            "edge": rows, "edge_total": round(edge_total, 1), "edge_raw": round(edge_raw, 1), "relative_sd": round(math.sqrt(var), 1),
             "expected_rank_if_edge_holds": round(field.rank_at(exp_total, var)),
             "template_holes": [{"name": nm(p), "ownership": round(o[p] * 100, 1), "xp": round(scores[p].by_gw.get(h, 0), 1)} for _, p in holes],
             "differentials": [{"name": nm(p), "ownership": round(o[p] * 100, 1), "xp": round(scores[p].by_gw.get(h, 0), 1),
@@ -182,7 +187,7 @@ def annotate(strategies: list[dict], boot, scores, field: Field, picks0: dict, b
     In a risk mode the order follows the mode's own score ("score"), so a safe list and a punt list can differ."""
     o = own(boot)
     fld = scale * sum(o[p] * scores[p].by_gw.get(g, 0.0) for g in gws for p in o if p in scores)
-    base_edge = base_val - fld
+    base_edge = EDGE_SHRINK * (base_val - fld)
     ref = ref_mode = None
     for s in strategies:
         ids = (set(picks0) - {m["out"] for m in s["moves"]}) | {m["in"] for m in s["moves"]}

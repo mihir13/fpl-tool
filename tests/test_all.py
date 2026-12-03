@@ -747,3 +747,13 @@ def test_chip_schedule_uses_distinct_weeks_and_relative_never_exceeds_own(world)
     for c in out["chips"]:
         for g, rel in c["relative"].items():
             assert rel <= c["my_gain"][g] + 1e-9
+
+
+def test_calibration_hooks(world):
+    from fpl import chipplan, rank, rules
+    ev = [{"id": i, "finished": i <= 10, "chip_plays": [{"chip_name": c, "num_played": 100_000} for c in rules.CHIPS]} for i in range(1, 21)]
+    b = {"total_players": 10_000_000, "events": ev}
+    flat = chipplan.field_use(b, 1, [15, 16], 19)["3xc"]["play_rate"]
+    tilt = chipplan.field_use(b, 1, [15, 16], 19, None, {15: 7.5, 16: 4.0})["3xc"]["play_rate"]
+    assert tilt[15] > flat[15] > tilt[16]          # a standout captain pulls managers in; a weak week pushes them out
+    assert 0 < rank.EDGE_SHRINK < 1
