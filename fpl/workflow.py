@@ -104,6 +104,15 @@ def plan(conn_data, client, team_id: int, gw: int, transfers: list[dict], chips:
     key = (team_id, gw, ready_gw, json.dumps([transfers, chips], sort_keys=True), recommend.projections_at())
     if key in _PLAN:
         return _PLAN[key]
+    disk = None
+    if recommend.PROJ["hold"]:       # real app: scores are saved next to the projections they came from
+        d, disk, pk = recommend._disk(("wf",) + key)
+        try:
+            if disk.exists():
+                _PLAN[key] = pk.loads(disk.read_bytes())
+                return _PLAN[key]
+        except Exception:
+            pass
     players = {e["id"]: e for e in boot["elements"]}
     scores = recommend.score_players(boot, fixtures, summaries, ready_gw, nxt, 38 - nxt + 1)
     squad = load_squad(client, team_id, boot)
@@ -124,9 +133,17 @@ def plan(conn_data, client, team_id: int, gw: int, transfers: list[dict], chips:
                   sum(_xp(players, scores, ids_b, g) for g in horizon), sum(_xp(players, scores, ids_a, g) for g in horizon))
     S = lambda ids: score_team(players, scores, ids, gw, horizon, ideal_gw, ideal_h, ideal_ids)
     b, a = S(ids_b), S(ids_a)
-    out = {"gw": gw, "ideal_xp": round(ideal_gw, 1), "before": b, "after": a, "ledger": ledger[gw - nxt],
+    out = {"proj_at": recommend.projections_at(), "gw": gw, "ideal_xp": round(ideal_gw, 1), "before": b, "after": a, "ledger": ledger[gw - nxt],
            "changed": ids_a != ids_b and set(ids_a) != set(ids_b)}
     if len(_PLAN) > 32:
         _PLAN.clear()
     _PLAN[key] = out
+    if disk is not None:
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            tmp = disk.with_suffix(".tmp")
+            tmp.write_bytes(pk.dumps(out))
+            tmp.replace(disk)
+        except OSError:
+            pass
     return out

@@ -101,6 +101,7 @@ async function openPlayer(id){
   <p style="margin:6px 0">Projected <b>${p.xp1.toFixed(1)}</b> next GW · <b>${p.xp5.toFixed(1)}</b> over five · form ${p.form}</p>
   ${p.news?`<p style="color:var(--warn);margin:6px 0">${esc(p.news)}</p>`:""}${p.mine?"":`<p style="margin:8px 0"><button class="btn pri" id="addplan" data-id="${p.id}">Add to plan (transfer in)</button></p>`}<div id="hist" class="mut" style="margin-top:8px">Loading price history…</div>`);
   $("dlg").showModal();
+  fetch(`/api/explain/${id}`).then(r=>r.ok?r.json():null).then(e=>{if(e&&$("dlg").open){const d=document.createElement("div");d.innerHTML=`<h4 style="margin:12px 0 0;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px">Why this projection (GW${e.gw})</h4>`+FPL.why(e);$("dlg").querySelector(".mb").append(d)}}).catch(()=>{});
   try{const r=await fetch(`/api/prices/history?element=${id}`);const h=await r.json();const g=h.by_gw;
     const cs=g.map(x=>x.cost),lo=Math.min(...cs)-.1,hi=Math.max(...cs)+.1,W=400,H=130,L=34,R=8,T=10,B=22;
     const X=i=>L+i*(W-L-R)/Math.max(g.length-1,1),Y=c=>T+(hi-c)/(hi-lo||1)*(H-T-B);

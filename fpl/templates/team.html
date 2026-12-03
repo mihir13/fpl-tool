@@ -46,6 +46,7 @@ table.pt{width:100%;border-collapse:collapse}table.pt td,table.pt th{padding:4px
 .score{display:flex;gap:14px;align-items:center;padding:12px 16px;margin-bottom:10px;flex-wrap:wrap}
 .ring{--p:0;width:64px;height:64px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;background:conic-gradient(var(--c,var(--acc)) calc(var(--p)*1%),var(--line) 0)}
 .ring i{font-style:normal;width:48px;height:48px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:20px;font-weight:800}
+.ring.skel{background:var(--line);animation:pulse 1.2s ease-in-out infinite}.ring.skel i{color:var(--mut)}@keyframes pulse{50%{opacity:.5}}
 .gaps{font-size:12px;display:grid;gap:2px}.gaps b:first-child{color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
 .ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}.ctl .sp{flex:1}
 </style></head><body>
@@ -93,7 +94,7 @@ function renderScore(){
   const el=$("score");
   if(!data||data.mode!=="projected"){el.innerHTML="";return}
   const hint=`<span class="mut">${STEPTXT[TAB]}</span>`;
-  if(!SC){el.innerHTML=`<div class="card score"><div>${hint}</div><span class="mut">Scoring…</span></div>`;return}
+  if(!SC){el.innerHTML=`<div class="card score"><div class="ring skel"><i>…</i></div><div style="flex:1;min-width:0"><b style="font-size:16px">Team score</b><div class="mut" style="font-size:13px">Comparing your best XI with the highest-scoring squad your budget allows. Done once per projection run, then saved.</div>${hint}</div></div>`;return}
   const x=TAB==="final"?SC.after:SC.before,gaps=(TAB==="suggest"?SC.before:x).gaps;
   const delta=SC.after.total-SC.before.total;
   el.innerHTML=`<div class="card score">${ring(x.total)}<div style="flex:1;min-width:0"><b style="font-size:16px">Team score ${x.total}/100</b>
@@ -101,8 +102,13 @@ function renderScore(){
    <div class="mut" style="font-size:13px">Projects ${x.xp_next} pts vs ${SC.ideal_xp} for the best possible team · next 5 GWs ${x.outlook}/100</div>${hint}</div>
    ${gaps.length?`<div class="gaps"><b>Biggest gaps</b>${gaps.slice(0,3).map(g=>`<div>${esc(g.out_name)} → ${esc(g.in_name)} <b class="pos">+${g.gap}</b></div>`).join("")}</div>`:""}</div>`}
 async function loadScore(){
-  SC=null;renderScore();if(!data||data.mode!=="projected")return;const g=data.gw,k=JSON.stringify(P);
-  try{const r=await post("/api/workflow",{gw:g,transfers:P.transfers,chips:P.chips});if(g===gw&&k===JSON.stringify(P)){SC=r;renderScore()}}catch(e){}}
+  if(!data||data.mode!=="projected"){SC=null;renderScore();return}
+  const g=data.gw,k=JSON.stringify(P),ck=`fpl-sc:${g}:${k}`;
+  let c=null;try{c=JSON.parse(localStorage.getItem(ck)||"null")}catch(e){}
+  SC=c;renderScore();                                 // last known score shows immediately
+  try{const r=await post("/api/workflow",{gw:g,transfers:P.transfers,chips:P.chips});
+    if(g===gw&&k===JSON.stringify(P)){SC=r;renderScore()}
+    try{Object.keys(localStorage).filter(x=>x.startsWith("fpl-sc:")&&x!==ck).slice(20).forEach(x=>localStorage.removeItem(x));localStorage.setItem(ck,JSON.stringify(r))}catch(e){}}catch(e){}}
 const pfl=f=>f&&f.dir?` <span class="pf ${f.dir}" title="${f.dir==='rise'?'Price rise':'Price fall'} ${f.eta===0?'expected next window':'within '+(f.eta+1)+' windows'}">${f.dir==='rise'?'▲':'▼'}</span>`:"";
 const fxChips=p=>(p.fixtures||[]).map(f=>{const[c,t]=FDR[f.fdr]||FDR[3];return `<span style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})</span>`}).join("")||`<span style="background:#444;color:#ddd">–</span>`;
 
@@ -136,7 +142,9 @@ function open(id){
   ${p.starter!==undefined&&data.mode==="projected"?`<p><button class="btn pri" id="tout" data-id="${p.id}">Transfer out for GW${data.gw}…</button></p>`:""}
   ${st?`<p class="mut">${esc(st)}</p>`:""}${p.news?`<p style="color:var(--warn)">${esc(p.news)}</p>`:""}
   <div class="fxl">${p.fixtures.map(f=>{const[c,t]=FDR[f.fdr]||FDR[3];return `<span style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})${f.score?" "+f.score:""}</span>`}).join("")||'<span class="mut">Blank gameweek</span>'}</div></div>`;
-  $("dlg").showModal()}
+  $("dlg").showModal();
+  if(data.mode==="projected"){const box=document.createElement("div");box.id="whybox";box.innerHTML='<p class="mut">Loading projection breakdown…</p>';$("dlg").querySelector(".mb").append(box);
+    fetch(`/api/explain/${p.id}?gw=${data.gw}`).then(r=>r.json()).then(e=>{box.innerHTML=`<h4 style="margin:12px 0 0;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px">Why this projection</h4>`+FPL.why(e)}).catch(()=>box.remove())}}
 
 function render(){
   const d=data,mode=d.mode;

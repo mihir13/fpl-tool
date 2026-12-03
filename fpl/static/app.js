@@ -155,5 +155,13 @@
     ${cell("Overall rank",s.overall_rank?.toLocaleString()??"–",arrow(mv(s.prev_overall_rank,s.overall_rank)))}
     ${cell("GW rank",s.rank?.toLocaleString()??"–",arrow(mv(s.prev_rank,s.rank)))}</div>`;
   }
-  window.FPL={statsBar,stats,esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr,proj,pcard,pitch,recalcBtn,FD,ticker,modalHTML};
+  // "why does he project X?" - points by source and the match inputs behind them
+  const WHY={appearance:"Appearance",goals:"Goals",assists:"Assists",clean_sheet:"Clean sheet",goals_conceded:"Goals conceded",saves:"Saves",bonus:"Bonus",defensive_actions:"Defensive actions",cards:"Cards"};
+  function why(e){
+    if(!e.fixtures.length)return `<p class="mut">No fixture this gameweek.</p>`;
+    return e.fixtures.map(f=>{const rows=Object.entries(f.points).filter(([k,v])=>Math.abs(v)>=0.05).sort((a,b)=>b[1]-a[1]),mx=Math.max(...rows.map(r=>Math.abs(r[1])),0.1),i=f.inputs;
+      return `<div class="why"><div class="wh"><b>${esc(e.name)} ${f.home?"vs":"at"} ${esc(f.opp)}</b><span><b>${f.total.toFixed(1)}</b> xP</span></div>
+      ${rows.map(([k,v])=>`<div class="wr"><span>${WHY[k]||k}</span><span class="wb"><i class="${v<0?"neg":""}" style="width:${Math.abs(v)/mx*100}%"></i></span><b>${v>0?"+":""}${v.toFixed(2)}</b></div>`).join("")}
+      <p class="mut" style="margin:8px 0 0;font-size:12px">Starts ${Math.round(i.p_start*100)}% (~${i.exp_minutes} min)${i.available<1?` · ${Math.round(i.available*100)}% fit`:""} · expected goals: ${i.team_xg} for, ${i.opp_xg} against → <b>${Math.round(i.p_clean_sheet*100)}%</b> clean sheet. Opponent attack ${i.opp_attack}× league average${i.opp_missing>.05?`, ${Math.round(i.opp_missing*100)}% of their minutes unavailable`:""}; own defence ${i.own_defence}× (lower is tighter).</p></div>`}).join("")+(e.news?`<p style="color:var(--warn)">${esc(e.news)}</p>`:"")}
+  window.FPL={why,statsBar,stats,esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr,proj,pcard,pitch,recalcBtn,FD,ticker,modalHTML};
 })();

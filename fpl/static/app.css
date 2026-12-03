@@ -159,3 +159,6 @@ dialog.modal.wide{width:min(94vw,560px)}
 .sbar .pill.on{background:rgba(0,255,135,.14);border-color:#1f7a4a;color:var(--acc);font-weight:600}
 @media(max-width:1000px){.sbar{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sbar .pts>b{font-size:42px;font-weight:800;letter-spacing:-1px;line-height:1.05;color:var(--acc)}.sbar .main.low .pts>b{color:var(--bad)}
+.why{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.wh{display:flex;justify-content:space-between;margin-bottom:6px}
+.wr{display:grid;grid-template-columns:120px 1fr 52px;gap:8px;align-items:center;font-size:13px;padding:1px 0}.wr b{text-align:right}
+.wb{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.wb i{display:block;height:100%;background:var(--acc)}.wb i.neg{background:var(--bad)}

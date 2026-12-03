@@ -35,6 +35,8 @@ class Params:
     cs_scale: float = 1.0             # multiplier on opponent expected goals for clean-sheet odds
     attack_ratio_power: float = 1.0   # how strongly opponent weakness scales attacking returns
     minutes_prior_weight: float = 1.0
+    half_life_team: float = 8.0       # GWs: how fast old matches fade for team attack/defence strength
+    opp_adjust: bool = True           # rate teams against the quality of opposition they actually faced
 
 
 @dataclass
@@ -62,6 +64,19 @@ def _pois_cs_and_gc(lam: float) -> tuple[float, float]:
     return p0, e
 
 
+def _missing_share(boot) -> dict[int, float]:
+    """Share of each club's minutes held by players flagged out or <=50% to play (from FPL news)."""
+    tot: dict[int, float] = {}
+    out: dict[int, float] = {}
+    for e in boot["elements"]:
+        m = e.get("minutes") or 0
+        tot[e["team"]] = tot.get(e["team"], 0) + m
+        chance = e.get("chance_of_playing_next_round")
+        if e.get("status") in ("i", "s", "u") or (chance is not None and chance <= 50):
+            out[e["team"]] = out.get(e["team"], 0) + m
+    return {t: out.get(t, 0) / tot[t] for t in tot if tot[t]}
+
+
 class Context:
     """Everything derived once per (as_of, data) pair: team strengths, venue factors, position priors."""
 
@@ -81,6 +96,7 @@ class Context:
         self.past = {int(pid): s.get("history_past", []) for pid, s in summaries.items() if int(pid) in self.players}
         self._team_strength(fixtures, fx_by_id)
         self._position_priors()
+        self.missing = _missing_share(boot)
 
     # -- team strength --------------------------------------------------
     def _team_strength(self, fixtures, fx_by_id):
@@ -101,8 +117,8 @@ class Context:
             hx, ax = xg.get((f["id"], True)), xg.get((f["id"], False))
             hF = f["team_h_score"] if hx is None else bl * f["team_h_score"] + (1 - bl) * hx
             aF = f["team_a_score"] if ax is None else bl * f["team_a_score"] + (1 - bl) * ax
-            games.setdefault(f["team_h"], []).append((f["event"], hF, aF, True))
-            games.setdefault(f["team_a"], []).append((f["event"], aF, hF, False))
+            games.setdefault(f["team_h"], []).append((f["event"], hF, aF, True, f["team_a"]))
+            games.setdefault(f["team_a"], []).append((f["event"], aF, hF, False, f["team_h"]))
         allF = [g[1] for gs in games.values() for g in gs]
         self.avg = (sum(allF) / len(allF)) if allF else 1.35
         home = [g[1] for gs in games.values() for g in gs if g[3]]
@@ -111,12 +127,28 @@ class Context:
         self.away_fac = (sum(away) / len(away) / self.avg) if away else 0.9
         self.att: dict[int, float] = {}
         self.dfn: dict[int, float] = {}
-        K = self.p.team_k
+        K, hl = self.p.team_k, self.p.half_life_team
         for t, gs in games.items():
-            ws = [_w(self.as_of, g[0], 12.0) for g in gs]
+            ws = [_w(self.as_of, g[0], hl) for g in gs]
             sw = sum(ws)
             self.att[t] = ((sum(w * g[1] for w, g in zip(ws, gs)) + K * self.avg) / (sw + K)) / self.avg
             self.dfn[t] = ((sum(w * g[2] for w, g in zip(ws, gs)) + K * self.avg) / (sw + K)) / self.avg
+        if self.p.opp_adjust and games:
+            # a defence that faced weak attacks looks better than it is: refit each side against its opponents' strength
+            for _ in range(10):
+                na, nd = {}, {}
+                for t, gs in games.items():
+                    ws = [_w(self.as_of, g[0], hl) for g in gs]
+                    ven = [self.home_fac if g[3] else self.away_fac for g in gs]
+                    ven_o = [self.away_fac if g[3] else self.home_fac for g in gs]
+                    num_a = sum(w * g[1] for w, g in zip(ws, gs)) + K * self.avg
+                    den_a = sum(w * self.avg * self.dfn.get(g[4], 1.0) * v for w, g, v in zip(ws, gs, ven)) + K * self.avg
+                    num_d = sum(w * g[2] for w, g in zip(ws, gs)) + K * self.avg
+                    den_d = sum(w * self.avg * self.att.get(g[4], 1.0) * v for w, g, v in zip(ws, gs, ven_o)) + K * self.avg
+                    na[t], nd[t] = num_a / den_a, num_d / den_d
+                ma, md = sum(na.values()) / len(na), sum(nd.values()) / len(nd)
+                self.att = {t: v / ma for t, v in na.items()}
+                self.dfn = {t: v / md for t, v in nd.items()}
 
     def venue(self, home: bool) -> float:
         return self.home_fac if home else self.away_fac
@@ -213,26 +245,32 @@ class PlayerModel:
             self.dc = 0.0
         self.has_rows = bool(rows)
 
-    def fixture_points(self, ctx: Context, pos: int, team: int, opp: int, home: bool) -> float:
+    def fixture_components(self, ctx: Context, pos: int, team: int, opp: int, home: bool, k: int | None = None) -> dict:
+        """Expected FPL points for one fixture, split into where they come from (they sum to fixture_points)."""
         sc, p = ctx.sc, ctx.p
         key = POS_KEY[pos]
-        lam_for = ctx.avg * ctx.att.get(team, 1.0) * ctx.dfn.get(opp, 1.0) * ctx.venue(home)
-        lam_opp = ctx.avg * ctx.att.get(opp, 1.0) * ctx.dfn.get(team, 1.0) * ctx.venue(not home) * p.cs_scale
-        ratio_att = (ctx.dfn.get(opp, 1.0) * ctx.venue(home)) ** p.attack_ratio_power
+        miss = getattr(ctx, "missing", {}) if k == 0 else {}      # news flags describe the next round only
+        lam_for = ctx.avg * ctx.att.get(team, 1.0) * ctx.dfn.get(opp, 1.0) * ctx.venue(home) * (1 - 0.5 * miss.get(team, 0.0))
+        lam_opp = ctx.avg * ctx.att.get(opp, 1.0) * ctx.dfn.get(team, 1.0) * ctx.venue(not home) * p.cs_scale * (1 - 0.5 * miss.get(opp, 0.0))
+        ratio_att = (ctx.dfn.get(opp, 1.0) * ctx.venue(home) * (1 - 0.5 * miss.get(team, 0.0))) ** p.attack_ratio_power
         f90 = self.exp_min / 90
-        pts = sc["long_play"] * self.p60 + sc["short_play"] * self.p_sub
-        pts += sc["goals_scored"][key] * self.g90 * f90 * ratio_att
-        pts += sc["assists"] * self.a90 * f90 * ratio_att
         p0, e_half = _pois_cs_and_gc(lam_opp)
-        pts += sc["clean_sheets"][key] * self.p60 * p0
-        pts += sc["goals_conceded"][key] * e_half * f90
+        c = {"appearance": sc["long_play"] * self.p60 + sc["short_play"] * self.p_sub,
+             "goals": sc["goals_scored"][key] * self.g90 * f90 * ratio_att,
+             "assists": sc["assists"] * self.a90 * f90 * ratio_att,
+             "clean_sheet": sc["clean_sheets"][key] * self.p60 * p0,
+             "goals_conceded": sc["goals_conceded"][key] * e_half * f90,
+             "saves": 0.0,
+             "bonus": self.bonus90 * f90 * (0.5 + 0.5 * ratio_att),
+             "defensive_actions": sc["defensive_contribution"][key] * self.dc * self.p60,
+             "cards": sc["yellow_cards"] * self.yel90 * f90 + sc["red_cards"] * 0.012 * f90}
         if pos == 1:
-            opp_scale = (ctx.att.get(opp, 1.0) * ctx.venue(not home))
-            pts += sc["saves"] * self.saves90 * f90 * opp_scale / 3
-        pts += self.bonus90 * f90 * (0.5 + 0.5 * ratio_att)
-        pts += sc["defensive_contribution"][key] * self.dc * self.p60
-        pts += sc["yellow_cards"] * self.yel90 * f90 + sc["red_cards"] * 0.012 * f90
-        return pts
+            c["saves"] = sc["saves"] * self.saves90 * f90 * (ctx.att.get(opp, 1.0) * ctx.venue(not home)) / 3
+        c["_inputs"] = {"team_xg": lam_for, "opp_xg": lam_opp, "p_clean_sheet": p0, "p_start": self.p60, "exp_minutes": self.exp_min}
+        return c
+
+    def fixture_points(self, ctx: Context, pos: int, team: int, opp: int, home: bool, k: int | None = None) -> float:
+        return sum(v for n, v in self.fixture_components(ctx, pos, team, opp, home, k).items() if n != "_inputs")
 
 
 def availability_factors(el: dict, k: int) -> tuple[float, str]:
@@ -248,6 +286,33 @@ def availability_factors(el: dict, k: int) -> tuple[float, str]:
     if status in ("i", "s"):
         return (0.0 if k < (1 if status == "s" else 2) else 0.5 if status == "i" and k < 4 else 1.0), news or f"status {status}"
     return 1.0, ""
+
+
+def explain(boot, fixtures, summaries, as_of: int, pid: int, gw: int, params: Params | None = None) -> dict:
+    """Why a player projects what he does in one gameweek: points by source plus the inputs behind them."""
+    ctx = Context(boot, fixtures, summaries, as_of, params or Params())
+    el = ctx.players[pid]
+    teams = {t["id"]: t["short_name"] for t in boot["teams"]}
+    pm = PlayerModel(ctx, pid)
+    k = max(gw - as_of, 0)
+    av, note = availability_factors(el, k)
+    out = []
+    for f in fixtures:
+        if f.get("event") != gw or el["team"] not in (f["team_h"], f["team_a"]):
+            continue
+        home = f["team_h"] == el["team"]
+        opp = f["team_a"] if home else f["team_h"]
+        c = pm.fixture_components(ctx, el["element_type"], el["team"], opp, home, k)
+        inp = c.pop("_inputs")
+        out.append({"opp": teams[opp], "home": home, "points": {n: round(v * av, 2) for n, v in c.items()},
+                    "total": round(sum(c.values()) * av, 2),
+                    "inputs": {"team_xg": round(inp["team_xg"], 2), "opp_xg": round(inp["opp_xg"], 2),
+                               "p_clean_sheet": round(inp["p_clean_sheet"], 3), "p_start": round(inp["p_start"], 2),
+                               "exp_minutes": round(inp["exp_minutes"]), "available": round(av, 2),
+                               "opp_missing": round(ctx.missing.get(opp, 0.0), 3),
+                               "opp_attack": round(ctx.att.get(opp, 1.0), 2), "own_defence": round(ctx.dfn.get(el["team"], 1.0), 2),
+                               "opp_form": None}})
+    return {"id": pid, "name": el["web_name"], "gw": gw, "news": note, "fixtures": out}
 
 
 def predict(boot: dict, fixtures: list[dict], summaries: dict, gws: list[int], as_of: int,
@@ -268,7 +333,7 @@ def predict(boot: dict, fixtures: list[dict], summaries: dict, gws: list[int], a
         by_gw, p_first, note = {}, 1.0, ""
         for k, g in enumerate(gws):
             fl = fx_by_gw[g].get(el["team"], [])
-            pts = sum(pm.fixture_points(ctx, el["element_type"], el["team"], opp, home) for opp, home in fl)
+            pts = sum(pm.fixture_points(ctx, el["element_type"], el["team"], opp, home, k) for opp, home in fl)
             if use_news:
                 av, nt = availability_factors(el, k)
                 pts *= av

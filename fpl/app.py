@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, Response, JSONResponse, RedirectResp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import imgcache, recommend, transfers as transfersmod, config, db, home, ingest, media, live, news, pitch, players, squad as squadmod, planner, prices, service, strategy, ticker, workflow
+from . import model, imgcache, recommend, transfers as transfersmod, config, db, home, ingest, media, live, news, pitch, players, squad as squadmod, planner, prices, service, strategy, ticker, workflow
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -36,6 +36,11 @@ def create_app(conn=None, client=None) -> FastAPI:
             if tid:
                 d = home.build(service.load_ingested(app.state.conn), app.state.client, int(tid),
                                last_ingest=db.get_meta(app.state.conn, "last_ingest"), light=True)
+                try:                                               # the Team page's score for the next GW, saved for instant loads
+                    nxt = d["next_gw"]
+                    workflow.plan(service.load_ingested(app.state.conn), app.state.client, int(tid), nxt, [], [])
+                except Exception:
+                    log.info("score prewarm skipped", exc_info=True)
                 m = json.loads(media.meta_json(app.state.conn))
                 for p in d.get("lineup", []):                       # warm the image cache for your squad + all badges
                     imgcache.get("p", (m["p"].get(str(p["id"])) or [""])[0])
@@ -222,6 +227,19 @@ def create_app(conn=None, client=None) -> FastAPI:
     @app.get("/api/strategies")
     def api_strategies(gw: int | None = None, horizon: int = 5, team_id: str | None = None):
         return pitch_call(strategy.build, team_id, gw, None, None, horizon)
+
+    @app.get("/api/explain/{pid}")
+    def api_explain(pid: int, gw: int | None = None):
+        try:
+            boot, fixtures, summaries, ready = service.load_ingested(app.state.conn)
+        except service.NoDataError as e:
+            raise HTTPException(503, str(e))
+        from .squad import gw_context
+        _cur, nxt = gw_context(boot["events"])
+        gw = gw or nxt
+        if pid not in {e["id"] for e in boot["elements"]} or not nxt <= gw <= 38:
+            raise HTTPException(400, f"unknown player or gameweek (GW{nxt}-38)")
+        return model.explain(boot, fixtures, summaries, nxt, pid, gw)
 
     @app.post("/api/workflow")
     def api_workflow(body: dict = Body(...), team_id: str | None = None):

@@ -594,3 +594,15 @@ def test_model_difficulty_is_symmetric_and_bounded():
     strong, weak = difficulty.match(ctx, tt, 1, 2, True), difficulty.match(ctx, tt, 2, 1, False)
     assert strong["mdr"] < weak["mdr"] and 1 <= strong["mdr"] <= 5 and 1 <= weak["mdr"] <= 5
     assert strong["xgf"] > strong["xga"]
+
+
+def test_explain_components_sum_to_projection(world):
+    from fpl import model
+    boot, fx = world["boot"], world["fx"]
+    summ = {}
+    pid = boot["elements"][10]["id"]
+    ex = model.explain(boot, fx, summ, 14, pid, 14)
+    pred = model.predict(boot, fx, summ, [14], as_of=14)[pid]
+    assert ex["fixtures"] and abs(sum(f["total"] for f in ex["fixtures"]) - pred.total) < 0.05
+    f0 = ex["fixtures"][0]
+    assert 0 <= f0["inputs"]["p_clean_sheet"] <= 1 and abs(sum(f0["points"].values()) - f0["total"]) < 0.05
