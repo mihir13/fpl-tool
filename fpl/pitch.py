@@ -7,7 +7,7 @@ projected gw > current: the current squad (plus transfers already made), best le
 """
 from __future__ import annotations
 
-from . import chips as chipmod, planner, prices, recommend, rules
+from . import cards as ycards, chips as chipmod, planner, prices, recommend, rules
 from .squad import gw_context, load_squad
 
 POS = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
@@ -86,7 +86,7 @@ def _stats_for(summary: dict | None, gw: int) -> dict:
     if not rows:
         return {"pts": None, "minutes": None, "stats": {}}
     keys = ("goals_scored", "assists", "clean_sheets", "bonus", "yellow_cards", "red_cards",
-            "saves", "own_goals", "penalties_missed", "defensive_contribution")
+            "saves", "own_goals", "penalties_missed", "penalties_saved", "goals_conceded", "defensive_contribution")
     stats = {k: sum(r.get(k) or 0 for r in rows) for k in keys}
     return {"pts": sum(r["total_points"] for r in rows), "minutes": sum(r["minutes"] for r in rows),
             "stats": {k: v for k, v in stats.items() if v}}
@@ -107,6 +107,7 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
     hrows = {r["event"]: r for r in hist["current"]}
     chips_by_gw = {c["event"]: c["name"] for c in hist.get("chips", [])}
     tf = team_fixtures(fixtures, teams, gw)
+    played = ycards.played(fixtures)
 
     def summary(pid):
         return summaries.get(str(pid)) or summaries.get(pid)
@@ -119,7 +120,7 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
                 "fixtures": tf.get(p["team"], []), "status": p.get("status", "a"),
                 "chance": p.get("chance_of_playing_next_round"), "news": news,
                 "form": float(p.get("form") or 0), "selected": p.get("selected_by_percent"),
-                "price_flag": _pflag(p), **extra}
+                "price_flag": _pflag(p), **ycards.of(p, played), **extra}
 
     squad = load_squad(client, team_id, boot)
     base = {"bank_now": squad.bank / 10, "free_transfers_now": squad.free_transfers, "gw": gw, "current_gw": cur, "next_gw": nxt, "gws": gw_list(boot, hrows),
@@ -279,7 +280,7 @@ def candidates(conn_data, client, team_id: int, gw: int, transfers: list[dict], 
                     "team_code": p.get("team_code", p["team"]), "price": p["now_cost"] / 10,
                     "xp_gw": round(sc.by_gw.get(gw, 0), 2), "xp_5": round(xp5, 1), "form": float(p.get("form") or 0),
                     "selected": p.get("selected_by_percent"), "chance": p.get("chance_of_playing_next_round"),
-                    "news": p.get("news") or "", "price_flag": _pflag(p),
+                    "news": p.get("news") or "", "price_flag": _pflag(p), **ycards.of(p, ycards.played(fixtures)),
                     "fixtures": [[f["opp"], f["home"], f["fdr"]] for g in fx for f in fx[g].get(p["team"], [])]})
     out.sort(key=lambda r: -r["xp_5"])
     cur_out = scores[out_id]

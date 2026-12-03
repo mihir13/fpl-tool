@@ -31,6 +31,9 @@ a.tile{text-decoration:none;color:inherit;display:block}a.tile:hover{filter:brig
 .teamcard .pitchwrap{padding:12px}
 .okrow{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:4px 6px;font-size:13px}.okrow b{font-weight:600}
 .faces{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
+.card.step.mvs{grid-template-columns:minmax(0,1fr)}.card.step.mvs .btn{box-sizing:border-box;width:100%;text-align:center;margin-top:6px}.card.step.mvs .pill{justify-self:start}
+.chips2{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}.chip{font-size:12px;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}.chip b{color:var(--fg)}.chip.g{border-color:#1f7a4a;background:rgba(0,255,135,.12)}.chip.g b{color:var(--acc)}.chip.r{border-color:#a3263f;color:#ff7d92;background:rgba(255,92,122,.1)}
+.mv{display:grid;grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr) auto;align-items:center;gap:8px;background:var(--card2);border-radius:12px;padding:8px 12px;margin-top:6px}.mv .arr{color:var(--mut);text-align:center}.mv .px{font-size:12px;color:var(--mut)}
 .swap{display:flex;align-items:center;gap:10px;background:var(--card2);border-radius:12px;padding:8px 12px;margin-top:8px}
 .swap .arr{color:var(--mut);font-size:18px}
 .rhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px}.rhead b{font-size:16px;flex:1}
@@ -57,7 +60,7 @@ let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
 const $=id=>document.getElementById(id),esc=FPL.esc,AV=FPL.av;
 const LABEL={todo:"To do",watch:"Watch",ok:"All good"};
 const CHIPS=[["wildcard","🃏","Wildcard"],["freehit","⚡","Free Hit"],["bboost","🪑","Bench Boost"],["3xc","👑","Triple Captain"]];
-let D=null;
+let D=null,PGW=null;
 function applySteps(gw,list){
   const P={transfers:[],chips:[]};
   try{Object.assign(P,JSON.parse(localStorage.getItem("fpl-plan2")||"{}"))}catch(e){}
@@ -70,24 +73,29 @@ function stepCard(s,d){
   if(s.status==="ok")return `<div class="okrow"><span class="mut">✓</span><b>${esc(s.title)}</b><span class="mut">${esc(s.detail||"")}</span></div>`;
   const act=s.apply?`<button class="btn pri" data-apply="${s.id}">Apply in Team</button>`:(s.cta?`<a class="btn" href="${s.cta.href}">${esc(s.cta.label)}</a>`:"");
   let extra="";
-  if(s.moves)extra=s.moves.map(m=>`<div class="swap"><div class="who">${AV(m.out,"s")}<div><b>${esc(m.out_name)}</b><span class="mut">out</span></div></div><span class="arr">→</span><div class="who">${AV(m.in,"s")}<div><b>${esc(m.in_name)}</b><span class="mut">in · £${m.price.toFixed(1)}m</span></div></div></div>`).join("");
+  if(s.moves){
+    const st=s.stats||{net:0,hit:0},sg=v=>(v>=0?"+":"−")+Math.abs(v).toFixed(1),ch=[];
+    if(s.stats)ch.push(`<span class="chip g"><b>${sg(st.net)}</b> pts net</span>`);
+    if(st.hit)ch.push(`<span class="chip r">−${st.hit} hit</span>`);
+    if(st.places>0)ch.push(`<span class="chip"><b>~${st.places>=1000?Math.round(st.places/1000)+"k":Math.round(st.places)}</b> places</span>`);
+    extra=`<div class="chips2">${ch.join("")}</div>`+s.moves.map(m=>`<div class="mv"><div class="who">${AV(m.out,"s")}<div><b>${esc(m.out_name)}</b><span class="mut">out</span></div></div><span class="arr">→</span><div class="who">${AV(m.in,"s")}<div><b>${esc(m.in_name)}</b><span class="mut">in</span></div></div><span class="px">£${m.price.toFixed(1)}m</span></div>`).join("")}
   else if(s.players&&s.players.length&&s.id!=="chip"){
     const nm=id=>(d.lineup.find(x=>x.id===id)||{}).name||"";
     extra=`<div class="faces">${s.players.slice(0,4).map(id=>face(id,nm(id))).join("")}</div>`}
-  return `<div class="card step ${s.status}"><span class="pill ${s.status}">${LABEL[s.status]}</span><div><h3>${esc(s.title)}</h3>${s.detail?`<p>${esc(s.detail)}</p>`:""}${extra}</div><div>${act}</div></div>`;
+  return `<div class="card step ${s.status}${s.status!=="ok"?" mvs":""}"><span class="pill ${s.status}">${LABEL[s.status]}</span><div><h3>${esc(s.title)}</h3>${s.detail?`<p>${esc(s.detail)}</p>`:""}${extra}</div><div>${act}</div></div>`;
 }
 function teamCard(d){
   const L=d.live;
   const xi=L?L.xi:d.lineup.filter(p=>p.slot<=11),bench=L?L.bench:d.lineup.filter(p=>p.slot>11).sort((a,b)=>a.slot-b.slot);
-  const gwn=L?L.gw:d.next_gw,href=p=>`/players?q=${encodeURIComponent(p.name)}`;
+  const gwn=L?L.gw:d.next_gw;PGW=gwn;
   const hero=L?`<div class="lh"><div><div class="lk">GW${L.gw} · ${L.to_play?"live":"final"}${L.bonus_pending?" · provisional bonus":""}</div><div class="lp">${L.total}<small>pts</small></div></div>
     <div class="lm"><span>${L.average?`Average <b>${L.average}</b>`:""}</span><span class="mut">${L.to_play?[L.in_play?`<b style="color:var(--acc)">${L.in_play} playing now</b>`:"",L.yet_to_play?`${L.yet_to_play} yet to play`:""].filter(Boolean).join(" · "):"All players done"}</span></div>
-    <a class="btn go" href="/team#gw=${gwn}">Full breakdown →</a></div>`:`<div class="lh"><div><div class="lk">Your team</div><div class="lm"><b style="font-size:18px">GW${gwn} projected</b></div></div><a class="btn go" href="/team#gw=${gwn}">Open in Team →</a></div>`;
-  return `<div class="card teamcard">${hero}<div class="pitchwrap">${FPL.pitch(xi,bench,L?"points":"projected",{href})}</div></div>`;
+    <a class="btn go" href="/team#gw=${gwn}">Full breakdown →</a></div>`:`<div class="lh"><div><div class="lk">Your team</div><div class="lm"><b style="font-size:18px">GW${gwn} projected</b></div></div><a class="btn go" href="/transfers#gw=${gwn}">Open in Transfers →</a></div>`;
+  return `<div class="card teamcard">${hero}<div class="pitchwrap">${FPL.pitch(xi,bench,L?"points":"projected")}</div></div>`;
 }
 function liveCard(p){
-  const href=c=>`/players?q=${encodeURIComponent(c.name)}`;
-  return `<div class="card teamcard"><div class="pitchwrap" style="padding:14px"><div class="ctl" style="display:flex;align-items:center;margin:0 0 8px"><b style="font-size:16px">Gameweek ${p.gw}</b><span style="flex:1"></span><a class="btn" href="/team#gw=${p.gw}">Full breakdown →</a></div>${FPL.pitch(p.xi,p.bench,"points",{href})}</div></div>`;
+  PGW=p.gw;
+  return `<div class="card teamcard"><div class="pitchwrap" style="padding:14px"><div class="ctl" style="display:flex;align-items:center;margin:0 0 8px"><b style="font-size:16px">Gameweek ${p.gw}</b><span style="flex:1"></span><a class="btn" href="/team#gw=${p.gw}">Full breakdown →</a></div>${FPL.pitch(p.xi,p.bench,"points")}</div></div>`;
 }
 function loadLive(d){
   if(!d.live)return;
@@ -102,8 +110,8 @@ function hero(d){
   const chips=CHIPS.map(([k,i,n])=>have.includes(k)?`<div class="cb ${k==="3xc"?"c3xc":k}"><i>${i}</i>${n}</div>`:`<div class="cb used"><i>${i}</i>${n}<small>used</small></div>`).join("");
   return `<div class="ph" style="margin-bottom:10px"><h1>Gameweek ${d.next_gw}</h1><span class="sub">${esc(d.manager||"")}</span></div>
   <div class="tiles">
-   <a class="tile ${urgent?"red":"amber"}" href="/team#tab=suggest"><span class="ic">⏰</span><div class="k">Deadline</div><div class="v" id="cdv">–</div><div class="mut" style="font-size:12px">${new Date(d.deadline).toLocaleString([],{weekday:"long",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</div></a>
-   <a class="tile blue" href="/team#tab=suggest"><span class="ic">🔄</span><div class="k">Free transfers</div><div class="v">${d.free_transfers}<small> available</small></div></a>
+   <a class="tile ${urgent?"red":"amber"}" href="/transfers#tab=suggest"><span class="ic">⏰</span><div class="k">Deadline</div><div class="v" id="cdv">–</div><div class="mut" style="font-size:12px">${new Date(d.deadline).toLocaleString([],{weekday:"long",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</div></a>
+   <a class="tile blue" href="/transfers#tab=suggest"><span class="ic">🔄</span><div class="k">Free transfers</div><div class="v">${d.free_transfers}<small> available</small></div></a>
    <a class="tile green" href="/team"><span class="ic">💰</span><div class="k">In the bank</div><div class="v">£${d.bank.toFixed(1)}m</div>${d.value?`<div class="mut" style="font-size:12px">team value £${d.value.toFixed(1)}m</div>`:""}</a>
    <div class="tile chips"><div class="k">Chips available</div><div class="chipset">${chips}</div></div>
   </div>`;
@@ -118,8 +126,8 @@ function render(d){
   $("grid").innerHTML=`<div class="stack" id="teamcol">${keep??teamCard(d)}</div>`+todo;if(keep)$("teamcol").dataset.live=1;
   loadLive(d);
 }
-document.addEventListener("click",e=>{const b=e.target.closest("[data-apply]");if(!b)return;
-  const s=D.steps.find(x=>x.id===b.dataset.apply)||{apply:null};applySteps(D.next_gw,[s.apply]);location.href=`/team#gw=${D.next_gw}`});
+document.addEventListener("click",e=>{const pc=e.target.closest(".pc[data-id]");if(pc)return FPL.openPlayer(Number(pc.dataset.id),{gw:PGW,team:TEAM});const b=e.target.closest("[data-apply]");if(!b)return;
+  const s=D.steps.find(x=>x.id===b.dataset.apply)||{apply:null};applySteps(D.next_gw,[s.apply]);location.href=`/transfers#gw=${D.next_gw}`});
 const Q=TEAM?`team_id=${encodeURIComponent(TEAM)}`:"",fail=e=>{$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`};
 FPL.swr("/api/home"+(Q?"?"+Q:""),render).catch(fail);                 // current state: instant
 FPL.swr("/api/home?full=1"+(Q?"&"+Q:""),render).catch(()=>{});       // score + review checklist: fills in when ready

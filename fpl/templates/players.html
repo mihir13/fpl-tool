@@ -49,7 +49,7 @@ let PAGE=0,ALL=null,PR=null,NW=null,sort="xp5",dir=-1,TAB=(location.hash.slice(1
 const byId=id=>ALL&&ALL.players.find(p=>p.id===id);
 
 /* ---------- All players ---------- */
-const COLS=[["name","Player"],["team","Club"],["pos","Pos"],["price","£",1],["xp1","xP next",1],["xp5","xP 5 GW",1],["form","Form",1],["selected","Own %",1],["fix","Next fixtures"],["news",""]];
+const COLS=[["name","Player"],["team","Club"],["pos","Pos"],["price","£",1],["xp1","xP next",1],["xp5","xP 5 GW",1],["form","Form",1],["selected","Own %",1],["yc","🟨",1],["fix","Next fixtures"],["news",""]];
 const SK="fpl-players-f";
 function saveF(){localStorage.setItem(SK,JSON.stringify({pos:$("pos").value,team:$("team").value,maxp:$("maxp").value,mine:$("mine").checked,fit:$("fit").checked,sort,dir}))}
 function loadF(){try{const f=JSON.parse(localStorage.getItem(SK)||"{}");if(f.pos!=null)$("pos").value=f.pos;if(f.team&&ALL.teams.includes(f.team))$("team").value=f.team;if(f.maxp)$("maxp").value=f.maxp;$("mine").checked=!!f.mine;$("fit").checked=!!f.fit;if(f.sort){sort=f.sort;dir=f.dir||-1}}catch(e){}}
@@ -64,7 +64,7 @@ function renderAll(resetPage=true){
   $("pg").innerHTML=pages>1?`<button data-pg="-1" ${PAGE?"":"disabled"}>‹ Prev</button><span class="mut">Page ${PAGE+1} of ${pages} · ${PAGE*PS+1}–${Math.min(rows.length,(PAGE+1)*PS)}</span><button data-pg="1" ${PAGE<pages-1?"":"disabled"}>Next ›</button>`:"";
   $("t").innerHTML=`<tr>${COLS.map(([k,l,n])=>`<th data-k="${k}" class="${k===sort?"s":""} ${n?"num":""}">${l}${k===sort?(dir<0?" ▼":" ▲"):""}</th>`).join("")}</tr>`+
    rows.slice(PAGE*PS,(PAGE+1)*PS).map(p=>`<tr class="row ${p.mine?"mine":""}" data-id="${p.id}"><td><span class="who">${FPL.av(p.id,"s")}<b>${esc(p.name)}</b>${p.flag?`<span class="${p.flag==="rise"?"pos":"neg"}" style="font-size:11px">${p.flag==="rise"?"▲":"▼"}</span>`:""}</span></td><td>${FPL.badgeOf(p.id)} ${esc(p.team)}</td><td>${p.pos}</td>
-    <td class="num">${p.price.toFixed(1)}</td><td class="num"><b>${p.xp1.toFixed(1)}</b></td><td class="num"><b>${p.xp5.toFixed(1)}</b></td><td class="num">${p.form}</td><td class="num">${p.selected}</td><td>${fxs(p.fixtures)}</td>
+    <td class="num">${p.price.toFixed(1)}</td><td class="num"><b>${p.xp1.toFixed(1)}</b></td><td class="num"><b>${p.xp5.toFixed(1)}</b></td><td class="num">${p.form}</td><td class="num">${p.selected}</td><td class="num">${p.yc?`<span class="ycb ${p.yc_to_ban===1?"r":p.yc_to_ban===2?"a":""}" title="${p.yc} yellow cards${p.yc_to_ban!=null?`; ${p.yc_to_ban} more for a ban (${p.yc_target} by his club's ${p.yc_target===5?"19th":p.yc_target===10?"32nd":"last"} league match)`:""}">${p.yc}</span>`:""}</td><td>${fxs(p.fixtures)}</td>
     <td>${p.status!=="a"||p.news?`<span class="pill ${SEV(p)?"todo":"watch"}" style="${SEV(p)?"background:var(--bad);color:#fff":""}" title="${esc(p.news)}">${p.chance!=null?p.chance+"%":p.status==="a"?"!":p.status}</span>`:""}</td></tr>`).join("");
 }
 
@@ -93,26 +93,6 @@ function renderInjuries(){
    <div class="card"><h2>Recent changes</h2>${d.log.map(p=>`<div class="it ${p.mine?"mine":""}" data-id="${p.id}"><span class="who">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b> <span class="mut">${esc(p.team)} · ${when(p.ts)}</span> ${pl(p)}<div class="mut">${esc(p.news)}</div></span></span></div>`).join("")||`<p class="empty" style="margin:0">Nothing logged yet. Status changes are recorded every 30 minutes from now on.</p>`}</div></div>`;
 }
 
-/* ---------- player panel ---------- */
-async function openPlayer(id){
-  const p=byId(id);if(!p)return;
-  $("dlg").innerHTML=FPL.modalHTML(`<span class="who">${FPL.av(p.id,"l")}<span>${esc(p.name)}<span class="mut" style="display:block;font-weight:400;font-size:13px">${FPL.badgeOf(p.id)} ${esc(p.team)} · ${p.pos} · £${p.price.toFixed(1)}m${p.mine?" · in your squad":""}</span></span></span>`,`
-  <p style="margin:0 0 4px">${fxs(p.fixtures)}</p>
-  <p style="margin:6px 0">Projected <b>${p.xp1.toFixed(1)}</b> next GW · <b>${p.xp5.toFixed(1)}</b> over five · form ${p.form}</p>
-  ${p.news?`<p style="color:var(--warn);margin:6px 0">${esc(p.news)}</p>`:""}${p.mine?"":`<p style="margin:8px 0"><button class="btn pri" id="addplan" data-id="${p.id}">Add to plan (transfer in)</button></p>`}<div id="hist" class="mut" style="margin-top:8px">Loading price history…</div>`);
-  $("dlg").showModal();
-  fetch(`/api/explain/${id}`).then(r=>r.ok?r.json():null).then(e=>{if(e&&$("dlg").open){const d=document.createElement("div");d.innerHTML=`<h4 style="margin:12px 0 0;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px">Why this projection (GW${e.gw})</h4>`+FPL.why(e);$("dlg").querySelector(".mb").append(d)}}).catch(()=>{});
-  try{const r=await fetch(`/api/prices/history?element=${id}`);const h=await r.json();const g=h.by_gw;
-    const cs=g.map(x=>x.cost),lo=Math.min(...cs)-.1,hi=Math.max(...cs)+.1,W=400,H=130,L=34,R=8,T=10,B=22;
-    const X=i=>L+i*(W-L-R)/Math.max(g.length-1,1),Y=c=>T+(hi-c)/(hi-lo||1)*(H-T-B);
-    const step=g.length>16?Math.ceil(g.length/10):1;
-    const yt=[hi-.1,(hi+lo)/2,lo+.1].map(v=>`<text x="${L-4}" y="${Y(v)+3}" text-anchor="end" font-size="9" fill="var(--mut)">${v.toFixed(1)}</text><line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/>`).join("");
-    const xt=g.map((x,i)=>i%step===0||i===g.length-1?`<text x="${X(i)}" y="${H-6}" text-anchor="middle" font-size="9" fill="var(--mut)">${x.gw}</text>`:"").join("");
-    const dots=g.map((x,i)=>`<circle cx="${X(i)}" cy="${Y(x.cost)}" r="${i&&x.cost!==g[i-1].cost||i===g.length-1?3.5:1.8}" fill="var(--acc)"><title>GW${x.gw}: £${x.cost.toFixed(1)}m</title></circle>`).join("");
-    $("hist").innerHTML=`<div>Price by gameweek: £${g[0].cost.toFixed(1)}m (GW1) → <b style="color:var(--fg)">£${h.now.toFixed(1)}m</b> now</div><svg viewBox="0 0 ${W} ${H}" width="100%">${yt}${xt}<polyline fill="none" stroke="var(--acc)" stroke-width="2" points="${g.map((x,i)=>X(i)+","+Y(x.cost)).join(" ")}"/>${dots}</svg>`;
-  }catch(e){$("hist").textContent=""}
-}
-
 /* ---------- wiring ---------- */
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();$('q').focus()}});
 async function get(u){const r=await fetch(u);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);return j}
@@ -129,9 +109,8 @@ async function show(t){
 document.addEventListener("click",e=>{
   const tb=e.target.closest("#tabs .tab");if(tb)return show(tb.dataset.tab);
   const th=e.target.closest("th[data-k]");if(th&&ALL){const k=th.dataset.k;if(k==="fix"||k==="news")return;if(k===sort)dir=-dir;else{sort=k;dir=["name","team","pos"].includes(k)?1:-1}return renderAll()}
-  const ap=e.target.closest("#addplan");if(ap){const p=byId(Number(ap.dataset.id));localStorage.setItem("fpl-pick",JSON.stringify({id:p.id,pos:p.pos,name:p.name}));location.href=`/team#gw=${ALL.horizon[0]}&tab=suggest`;return}
   const pg=e.target.closest("#pg button");if(pg&&ALL){PAGE+=Number(pg.dataset.pg);renderAll(false);window.scrollTo({top:0});return}
-  const r=e.target.closest("tr.row,.it[data-id]");if(r)openPlayer(Number(r.dataset.id));
+  const r=e.target.closest("tr.row,.it[data-id]");if(r)location.href="/player/"+r.dataset.id;
 });
 document.addEventListener("click",e=>{if(e.target.id==="clr"&&ALL){["q","pos","team","maxp"].forEach(i=>$(i).value="");$("mine").checked=$("fit").checked=false;renderAll();return}const b=e.target.closest("#pp .pb");if(b&&ALL){$("pos").value=b.dataset.p;renderAll()}});
 ["q","pos","team","maxp","mine","fit"].forEach(i=>$(i).oninput=$(i).onchange=()=>ALL&&renderAll());

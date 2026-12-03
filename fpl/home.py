@@ -153,15 +153,15 @@ def build_steps(strat, alerts, caps, cap_name, cap_xp, pflags, pending, free_tra
         n = len(move["moves"])
         pend = f" ({pending} already made on FPL)" if pending else ""
         steps.append({"id": "transfers", "status": "todo", "title": f"Make {n} transfer{'s' if n > 1 else ''}{pend}",
-                      "detail": "; ".join(f"{m['out_name']} → {m['in_name']}" for m in move["moves"][:3]) +
-                                f" · about {move['gain']:+.1f} pts over the next few GWs" + (f", −{move['hit']} hit" if move["hit"] else ""),
-                      "cta": {"label": "Plan it", "href": "/team#tab=suggest"}, "apply": move["apply"],
+                      "detail": "",
+                      "stats": {"gain": move["gain"], "hit": move["hit"], "net": move["net"], "places": move.get("rank_gain")},
+                      "cta": {"label": "Plan it", "href": "/transfers#tab=suggest"}, "apply": move["apply"],
                       "moves": [{"out": m["out"], "in": m["in"], "out_name": m["out_name"], "in_name": m["in_name"], "price": m["price"]}
                                 for m in move["moves"]]})
     else:
         steps.append({"id": "transfers", "status": "ok", "title": "Roll your transfer",
                       "detail": f"No move is worth it this week. You keep {free_transfers} free transfer{'s' if free_transfers != 1 else ''}.",
-                      "cta": {"label": "Browse options", "href": "/team#tab=suggest"}})
+                      "cta": {"label": "Browse options", "href": "/transfers#tab=suggest"}})
     # 3. captain
     best = caps[0] if caps else None
     if best and cap_name and not best["current"] and best["xp"] - cap_xp >= 0.3:
@@ -177,7 +177,7 @@ def build_steps(strat, alerts, caps, cap_name, cap_xp, pflags, pending, free_tra
     waits = [c for c in strat["chips"] if c["available"] and str(c["verdict"]).startswith("Wait")]
     if chip_now:
         steps.append({"id": "chip", "status": "todo", "title": f"Play {chip_now['label'].replace(' now', '')}",
-                      "detail": chip_now["why"], "cta": {"label": "See why", "href": "/team#tab=suggest"}, "apply": chip_now["apply"]})
+                      "detail": chip_now["why"], "cta": {"label": "See why", "href": "/transfers#tab=suggest"}, "apply": chip_now["apply"]})
     elif waits:
         w = min(waits, key=lambda c: c["best_gw"])
         steps.append({"id": "chip", "status": "ok", "title": "No chip this week",

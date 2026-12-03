@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Team · FPL Dugout</title>
+<title>{{ 'Transfers' if page == 'plan' else 'Team' }} · FPL Dugout</title>
 <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
 <link rel="icon" href="/static/icon.svg">
 <style>
@@ -26,6 +26,7 @@
 .bar h2{margin:0;font-size:18px;flex:1;text-align:center}
 .tag.proj{background:#2a3b8f;color:#fff}.tag.live{background:#c4264a;color:#fff}.tag.chip{background:var(--acc);color:#000}
 .tgrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start}
+@media(min-width:1260px){body.has-rail .tgrid{grid-template-columns:minmax(0,640px) minmax(0,1fr)}}
 @media(max-width:900px){.tgrid{grid-template-columns:minmax(0,1fr)}}
 /* player list */
 .plist{padding:6px 8px}.plist h3{margin:6px 8px 4px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px}
@@ -48,29 +49,81 @@ table.pt{width:100%;border-collapse:collapse}table.pt td,table.pt th{padding:4px
 .ring i{font-style:normal;width:48px;height:48px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:20px;font-weight:800}
 .ring.skel{background:var(--line);animation:pulse 1.2s ease-in-out infinite}.ring.skel i{color:var(--mut)}@keyframes pulse{50%{opacity:.5}}
 .gaps{font-size:12px;display:grid;gap:2px}.gaps b:first-child{color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.tx{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+@media(max-width:900px){.tx{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:901px) and (min-height:820px){.tx>div:first-child{position:sticky;top:10px}}
+.ledger{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.ledger .li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 6px;text-align:center}
+.ledger .li small{display:block;color:var(--mut);font-size:10.5px;text-transform:uppercase;letter-spacing:.4px}
+.ledger .li b{font-size:18px;white-space:nowrap}
+.ledger .li.g{border-color:#1f7a4a;background:rgba(0,255,135,.08)}.ledger .li.g b{color:var(--acc)}
+.ledger .li.r{border-color:#a3263f;background:rgba(255,92,122,.1)}.ledger .li.r b{color:#ff7d92}
+@media(max-width:520px){.ledger{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.ptabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:10px}
+.ptabs button{font:inherit;background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:8px 12px;cursor:pointer}
+.ptabs button.on{color:var(--fg);border-bottom-color:var(--acc);font-weight:650}
+.opt{cursor:pointer;border:1px solid var(--line)}.opt:hover{border-color:#3a4258}.opt.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.optmv{display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr) auto;gap:6px;align-items:center;font-size:13px;padding:3px 0}
+.optmv .arr{color:var(--mut);text-align:center}.optmv .who{gap:6px}.optmv .who .av.s{width:26px;height:26px}
+.actbar{position:sticky;bottom:0;display:flex;gap:8px;align-items:center;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:10px;z-index:5;flex-wrap:wrap}
+.outs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:12px;align-items:center}.outs .o{background:rgba(255,92,122,.12);border:1px solid #a3263f;border-radius:99px;padding:2px 9px;color:#ff9aab}
+.ob{display:grid;grid-template-columns:104px minmax(0,1fr) 92px;gap:8px;align-items:center;font-size:13px;padding:3px 0}
+.ob .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ob .tr{position:relative;height:8px;background:var(--line);border-radius:4px}
+.ob .tr i{position:absolute;left:0;top:0;bottom:0;background:var(--acc);border-radius:4px}.ob .tr i.g{background:#ffc400}.ob .tr u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--fg);opacity:.85}
+.ob .v{text-align:right;color:var(--mut);font-size:12px}
+.obh{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px;margin:10px 0 2px}
+.take{background:var(--card2);border-left:3px solid var(--acc);border-radius:6px;padding:7px 10px;margin:0 0 8px;font-size:13px}
+.pvbusy{opacity:.55;transition:opacity .15s}
+.tag.t10{background:var(--card2);color:var(--mut);border:1px solid var(--line)}.tag.t10.w{color:var(--acc);border-color:#1f7a4a}.tag.t10.a{color:#ff9aab;border-color:#a3263f}
+.t10l{font-size:11.5px;color:var(--mut);margin:0 0 4px 32px}
 .ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}.ctl .sp{flex:1}
+
+.tiles.t4{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:800px){.tiles.t4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{position:relative;overflow:hidden}.tile .ic{position:absolute;right:12px;top:10px;font-size:24px}.tile small{display:block;color:var(--mut);font-size:12px}
+.tile.blue{border-color:#2d5fa8;background:linear-gradient(135deg,rgba(77,153,255,.22),rgba(77,153,255,.03))}.tile.blue .v{color:#6db3ff}
+.tile.green{border-color:#1f7a4a;background:linear-gradient(135deg,rgba(0,255,135,.17),rgba(0,255,135,.02))}.tile.green .v{color:var(--acc)}
+.tile.red{border-color:#a3263f;background:linear-gradient(135deg,rgba(255,92,122,.22),rgba(255,92,122,.03))}.tile.red .v{color:#ff7d92}
+.tile.amber{border-color:#8a6a00;background:linear-gradient(135deg,rgba(255,196,0,.20),rgba(255,196,0,.03))}.tile.amber .v{color:#ffc400}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:12px 0}@media(max-width:800px){.two{grid-template-columns:1fr}}
+.spot h3{margin:0 0 6px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px}.spot .big{font-size:26px;font-weight:800}
+.hchart{display:flex;align-items:stretch;gap:4px;height:110px;position:relative}
+.hchart .col{flex:1;display:flex;flex-direction:column;align-items:center;min-width:14px}
+.hchart .up,.hchart .dn{flex:1;width:100%;display:flex}.hchart .up{align-items:flex-end}.hchart .dn{align-items:flex-start}
+.hchart .b{width:100%;border-radius:3px}.hchart .b.p{background:var(--acc)}.hchart .b.n{background:var(--bad)}
+.hchart .x{position:absolute;left:0;right:0;top:50%;border-top:1px solid var(--line)}
+.axis{display:flex;gap:4px}.axis span{flex:1;text-align:center;font-size:10px;color:var(--mut);min-width:14px}
+.hgw{margin-bottom:12px}.gwh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.gwh h2{margin:0;font-size:16px}
+.hnet{font-size:18px;font-weight:800}
+.hmv{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr) 64px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.hmv .arr{color:var(--mut);text-align:center}.hmv .g{text-align:right;font-weight:800;border-radius:8px;padding:3px 6px}
+.hmv .g.pos{background:rgba(0,255,135,.15)}.hmv .g.neg{background:rgba(255,92,122,.15)}
+.start{display:flex;flex-wrap:wrap;gap:12px}
+@media(max-width:640px){.hmv{grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr)}.hmv .g{grid-column:1/-1;text-align:left}}
 </style></head><body>
-{% set active = 'team' %}{% include '_topbar.html' %}
+{% set active = 'transfers' if page == 'plan' else 'team' %}{% include '_topbar.html' %}
 <script src="/static/app.js?v={{ v }}"></script>
 <div class="page">
-<div class="ph"><h1>Team</h1><span class="sub" id="mgr"></span></div>
-<div class="stripw"><button class="sa" id="sl" aria-label="Earlier gameweeks">‹</button><div class="strip" id="strip"></div><button class="sa" id="sr" aria-label="Later gameweeks">›</button></div>
-<div class="legend"><span><i style="background:#1f9d57"></i>Above average</span><span><i style="background:#c4264a"></i>Below average</span><span><i style="background:var(--acc)"></i>Current GW</span><span>Dashed = upcoming</span></div>
-<div class="bar"><button id="prev" aria-label="Previous gameweek">‹</button><h2 id="title"></h2><button id="now" title="Jump to the current gameweek">Now</button><button id="next" aria-label="Next gameweek">›</button></div>
+<div class="ph"><h1>{{ "Transfers" if page == "plan" else "Team" }}</h1><span class="sub" id="mgr"></span></div>
+<div class="stripw" id="stripw"><button class="sa" id="sl" aria-label="Earlier gameweeks">‹</button><div class="strip" id="strip"></div><button class="sa" id="sr" aria-label="Later gameweeks">›</button></div>
+<div class="legend" id="legend"><span><i style="background:#1f9d57"></i>Above average</span><span><i style="background:#c4264a"></i>Below average</span><span><i style="background:var(--acc)"></i>Current GW</span></div>
+<div class="bar" id="gwbar"><button id="prev" aria-label="Previous gameweek">‹</button><h2 id="title"></h2><button id="now" title="Jump to the current gameweek">Now</button><button id="next" aria-label="Next gameweek">›</button></div>
 <div id="err"></div>
-<div class="tabs" id="tabs" hidden><button class="tab on" data-tab="pitch">1 · Lineup</button><button class="tab" data-tab="suggest">2 · Transfers</button><button class="tab" data-tab="final">3 · Final team</button></div>
+<div class="tabs" id="tabs" style="display:none"><button class="tab on" data-tab="pitch">1 · Lineup</button><button class="tab" data-tab="suggest">2 · Transfer planner</button><button class="tab" data-tab="history">History</button></div>
 <div id="score"></div>
 <div id="pane-pitch"><div class="tgrid">
-  <div><div id="stats"></div><div id="pitchwrap"></div></div>
+  <div><div id="stats"></div><div id="pitchwrap"></div><div id="gwx" style="margin-top:12px"></div></div>
   <div class="stack"><div class="card plist" id="plist"></div></div>
 </div></div>
+<div id="pane-hist" hidden><div id="hltiles"></div><div id="hlhigh"></div><div id="hllist" class="stack"></div></div>
 <div id="pane-suggest" hidden><div class="card" id="plan" style="margin-bottom:12px"></div><div id="sugtab"></div></div>
 </div>
 <dialog id="dlg" class="modal"></dialog><dialog id="pdlg" class="modal wide"></dialog>
 <script>
 let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";   // raw file preview: no server-side render
+let PAGE="{{ page }}";if(PAGE!=="plan")PAGE="team";   // team = points for played/live gameweeks; plan = lineup + transfers for upcoming ones
 let P=JSON.parse(localStorage.getItem("fpl-plan2")||'{"transfers":[],"chips":[]}');
 const savePlan=()=>localStorage.setItem("fpl-plan2",JSON.stringify(P));const hasPlan=()=>P.transfers.length||P.chips.length;
+const CHIPINFO={wildcard:"Unlimited free transfers for one gameweek, and the changes stay.",freehit:"Unlimited transfers for one gameweek only; your squad returns next week.",bboost:"Points from your four bench players count this gameweek.","3xc":"Your captain scores triple instead of double this gameweek."};
 const CHIPS={wildcard:"Wildcard",freehit:"Free Hit",bboost:"Bench Boost","3xc":"Triple Captain"};
 const FDR=FPL.FD;
 const $=id=>document.getElementById(id),esc=FPL.esc;
@@ -82,16 +135,66 @@ let RISK=localStorage.getItem("fpl-risk");if(!MODES[RISK])RISK="balanced";
 const kfmt=n=>{const a=Math.abs(n);return (n<0?"−":"+")+(a>=1e6?(a/1e6).toFixed(2)+"M":a>=1e3?Math.round(a/1e3)+"k":a)};
 let gw=Number((location.hash.match(/gw=(\d+)/)||[])[1])||null, data=null;
 let TAB=(location.hash.match(/tab=(\w+)/)||[])[1]||"pitch";
-const setHash=()=>history.replaceState(null,"",`#gw=${gw}${TAB!=="pitch"?"&tab="+TAB:""}`);
+const setHash=()=>history.replaceState(null,"",TAB==="history"?"#tab=history":`#gw=${gw}${TAB!=="pitch"?"&tab="+TAB:""}`);
 const sgn=v=>(v>=0?"+":"")+v;
 function showTab(t){
-  const proj=data&&data.mode==="projected";if(!proj)t="pitch";
-  TAB=t;$("tabs").hidden=!proj;
-  $("pane-pitch").hidden=t==="suggest";$("pane-suggest").hidden=t!=="suggest";
+  if(t==="final")t="suggest";
+  const proj=data&&data.mode==="projected";
+  if(PAGE==="team"||(t!=="history"&&!proj))t="pitch";
+  TAB=t;$("tabs").style.display=PAGE==="team"?"none":"";
+  const hist=t==="history";
+  ["stripw","legend","gwbar","score"].forEach(i=>$(i).style.display=hist||(i==="legend"&&PAGE==="plan")?"none":"");
+  $("pane-hist").hidden=!hist;
+  $("pane-pitch").hidden=t!=="pitch";$("pane-suggest").hidden=t!=="suggest";
+  if(hist){setHash();loadHistory();return}
   document.querySelectorAll("#tabs .tab").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));setHash();
-  if(proj)render();renderScore();
+  if(proj){render()}renderScore();
   if(t==="suggest")renderSuggestTab()}
-let BASE=null,SC=null,LIVEPTS=null;
+let BASE=null,SC=null,LIVEPTS=null,TH=null;
+/* ---------- transfer history (its own tab on the Transfers page) ---------- */
+const hs=n=>(n>0?"+":"")+n;
+const hwhen=t=>new Date(t).toLocaleString([],{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+const hside=(p,label)=>`<a class="who" href="/players?q=${encodeURIComponent(p.name)}" style="text-decoration:none;color:inherit">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b><span class="mut" style="display:block">${FPL.badgeOf(p.id)} ${esc(p.team)} ${p.pos} · ${label} £${p.price.toFixed(1)}m</span></span></a>`;
+function hspot(title,m,g){
+  if(!m)return "";
+  return `<div class="card spot"><h3>${title}</h3><div class="hmv" style="border:0;padding:0">${hside(m.out,"sold")}<span class="arr">→</span>${hside(m.in,"bought")}<span></span></div><div class="big ${m.gain>=0?"pos":"neg"}" style="margin-top:6px">${hs(m.gain)} pts <span class="mut" style="font-size:13px;font-weight:500">GW${g}</span></div></div>`}
+function histRender(d){
+  const t=d.totals,gs=d.groups.slice().sort((a,b)=>a.gw-b.gw);
+  const all=gs.flatMap(g=>g.moves.map(m=>({...m,gw:g.gw})));
+  const best=all.slice().sort((a,b)=>b.gain-a.gain)[0],worst=all.slice().sort((a,b)=>a.gain-b.gain)[0];
+  const good=all.filter(m=>m.gain>0).length,net=t.gain-t.hits,chips=gs.filter(g=>g.chip).length;
+  const spend=all.reduce((a,m)=>a+(m.in.price-m.out.price),0);
+  const price=all.reduce((a,m)=>a+((m.in.now-m.in.price)-(m.out.now-m.out.price)),0);
+  const avgGW=gs.length?(t.transfers/gs.length).toFixed(1):"0";
+  $("hltiles").innerHTML=`<div class="tiles t4">
+   <div class="tile blue"><span class="ic">🔄</span><div class="k">Transfers made</div><div class="v">${t.transfers}</div><small>${gs.length} gameweek${gs.length===1?"":"s"} · ${avgGW} per GW${chips?` · ${chips} chip week${chips>1?"s":""}`:""}</small></div>
+   <div class="tile ${net>=0?"green":"red"}"><span class="ic">📈</span><div class="k">Net points gained</div><div class="v">${hs(net)}</div><small>${hs(t.gain)} from moves${t.hits?`, −${t.hits} in hits`:", no hits"}</small></div>
+   <div class="tile amber"><span class="ic">🎯</span><div class="k">Hit rate</div><div class="v">${all.length?Math.round(good/all.length*100):0}%</div><small>${good} of ${all.length} moves paid off</small></div>
+   <div class="tile ${price>=0?"green":"red"}"><span class="ic">💷</span><div class="k">Value change</div><div class="v">${price>=0?"+":"−"}£${Math.abs(price).toFixed(1)}m</div><small>${spend>=0?"spent":"freed"} £${Math.abs(spend).toFixed(1)}m on swaps</small></div></div>`;
+  const mx=Math.max(1,...gs.map(g=>Math.abs(g.gain)));
+  const chart=gs.length?`<div class="card"><h3 style="margin:0 0 8px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px">Points gained per gameweek</h3><div class="hchart"><div class="x"></div>${gs.map(g=>`<div class="col" title="GW${g.gw}: ${hs(g.gain)} pts (${g.moves.length} transfers)"><div class="up">${g.gain>0?`<div class="b p" style="height:${g.gain/mx*100}%"></div>`:""}</div><div class="dn">${g.gain<0?`<div class="b n" style="height:${-g.gain/mx*100}%"></div>`:""}</div></div>`).join("")}</div><div class="axis">${gs.map(g=>`<span>${g.gw}</span>`).join("")}</div></div>`:"";
+  $("hlhigh").innerHTML=all.length?`<div class="two">${hspot("Best transfer",best,best.gw)}${hspot("Worst transfer",worst,worst.gw)}</div>${chart}`:"";
+  const groups=gs.slice().reverse().map(g=>{const gn=g.gain-g.hit;return `<div class="card hgw"><div class="gwh"><h2>GW${g.gw}</h2>${g.chip?`<span class="tag good">${esc(g.chip)}</span>`:""}${g.hit?`<span class="tag bad">−${g.hit} hit</span>`:""}<span class="mut">${g.moves.length} transfer${g.moves.length>1?"s":""}</span><span style="flex:1"></span><span class="hnet ${gn>=0?"pos":"neg"}">${hs(gn)} pts</span></div>${g.moves.map(m=>`<div class="hmv">${hside(m.out,"sold")}<span class="arr">→</span>${hside(m.in,"bought")}<span class="g ${m.gain>=0?"pos":"neg"}" title="${hwhen(m.time)}">${hs(m.gain)}</span></div>`).join("")}</div>`}).join("");
+  const start=d.start?`<div class="card"><div class="gwh"><h2>GW1 · starting squad</h2></div><div class="start">${d.start.map(p=>`<a class="who" href="/players?q=${encodeURIComponent(p.name)}" style="text-decoration:none;color:inherit;width:150px">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.team)} ${p.pos}</span></span></a>`).join("")}</div></div>`:"";
+  $("hllist").innerHTML=(groups||`<div class="card"><p class="empty" style="margin:0">No transfers yet.</p></div>`)+start}
+async function loadHistory(){
+  if(!TH){$("hllist").innerHTML='<div class="card"><span class="spin"></span> Loading your transfers…</div>';
+    try{const r=await fetch("/api/transfers"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""));if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.statusText);TH=await r.json()}
+    catch(e){$("hllist").innerHTML=`<div class="card err">${esc(e.message)}</div>`;return}}
+  histRender(TH)}
+
+async function loadGwTransfers(){
+  const el=$("gwx");if(!el)return;
+  const rl0=document.getElementById("rail-gwx");
+  if(!data||data.mode==="projected"){el.innerHTML="";if(rl0)rl0.innerHTML="";return}
+  if(!TH){try{const r=await fetch("/api/transfers"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""));TH=r.ok?await r.json():null}catch(e){TH=null}}
+  if(!TH){el.innerHTML="";if(rl0)rl0.innerHTML="";return}
+  if(!data||data.mode==="projected")return;
+  const g=(TH.groups||[]).find(x=>x.gw===data.gw);
+  const head=`<div class="ctl" style="margin:0 0 6px"><b>Transfers in GW${data.gw}</b>${g?`<span class="tag ${g.gain>=0?"good":""}" style="${g.gain<0?"background:#7a2a3a;color:#fff":""}">${g.gain>=0?"+":""}${g.gain} pts</span>${g.hit?`<span class="tag" style="background:#7a2a3a;color:#fff">−${g.hit} hit</span>`:""}`:""}<span class="sp"></span><a class="mut" href="/transfers#tab=history" style="color:var(--acc)">All transfer history →</a></div>`;
+  const rl=document.getElementById("rail-gwx");
+  if(rl)rl.innerHTML=`<div class="rl-tx"><div class="h"><b>Transfers in GW${data.gw}</b>${g?`<span class="tag ${g.gain>=0?"good":""}" style="${g.gain<0?"background:#7a2a3a;color:#fff":""}">${g.gain>=0?"+":""}${g.gain}</span>${g.hit?`<span class="tag" style="background:#7a2a3a;color:#fff">−${g.hit}</span>`:""}`:""}</div>${g?g.moves.map(m=>`<div class="m"><span class="p o">${FPL.av(m.out.id,"s")}<span class="t">${esc(m.out.name)}</span></span><b class="g ${m.gain>=0?"pos":"neg"}">${m.gain>=0?"+":""}${m.gain}</b><span class="p n">${FPL.av(m.in.id,"s")}<span class="t">${esc(m.in.name)}</span></span></div>`).join(""):'<p class="mut" style="margin:0;font-size:12px">None this gameweek.</p>'}<a href="/transfers#tab=history">All history →</a></div>`;
+  el.innerHTML=g?`<div class="card">${head}${g.moves.map(m=>`<div class="optmv"><span class="who">${FPL.av(m.out.id,"s")}<span>${esc(m.out.name)} <span class="mut">${esc(m.out.team)}</span></span></span><span class="arr">→</span><span class="who">${FPL.av(m.in.id,"s")}<b>${esc(m.in.name)}</b> <span class="mut">${esc(m.in.team)}</span></span><b class="${m.gain>=0?"pos":"neg"}">${m.gain>=0?"+":""}${m.gain}</b></div>`).join("")}<p class="mut" style="margin:6px 0 0;font-size:12px">Gain = points the new player scored minus the one sold, over the weeks you held him.</p></div>`:`<div class="card">${head}<p class="mut" style="margin:0">No transfers were made this gameweek.</p></div>`}
 const ring=n=>`<div class="ring" style="--p:${n};--c:${n>=80?"var(--acc)":n>=60?"#ffc400":"var(--bad)"}"><i>${n}</i></div>`;
 const STEPTXT={pitch:"Your current squad with the best XI and captain for this gameweek, before any transfers.",suggest:"Pick the transfers (or chip) that move your team closest to the best possible one.",final:"Your team after the planned transfers."};
 function renderScore(){
@@ -135,39 +238,28 @@ function listHTML(d){
   return `<h3>Starting XI</h3>${d.xi.map(p=>row(p,false)).join("")}<h3>Substitutes</h3>${d.bench.map(p=>row(p,true)).join("")}`;
 }
 function open(id){
-  const p=[...data.xi,...data.bench].find(x=>x.id===id);if(!p)return;
-  const st=Object.entries(p.stats||{}).map(([k,v])=>`${k.replace(/_/g," ")}: ${v}`).join(", ");
-  $("dlg").innerHTML=`<div class="mh"><div class="who">${FPL.av(p.id,"l")}<div class="t"><h3>${esc(p.name)}</h3><span class="mut">${FPL.badgeShort(p.team)} ${esc(p.team)} · ${p.pos}</span></div></div><form method="dialog" style="margin-left:auto"><button class="x" aria-label="Close">✕</button></form></div>
-  <div class="mb"><div class="kv"><span class="mut">Price</span><b>£${p.price.toFixed(1)}m</b>${p.sell!=null?`<span class="mut">Sell price</span><b>£${p.sell.toFixed(1)}m</b>`:""}
-  ${p.price_flag&&p.price_flag.dir?`<span class="mut">Price change</span><b class="${p.price_flag.dir==="rise"?"pos":"neg"}">${p.price_flag.dir==="rise"?"rise":"fall"} ${p.price_flag.eta===0?"next window":"in ~"+(p.price_flag.eta+1)+" windows"}</b>`:""}
-  <span class="mut">Form</span><b>${p.form}</b><span class="mut">Selected by</span><b>${esc(p.selected)}%</b>
-  ${p.xp!=null?`<span class="mut">Projected GW${data.gw}</span><b>${p.xp.toFixed(2)}</b>`:""}
-  ${p.pts!=null?`<span class="mut">GW${data.gw} points</span><b>${p.pts}${p.minutes!=null?` (${p.minutes}')`:""}</b>`:""}</div>
-  ${p.starter!==undefined&&data.mode==="projected"?`<p><button class="btn pri" id="tout" data-id="${p.id}">Transfer out for GW${data.gw}…</button></p>`:""}
-  ${st?`<p class="mut">${esc(st)}</p>`:""}${p.news?`<p style="color:var(--warn)">${esc(p.news)}</p>`:""}
-  <div class="fxl">${p.fixtures.map(f=>{const[c,t]=FDR[f.fdr]||FDR[3];return `<span style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})${f.score?" "+f.score:""}</span>`}).join("")||'<span class="mut">Blank gameweek</span>'}</div></div>`;
-  $("dlg").showModal();
-  if(data.mode==="projected"){const box=document.createElement("div");box.id="whybox";box.innerHTML='<p class="mut">Loading projection breakdown…</p>';$("dlg").querySelector(".mb").append(box);
-    fetch(`/api/explain/${p.id}?gw=${data.gw}`).then(r=>r.json()).then(e=>{box.innerHTML=`<h4 style="margin:12px 0 0;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px">Why this projection</h4>`+FPL.why(e)}).catch(()=>box.remove())}}
+  FPL.openPlayer(id,{data,extra:PVCUR&&TAB==="suggest"?[...PVCUR.xi,...PVCUR.bench]:[],onOut:o=>TAB==="suggest"?poolFor(o):picker(o)})}
 
 function render(){
   const d=data,mode=d.mode;
   if(mode==="live"&&d.summary)LIVEPTS={gw:d.gw,points:d.summary.points};
   const tag=mode==="projected"?'<span class="tag proj">Projected</span>':mode==="live"?'<span class="tag live">Live</span>':d.provisional?'<span class="tag">Provisional</span>':"";
-  $("title").innerHTML=`Gameweek ${d.gw}${tag}${d.chip?`<span class="tag chip">${esc(d.chip)}</span>`:""}`;
-  $("prev").disabled=d.gw<=1;$("next").disabled=d.gw>=38;
+  $("title").innerHTML=`Gameweek ${d.gw}${tag}${d.chip?`<span class="tag chip">${esc(CHIPS[d.chip]||d.chip)}</span>`:""}`;
+  const LO=PAGE==="plan"?d.current_gw+1:1,HI=PAGE==="plan"?38:d.current_gw;
+  $("prev").disabled=d.gw<=LO;$("next").disabled=d.gw>=HI;$("now").textContent=PAGE==="plan"?"Next GW":"Now";
+  $("legend").style.display=PAGE==="plan"?"none":"";
   if(d.plan)LEDGER=Object.fromEntries(d.plan.ledger.map(r=>[r.gw,r]));
   const firstFut=d.gws.find(g=>g.gw>d.current_gw)?.gw;
-  $("strip").innerHTML=d.gws.map(g=>{const fut=g.gw>d.current_gw,L=fut?LEDGER[g.gw]:null,tr=P.transfers.filter(t=>t.gw===g.gw).length,ch=P.chips.find(c=>c.gw===g.gw);
+  $("strip").innerHTML=d.gws.filter(g=>PAGE==="plan"?g.gw>d.current_gw:g.gw<=d.current_gw).map(g=>{const fut=g.gw>d.current_gw,L=fut?LEDGER[g.gw]:null,tr=P.transfers.filter(t=>t.gw===g.gw).length,ch=P.chips.find(c=>c.gw===g.gw);
     const mk=ch?`<span class="mk ch">${esc(CHIPS[ch.chip])}</span>`:L&&L.hit?`<span class="mk hit">${tr} tr · −${L.hit}</span>`:tr?`<span class="mk ch">${tr} tr</span>`:`<span class="mk">${g.current?"LIVE":L&&hasPlan()?L.ft_before+" FT":""}</span>`;
     const cmp=!fut&&!g.current&&g.points!=null&&g.average?(g.points>=g.average?"up":"dn"):"";
     return `<button class="gwb ${cmp} ${g.gw===d.gw?"sel":""} ${g.current?"cur":""} ${fut?"fut":""} ${g.gw===firstFut?"firstfut":""}" data-gw="${g.gw}" title="${g.points!=null?`Scored ${g.points}${g.average?` (average ${g.average})`:""} · `:""}Deadline ${fmtDate(g.deadline,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}"><small>GW${g.gw}</small><b>${(g.current&&LIVEPTS&&LIVEPTS.gw===g.gw?LIVEPTS.points:g.points)??(fut?fmtDate(g.deadline,{day:"numeric",month:"short"}):"·")}</b>${mk}</button>`}).join("");
   const sel=document.querySelector(".gwb.sel");if(sel)$("strip").scrollTo({left:sel.offsetLeft-$("strip").clientWidth/2+sel.offsetWidth/2,behavior:"smooth"});
   const V=(mode==="projected"&&TAB!=="final"&&BASE)?BASE:d;
   $("stats").innerHTML=statsHTML(V);
-  $("pitchwrap").innerHTML=FPL.pitch(V.xi,V.bench,mode==="projected"?"projected":"points",{after:p=>pfl(p.price_flag)});
+  $("pitchwrap").innerHTML=(mode==="projected"?`<div class="ctl" style="margin:0 0 8px"><span class="sp"></span>${FPL.lensSelect()}</div>`:"")+FPL.pitch(V.xi,V.bench,mode==="projected"?"projected":"points",{after:p=>pfl(p.price_flag)});
   $("plist").innerHTML=listHTML(V);
-  renderPlan();
+  renderPlan();loadGwTransfers();
 }
 function renderPlan(){
   const d=data,pl=d.plan;
@@ -175,8 +267,8 @@ function renderPlan(){
   $("plan").style.display="";
   const here=d.chip;
   const chipBtns=Object.keys(CHIPS).map(c=>{const on=here===c,ok=on||pl.chips_avail.includes(c);
-    return `<button class="btn sm ${on?"pri":""}" data-chip="${c}" ${ok?"":"disabled"} title="${ok?"":"Not available this half / already planned"}" style="${ok?"":"opacity:.4"}">${CHIPS[c]}</button>`}).join(" ");
-  $("plan").innerHTML=`<div style="margin:0 0 6px"><span class="mut">Chip in GW${d.gw}:</span> ${chipBtns}</div>
+    return `<button class="btn sm ${on?"pri":""}" data-chip="${c}" ${ok?"":"disabled"} title="${ok?CHIPINFO[c]:"Not available this half / already planned"}" style="${ok?"":"opacity:.4"}">${CHIPS[c]}</button>`}).join(" ");
+  $("plan").innerHTML=`<div style="margin:0 0 6px"><span class="mut">Chip in GW${d.gw}:</span> ${chipBtns}</div>${here?`<div class="take" style="margin:6px 0"><b>${esc(CHIPS[here]||here)}</b>: ${esc(CHIPINFO[here]||"")} ${here==="wildcard"||here==="freehit"||here==="bboost"||here==="3xc"?"The first set of chips expires at the GW19 deadline.":""}</div>`:""}
   ${pl.chips.length?`<table>${pl.chips.map(c=>`<tr><td>GW${c.gw}</td><td><b>${esc(c.label)}</b></td><td class="num"><button class="btn sm" data-rmchip="${c.gw}" aria-label="Remove chip">✕</button></td></tr>`).join("")}</table>`:""}
   ${P.transfers.length?`<table style="margin-top:6px">${P.transfers.map((t,i)=>{const m=pl.transfers.find(x=>x.gw===t.gw&&x.out===t.out&&x.in===t.in)||{};
     return `<tr><td>GW${t.gw}</td><td>${esc(m.out_name||"#"+t.out)} → <b>${esc(m.in_name||"#"+t.in)}</b></td><td class="num"><button class="btn sm" data-rm="${i}" aria-label="Remove transfer">✕</button></td></tr>`}).join("")}</table>
@@ -186,64 +278,139 @@ function renderPlan(){
 async function post(url,body){
   const r=await fetch(url+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);return j}
+const obar=(name,pct,mark,txt,cls)=>`<div class="ob"><span class="nm" title="${esc(name)}">${esc(name)}</span><span class="tr"><i class="${cls||""}" style="width:${Math.max(1,Math.min(100,pct))}%"></i>${mark!=null?`<u style="left:calc(${Math.max(0,Math.min(100,mark))}% - 1px)" title="Overall ownership ${mark}%"></u>`:""}</span><span class="v">${txt}</span></div>`;
+function flowBlock(t){const f=t.flow;if(!f||!(f.buys.length||f.sells.length))return "";
+  const r=(x,c)=>obar(x.name+(x.you?" ✓":""),x.own,null,`${x.own}% · ${x.d1>0?"+":""}${x.d1} wk · ${x.d3>0?"+":""}${x.d3} 3wk`,c);
+  return `<div class="obh">Top 10k buying <span style="text-transform:none">· ✓ you hold</span></div>${f.buys.map(x=>r(x)).join("")}<div class="obh">Top 10k selling</div>${f.sells.map(x=>r(x,"g")).join("")}`}
 function tierCard(){
   const seg=`<div class="seg" id="tiers">${[[1000,"Top 1k"],[10000,"Top 10k"]].map(([v,l])=>`<button data-tier="${v}" class="${v===TIER?"on":""}">${l}</button>`).join("")}</div>`;
-  const t=TR[TIER];
-  if(t==="loading"||t===undefined)return `<div class="card"><div class="ctl" style="margin:0 0 6px"><b>Top managers</b><span class="sp"></span>${seg}</div><p class="mut" style="margin:0">Reading the top squads…</p></div>`;
-  if(!t||t.error)return `<div class="card"><div class="ctl" style="margin:0 0 6px"><b>Top managers</b><span class="sp"></span>${seg}</div><p class="mut" style="margin:0">${esc(t&&t.error||"Not available yet.")}</p></div>`;
-  const li=(a,f)=>a.length?a.map(f).join(""):'<li class="mut">None</li>',POS=["","GK","DEF","MID","FWD"];
-  return `<div class="card"><div class="ctl" style="margin:0 0 6px"><b>Top managers</b><span class="sp"></span>${seg}</div>
-  <p style="margin:0 0 6px">Your squad matches the ${esc(t.label)} by <b>${t.match}%</b> <span class="mut">(average share of this tier holding each of your players)</span></p>
-  <b style="font-size:13px">They hold, you don't</b><ul style="margin:4px 0 8px;padding-left:18px">${li(t.you_lack,x=>`<li><b>${esc(x.name)}</b> <span class="mut">${POS[x.pos]} · ${x.tier}% of them (${x.overall}% overall)${x.xp!=null?` · ${x.xp} xP`:""}</span></li>`)}</ul>
-  <b style="font-size:13px">You hold, they rarely do</b><ul style="margin:4px 0 8px;padding-left:18px">${li(t.you_hold_they_dont,x=>`<li><b>${esc(x.name)}</b> <span class="mut">${x.tier}% of them (${x.overall}% overall)${x.xp!=null?` · ${x.xp} xP`:""}</span></li>`)}</ul>
-  <b style="font-size:13px">Their captains</b><ul style="margin:4px 0 6px;padding-left:18px">${li(t.captains,x=>`<li><b>${esc(x.name)}</b> <span class="mut">${x.share}% · ${x.xp!=null?x.xp+" xP":""}</span></li>`)}</ul>
-  <p class="mut" style="margin:0;font-size:12px">Estimated from ${t.n} sampled squads in GW${t.gw} (effective ${t.n_eff}); read each percentage as ±${t.stderr} points.</p></div>`}
+  const t=TR[TIER],head=`<div class="ctl" style="margin:0 0 6px"><b>Top managers</b><span class="sp"></span>${seg}</div>`;
+  if(t==="loading"||t===undefined)return `<div class="card">${head}<p class="mut" style="margin:0"><span class="spin"></span> Reading the top squads…</p></div>`;
+  if(!t||t.error)return `<div class="card">${head}<p class="mut" style="margin:0">${esc(t&&t.error||"Not available yet.")}</p></div>`;
+  const none='<p class="mut" style="margin:2px 0">None</p>',tx=x=>`${x.tier!=null?x.tier:x.share}%${x.xp!=null?` · ${x.xp} xP`:""}`;
+  const lack=t.you_lack.slice(0,2);
+  return `<div class="card">${head}
+  ${lack.length?`<div class="take">You're light on <b>${lack.map(x=>esc(x.name)).join("</b> and <b>")}</b>: ${lack.map(x=>x.tier+"%").join(" and ")} of the ${esc(t.label)} own them.</div>`:""}
+  <p style="margin:0 0 4px">Your squad matches the ${esc(t.label)} by <b>${t.match}%</b></p>
+  <p class="mut" style="margin:0;font-size:12px">Bar = share of the ${esc(t.label)} holding the player · white tick = overall ownership</p>
+  <div class="obh">They hold, you don't</div>${t.you_lack.map(x=>obar(x.name,x.tier,x.overall,tx(x))).join("")||none}
+  <div class="obh">You hold, they rarely do</div>${t.you_hold_they_dont.map(x=>obar(x.name,x.tier,x.overall,tx(x),"g")).join("")||none}
+  ${flowBlock(t)}<div class="obh">Their captains</div>${t.captains.map(x=>obar(x.name,x.share,null,`${x.share}%${x.xp!=null?` · ${x.xp} xP`:""}`)).join("")||none}
+  <p class="mut" style="margin:8px 0 0;font-size:12px">Estimated from ${t.n} sampled squads in GW${t.gw} (effective ${t.n_eff}); read each percentage as ±${t.stderr} points.</p></div>`}
 function loadTier(){
   if(TR[TIER]!==undefined)return;TR[TIER]="loading";
   fetch(`/api/tiers?tier=${TIER}&gw=${data.gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:"")).then(async r=>{const j=await r.json().catch(()=>({}));
-    TR[TIER]=r.ok?{...j,label:{1000:"top 1k",10000:"top 10k"}[TIER]}:{error:j.detail||"Not available yet."};if(TAB==="suggest")renderSuggestTab()}).catch(()=>{TR[TIER]={error:"Not available yet."}})}
+    TR[TIER]=r.ok?{...j,label:{1000:"top 1k",10000:"top 10k"}[TIER]}:{error:j.detail||"Not available yet."};refreshInsights()}).catch(()=>{TR[TIER]={error:"Not available yet."}})}
 function rankCard(){
-  const r=RK&&RK.d;if(!r)return RK&&RK.loading?'<div class="card"><p class="mut" style="margin:0">Reading the field…</p></div>':"";
-  const f=r.field,e=r.edge,avg=e.length?(r.edge_total/e.length):0;
-  const li=a=>a.length?a.map(x=>`<li><b>${esc(x.name)}</b> <span class="mut">${x.ownership}% owned · ${x.xp} xP${x.haul!=null?` · ${Math.round(x.haul*100)}% haul`:""}</span></li>`).join(""):'<li class="mut">None</li>';
+  const r=RK&&RK.d;if(!r)return RK&&RK.loading?'<div class="card"><span class="spin"></span> Reading the field…</div>':"";
+  const f=r.field,e=r.edge,avg=e.length?(r.edge_total/e.length):0,none='<p class="mut" style="margin:2px 0">None</p>';
+  const own=(x,c)=>obar(x.name,Number(x.ownership),null,`${x.ownership}% · ${x.xp} xP`,c);
+  const caps=(r.captain_options||[]).slice(0,3);
   return `<div class="card"><b>Your position</b>
-  <p class="mut" style="margin:6px 0">Rank ${f.your_rank?f.your_rank.toLocaleString():"–"} of ${f.players.toLocaleString()} (top ${f.percentile!=null?(100-f.percentile).toFixed(0):"–"}%). One point ≈ ${f.ranks_per_point.toLocaleString()} places; a −4 hit costs ≈ ${f.hit_cost_ranks.toLocaleString()}.</p>
-  <p style="margin:0 0 8px">Projected edge over the average squad: <b class="${avg>=0?"pos":"neg"}">${avg>=0?"+":""}${avg.toFixed(1)} pts/GW</b> <span class="mut">(your best XI vs an average manager's squad; probably a little optimistic)</span></p>
-  <b style="font-size:13px">Armband options</b><ul style="margin:4px 0 8px;padding-left:18px">${(r.captain_options||[]).slice(0,3).map(x=>`<li><b>${esc(x.name)}</b> <span class="mut">${x.xp} xP · ${x.ownership}% owned${x.haul!=null?` · ${Math.round(x.haul*100)}% chance of a haul`:""}</span></li>`).join("")}</ul>
-  <b style="font-size:13px">Template players you don't own</b><ul style="margin:4px 0 8px;padding-left:18px">${li(r.template_holes.slice(0,4))}</ul>
-  <b style="font-size:13px">Low-owned upside</b><ul style="margin:4px 0 0;padding-left:18px">${li(r.differentials.slice(0,4))}</ul></div>`}
+  <div class="take" style="margin-top:8px">Rank <b>${f.your_rank?f.your_rank.toLocaleString():"–"}</b> of ${f.players.toLocaleString()} (top ${f.percentile!=null?(100-f.percentile).toFixed(0):"–"}%). One point is worth about <b>${f.ranks_per_point.toLocaleString()}</b> places; a −4 hit costs about ${f.hit_cost_ranks.toLocaleString()}.</div>
+  <p style="margin:0 0 4px">Projected edge over the average squad: <b class="${avg>=0?"pos":"neg"}">${avg>=0?"+":""}${avg.toFixed(1)} pts/GW</b> <span class="mut">(probably a little optimistic)</span></p>
+  <div class="obh">Armband options <span style="text-transform:none">· bar = ownership</span></div>${caps.map(x=>obar(x.name,Number(x.ownership),null,`${x.ownership}% · ${x.xp} xP${x.haul!=null?` · ${Math.round(x.haul*100)}% haul`:""}`)).join("")||none}
+  <div class="obh">Template players you don't own</div>${r.template_holes.slice(0,4).map(x=>own(x)).join("")||none}
+  <div class="obh">Low-owned upside</div>${r.differentials.slice(0,4).map(x=>own(x,"g")).join("")||none}</div>`}
+let SEL=null,SELKEY=null,CURKEY=null,PT="sug",PV={},POOL=null,PVCUR=null;
+const refreshInsights=()=>{if(TAB==="suggest"&&$("panel")&&PT==="ins")renderPanel()};
+const money=v=>"£"+Number(v).toFixed(1)+"m";
+function optCard(s){
+  const net=s.pts_score!=null?s.pts_score:s.score;
+  return `<div class="card opt ${s.id===SEL?"sel":""}" data-opt="${s.id}"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start">
+    <div><b>${s.rank}. ${esc(s.label)}</b> ${s.rank===1?'<span class="tag good">Recommended</span>':""}${s.chip?`<span class="tag chip">${esc(CHIPS[s.chip])}</span>`:""}${s.hit?`<span class="tag" style="background:#7a2a3a;color:#fff">−${s.hit} hit</span>`:""}${s.top10k?`<span class="tag t10 ${s.top10k.tag.startsWith("With")?"w":s.top10k.tag.startsWith("Against")?"a":""}" title="Average top-10k ownership of the players you bring in minus the ones you sell: ${s.top10k.hold>=0?"+":""}${s.top10k.hold} points">${esc(s.top10k.tag)}</span>`:""}</div>
+    <div style="text-align:right;white-space:nowrap">${s.rank_gain!=null?`<div class="${s.rank_gain>=0?"pos":"neg"}" style="font-size:17px;font-weight:700">${kfmt(s.rank_gain)} places</div>`:`<div class="${net>=0?"pos":"neg"}" style="font-size:17px;font-weight:700">${sgn(net)} pts</div>`}</div></div>
+    ${s.moves.length?s.moves.map(m=>`<div class="optmv"><span class="who">${FPL.av(m.out,"s")}<span>${esc(m.out_name)}</span></span><span class="arr">→</span><span class="who">${FPL.av(m.in,"s")}<b>${esc(m.in_name)}</b></span><span class="mut">${money(m.price)}</span></div>${m.in_top!=null?`<div class="t10l">Top 10k hold ${esc(m.in_name)} ${m.in_top}%${fl1(m.in_flow)} · ${esc(m.out_name)} ${m.out_top}%${fl1(m.out_flow)}</div>`:""}`).join(""):`<div class="mut" style="font-size:13px">${esc(s.why)}</div>`}
+    <div class="mut" style="font-size:12px;margin-top:4px">${s.wait_cost!=null?`${sgn(s.gain)} pts now − ${s.wait_cost} for using the chip now rather than at its best time = ${sgn(net)} net`:`${sgn(net)} pts net`}${s.rel_sd!=null?` · risk ±${s.rel_sd}`:""}</div><div class="mut" id="mc-${s.id}" style="font-size:12px;min-height:16px"></div></div>`}
+const fl1=v=>v?` <b class="${v>0?"pos":"neg"}">${v>0?"▲":"▼"}${Math.abs(v)}</b>`:"";
+function poolHTML(){
+  if(!POOL)return `<div class="card"><b>Find a player</b><p class="mut" style="margin:6px 0 0">Tap a player on the pitch, choose <b>Transfer out</b>, and the best affordable replacements for that slot appear here, ranked by projected points.</p></div>`;
+  if(POOL.loading)return `<div class="card"><span class="spin"></span> Finding replacements…</div>`;
+  const c=POOL.c;if(!c)return `<div class="card err">${esc(POOL.err||"Not available.")}</div>`;
+  return `<div class="card"><div class="ctl" style="margin:0 0 6px"><b>Replace ${esc(c.out.name)}</b><span class="sp"></span><button class="btn sm" id="poolx">✕ Close</button></div>
+  <p class="mut" style="margin:0 0 8px">Budget ${money(c.budget)} · sells for ${money(c.out.sell)} · ${esc(c.out.name)} projects ${c.out.xp_5} over GW${c.window[0]}–${c.window[1]}</p>
+  <input id="pq" type="search" placeholder="Search name or club" value="${esc(POOL.q||"")}" autocomplete="off" style="margin-bottom:6px">
+  <div class="list">${c.candidates.map(x=>{const dd=x.xp_5-c.out.xp_5;return `<button class="cand" data-in="${x.id}"><span class="who">${FPL.av(x.id,"s")}<span><b>${esc(x.name)}</b>${pfl(x.price_flag)} <span class="mut">${esc(x.team)}</span></span></span><span>${money(x.price)}</span><b class="${dd>=0?"pos":"neg"}">${dd>=0?"+":""}${dd.toFixed(1)}</b>
+    <span class="sub mut fxl">${x.fixtures.map(f=>{const[c2,t]=FDR[f[2]]||FDR[3];return `<span style="background:${c2};color:${t};padding:0 5px;margin:0 3px 0 0;font-size:11px">${esc(f[0])} ${f[1]?"H":"A"}</span>`}).join("")} · form ${x.form} · ${esc(x.selected)}%${x.news?` · <span style="color:var(--warn)">${esc(x.news)}</span>`:""}</span></button>`}).join("")||'<p class="mut">No affordable replacements.</p>'}</div></div>`}
+async function poolFor(out,q=""){
+  pctx={out};PT="pool";POOL={loading:1,q};renderPanel();
+  try{const c=await post("/api/candidates",{gw:data.gw,transfers:P.transfers,chips:P.chips,out,q});POOL={c,q,out}}
+  catch(e){POOL={err:e.message,q}}
+  renderPanel();
+  const inp=$("pq");if(inp){inp.focus();inp.setSelectionRange(q.length,q.length);let t;inp.oninput=()=>{clearTimeout(t);t=setTimeout(()=>poolFor(out,inp.value),250)}}}
+function renderPanel(){
+  const el=$("panel"),d=SUG[CURKEY];if(!el||!d)return;
+  document.querySelectorAll("#ptabs button").forEach(b=>b.classList.toggle("on",b.dataset.ptab===PT));
+  if(PT==="pool"){el.innerHTML=poolHTML();return}
+  if(PT==="ins"){el.innerHTML=`<div class="stack">${rankCard()}${tierCard()}<div class="card"><div class="ctl" style="margin:0 0 8px"><b>Upcoming fixtures · your clubs</b><span class="sp"></span><a class="mut" href="/strategy" style="color:var(--acc)">Full grid & chip timing →</a></div>${TK?FPL.ticker(TK,{mine:true}):'<p class="mut">Fixtures unavailable.</p>'}</div></div>`;return}
+  el.innerHTML=`<div class="stack"><div class="ctl" style="margin:0"><div class="seg" id="risk">${Object.keys(MODES).map(m=>`<button data-risk="${m}" class="${m===RISK?"on":""}" title="${esc(MODES[m][1])}">${MODES[m][0]}</button>`).join("")}</div><span class="sp"></span>${FPL.recalcBtn()}</div>
+    <p class="mut" style="margin:0;font-size:13px">${esc(MODES[RISK][1])}${d.risk_reference&&d.risk_reference.weight?` (template blended with what the top ${d.risk_reference.tier.toLocaleString()} hold, weight ${Math.round(d.risk_reference.weight*100)}%)`:""}. Ranked by expected overall rank over the next ${d.horizon[1]-d.horizon[0]+1} GWs${d.rank_model?` (one point ≈ ${d.rank_model.ranks_per_point.toLocaleString()} places)`:""}. Tap an option to preview the team.</p>
+    ${d.crowd?`<p class="mut" style="margin:0;font-size:12px">Projections lean slightly toward players the top 10k are buying this week (${Math.round(d.crowd.trust*100)}% trust, ${Math.round(d.crowd.shrink*100)}% of the measured effect).</p>`:""}
+    ${d.chip_mode?chipBanner(d):""}
+    ${d.strategies.slice(0,5).map(optCard).join("")}</div>`;
+  fillOdds()}
+const CHIPHOW={wildcard:"Options are full squad rebuilds judged over the next 8 GWs. There are no hits and the new squad stays.",
+ freehit:"Options are one-week squads: no hits, and your squad comes back next week. Judged on this gameweek only.",
+ bboost:"All 15 players score this gameweek, so options value your bench. Transfers beyond your free ones still cost −4.",
+ "3xc":"Your captain scores triple this gameweek, so options favour a high-ceiling captain. Transfers beyond your free ones still cost −4."};
+function eliteLine(d,c){const e=d.elite_chips,x=e&&e.chips&&e.chips[c];if(!x)return "";
+  const top=Object.entries(x.by_gw).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([g,n])=>`GW${g} (${n})`).join(", ");
+  return `<br><span class="mut">Top 10k: ${Math.round(x.share*100)}% of ${e.n} sampled managers used it in GW${e.gws[0]}–${e.gws[1]}${top?`, most in ${top}`:""}.</span>`}
+function chipBanner(d){const c=d.chip_mode,w=d.chips.find(x=>x.chip===c),later=w&&w.best_gw&&w.best_gw!==d.gw;
+  return `<div class="take"><b>${esc(CHIPS[c])} in GW${d.gw}</b>: ${esc(CHIPHOW[c])}${eliteLine(d,c)}<br><span class="mut">Places compare with not using the chip${later?`; GW${w.best_gw} looks better for it (+${(w.best_value||0).toFixed(1)} pts)`:""}, so a negative number means waiting pays more.</span></div>`}
+function fillOdds(){const m=MC[data.gw+"|"+RISK];if(!m||m==="loading")return;
+  for(const o of m.options){const el=$("mc-"+o.id);if(!el||o.id==="roll")continue;
+    el.innerHTML=`${Math.round(o.p_beat_roll*100)}% beats rolling · typical range ${kfmt(o.gain_p10)} to ${kfmt(o.gain_p90)}`;el.title="From 4,000 simulated futures over the next 5 gameweeks: the middle 80% of outcomes, in places versus rolling the transfer."}}
+async function previewFor(s){
+  if(!s||(!s.moves.length&&!s.chip))return null;
+  const k=data.gw+"|"+JSON.stringify(P)+"|"+s.id;
+  if(!PV[k])PV[k]=post("/api/pitch",{gw:data.gw,transfers:P.transfers.filter(t=>t.gw!==data.gw).concat(s.apply.transfers),chips:P.chips.filter(c=>c.gw!==data.gw).concat(s.apply.chips)}).catch(()=>null);
+  return PV[k]}
+async function renderPreview(){
+  const d=SUG[CURKEY];if(!d||TAB!=="suggest"||!$("pvpitch"))return;
+  const s=d.strategies.find(x=>x.id===SEL)||null,key=CURKEY+"|"+SEL;
+  const net=s?(s.pts_score!=null?s.pts_score:s.score):0,sm=data.summary||{};
+  const li=(k,v,c)=>`<div class="li ${c||""}"><small>${k}</small><b>${v}</b></div>`;
+  $("ledger").innerHTML=li("Budget",money(s&&s.bank_after!=null?s.bank_after:sm.bank||0),"g")+li("Free transfers",s?s.ft_after:(sm.free_transfers??"–"))+li("Hit",s&&s.hit?`−${s.hit} pts`:"0 pts",s&&s.hit?"r":"")+li("Net points",s?sgn(Math.round(net*10)/10):"–",s&&net>0?"g":"")+li("Places",s&&s.rank_gain!=null?kfmt(s.rank_gain):"–",s&&s.rank_gain>0?"g":"");
+  const pit=$("pvpitch");pit.classList.add("pvbusy");
+  const V0=await previewFor(s);if(key!==CURKEY+"|"+SEL)return;
+  const V=V0||data,ins=new Set(s?s.moves.map(m=>m.in):[]),mark=a=>a.map(p=>({...p,new:ins.has(p.id)}));
+  PVCUR=V;pit.classList.remove("pvbusy");
+  $("pvbar").innerHTML=`<div class="ctl" style="margin:0 0 8px"><b>${s?"Preview · "+esc(s.label):"Your team"}</b><span class="sp"></span>${FPL.lensSelect()}</div>`;
+  pit.innerHTML=FPL.pitch(mark(V.xi),mark(V.bench),"projected",{after:p=>pfl(p.price_flag)});
+  $("pvouts").innerHTML=s&&s.moves.length?`<div class="outs"><span class="mut">Out:</span>${s.moves.map(m=>`<span class="o">${esc(m.out_name)}</span>`).join("")}<span class="mut" style="margin-left:6px">In: shown with a green name bar</span></div>`:"";
+  const can=s&&(s.moves.length||s.chip);
+  $("actbar").innerHTML=`${can?`<button class="btn pri" data-applystrat="${s.id}">Apply this plan</button>`:`<span class="mut">Choose an option to preview it.</span>`}${hasPlan()?'<button class="btn" id="reset">Reset plan</button>':""}<span class="sp" style="flex:1"></span>${V.summary&&V.summary.xpoints!=null?`<span class="mut">GW${V.gw} projects <b style="color:var(--fg)">${V.summary.xpoints}</b> pts</span>`:""}`}
 async function renderSuggestTab(){
   const el=$("sugtab");
   if(!data||data.mode!=="projected"){el.innerHTML="";return}
   const key=data.gw+"|"+JSON.stringify(P)+"|"+RISK;
   loadTier();
-  if(!RK||RK.gw!==data.gw){RK={gw:data.gw,loading:1};fetch(`/api/rank?gw=${data.gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:"")).then(r=>r.ok?r.json():null).then(j=>{RK={gw:data.gw,d:j};if(TAB==="suggest")renderSuggestTab()}).catch(()=>{RK={gw:data.gw,d:null}})}
-  if(!SUG[key]){el.innerHTML=`<div class="card"><p class="empty" style="margin:0">Working out the best options for GW${data.gw}…</p></div>`;
+  if(!RK||RK.gw!==data.gw){RK={gw:data.gw,loading:1};fetch(`/api/rank?gw=${data.gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:"")).then(r=>r.ok?r.json():null).then(j=>{RK={gw:data.gw,d:j};refreshInsights()}).catch(()=>{RK={gw:data.gw,d:null}})}
+  if(!SUG[key]){el.innerHTML=`<div class="card" aria-busy="true"><div class="loadhead"><span class="spin"></span><div style="flex:1"><b>Working out the best options for GW${data.gw}</b><div class="cycle"><span>Projecting points for every player…</span><span>Testing transfer combinations against your squad…</span><span>Ranking options by places gained…</span></div></div></div>${[0,1,2].map(i=>`<div class="skopt"><div><span class="sk" style="width:${[55,48,62][i]}%"></span><span class="sk" style="width:${[78,70,66][i]}%"></span></div><div><span class="sk" style="height:20px"></span></div></div>`).join("")}</div>`;
     try{SUG[key]=await post("/api/strategies",{gw:data.gw,transfers:P.transfers,chips:P.chips,horizon:5,risk:RISK})}
     catch(e){if(key.split("|")[0]==data.gw)el.innerHTML=`<div class="card err">${esc(e.message)}</div>`;return}}
   if(key!==data.gw+"|"+JSON.stringify(P)+"|"+RISK||TAB!=="suggest")return;
   const d=SUG[key];
   if(!TK||TK.start!==data.gw){try{const r=await fetch(`/api/ticker?start=${data.gw}&n=5`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:""));TK=r.ok?await r.json():null}catch(e){TK=null}}
-  el.innerHTML=`<div class="two"><div class="stack">
-    <div class="ctl" style="margin:0"><div class="seg" id="risk">${Object.keys(MODES).map(m=>`<button data-risk="${m}" class="${m===RISK?"on":""}" title="${esc(MODES[m][1])}">${MODES[m][0]}</button>`).join("")}</div><span class="sp"></span>${FPL.recalcBtn()}</div>
-    <p class="mut" style="margin:0">${esc(MODES[RISK][1])}${d.risk_reference&&d.risk_reference.weight?` (template blended with what the top ${d.risk_reference.tier.toLocaleString()} hold, weight ${Math.round(d.risk_reference.weight*100)}%)`:""}. Ranked by expected overall rank over the next ${d.horizon[1]-d.horizon[0]+1} GWs${d.rank_model?` (at your rank one point is worth about ${d.rank_model.ranks_per_point.toLocaleString()} places)`:""}.</p>
-    ${d.strategies.slice(0,5).map(s=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><div><b>${s.rank}. ${esc(s.label)}</b> ${s.chip?`<span class="tag chip">${esc(CHIPS[s.chip])}</span>`:""}${s.hit?`<span class="tag" style="background:#7a2a3a;color:#fff">−${s.hit} hit</span>`:""}${s.moves.length?"":`<div class="mut">${esc(s.why)}</div>`}
-      ${s.moves.map(m=>`<div class="mv"><span class="who" style="display:inline-flex">${FPL.av(m.out,"s")}${esc(m.out_name)}</span> → <span class="who" style="display:inline-flex">${FPL.av(m.in,"s")}<b>${esc(m.in_name)}</b></span> <span class="mut">£${m.price.toFixed(1)}m</span></div>`).join("")}</div>
-      <div style="text-align:right;white-space:nowrap">${(s.rank_gain!=null)?`<div class="${s.rank_gain>=0?"pos":"neg"}" style="font-size:18px;font-weight:700">${kfmt(s.rank_gain)} places</div><div class="mut" style="font-size:12px">${sgn(s.pts_score!=null?s.pts_score:s.score)} pts · risk ±${s.rel_sd}</div>`:`<div class="${s.score>=0?"pos":"neg"}" style="font-size:18px;font-weight:700">${sgn(s.score)}</div>`}<div class="mut" id="mc-${s.id}" style="font-size:12px;min-height:16px"></div><button class="btn sm ${s.rank===1?"pri":""}" data-applystrat="${s.id}" style="margin-top:6px">Apply</button></div></div></div>`).join("")}
-    <p class="mut" style="margin:0">Places = how far your expected final rank moves versus rolling the transfer. Points = expected points of your best XI and captain over the horizon, minus hits, plus a small credit for each free transfer you keep. Risk = how much the result can swing against the average manager.</p></div>
-    <div class="stack">${rankCard()}${tierCard()}<div class="card"><div class="ctl" style="margin:0 0 8px"><b>Upcoming fixtures · your clubs</b><span class="sp"></span><a class="mut" href="/strategy" style="color:var(--acc)">Full grid & chip timing →</a></div>${TK?FPL.ticker(TK,{mine:true}):'<p class="mut">Fixtures unavailable.</p>'}</div></div></div>`;
+  if(SELKEY!==key){SELKEY=key;SEL=d.strategies[0]?d.strategies[0].id:null}
+  CURKEY=key;
+  el.innerHTML=`<div class="tx"><div><div class="ledger" id="ledger"></div><div class="card" style="padding:10px"><div id="pvbar"></div><div id="pvpitch"></div><div id="pvouts"></div></div><div class="actbar" id="actbar"></div></div>
+    <div><div class="ptabs" id="ptabs"><button data-ptab="sug">Suggested</button><button data-ptab="pool">Players</button><button data-ptab="ins">Insights</button></div><div id="panel"></div></div></div>`;
   el._d=d;
+  renderPanel();renderPreview();
   simulate(key);
 }
 let MC={};
 async function simulate(key){
   if(P.transfers.length||P.chips.length)return;            // odds are computed from your current squad, not a plan in progress
   const mk=data.gw+"|"+RISK;
+  document.querySelectorAll('[id^="mc-"]').forEach(el=>{if(!MC[mk]||MC[mk]==="loading")el.innerHTML='<span class="mcload"><span class="spin"></span>Simulating outcomes…</span>'});
   if(!MC[mk]){MC[mk]="loading";
     try{const r=await fetch(`/api/montecarlo?gw=${data.gw}&horizon=5&risk=${RISK}&top=6`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:""));MC[mk]=r.ok?await r.json():null}catch(e){MC[mk]=null}}
+  if(!MC[mk])document.querySelectorAll('[id^="mc-"]').forEach(el=>el.innerHTML="");
   if(MC[mk]==="loading"||!MC[mk]||key!==data.gw+"|"+JSON.stringify(P)+"|"+RISK)return;
-  for(const o of MC[mk].options){const el=$("mc-"+o.id);if(!el||o.id==="roll")continue;
-    el.innerHTML=`${Math.round(o.p_beat_roll*100)}% beats rolling · typical range ${kfmt(o.gain_p10)} to ${kfmt(o.gain_p90)}`;el.title="From 4,000 simulated futures over the next 5 gameweeks: the middle 80% of outcomes, in places versus rolling the transfer."}
+  fillOdds()
 }
 let pctx=null;
 async function picker(out,q=""){
@@ -272,6 +439,8 @@ async function load(g){
     if(hasPlan())data=await post("/api/pitch",{gw:g||null,transfers:P.transfers,chips:P.chips});
     else{const r=await fetch(`/api/pitch?${g?`gw=${g}&`:""}${TEAM?`team_id=${encodeURIComponent(TEAM)}`:""}`);
       if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.statusText);data=await r.json()}
+    if(PAGE==="team"&&data.mode==="projected"){if(g)return location.replace("/transfers#gw="+data.gw);return load(data.current_gw)}
+    if(PAGE==="plan"&&data.mode!=="projected"){if(g)return location.replace("/team#gw="+data.gw);return load(data.current_gw+1)}
     gw=data.gw;BASE=null;
     if(data.mode==="projected"&&(P.transfers.some(t=>t.gw===gw)||P.chips.some(c=>c.gw===gw)))
       BASE=await post("/api/pitch",{gw,transfers:P.transfers.filter(t=>t.gw!==gw),chips:P.chips.filter(c=>c.gw!==gw)}).catch(()=>null);
@@ -280,18 +449,21 @@ async function load(g){
   finally{document.body.style.cursor=""}
 }
 $("sl").onclick=()=>$("strip").scrollBy({left:-300,behavior:"smooth"});$("sr").onclick=()=>$("strip").scrollBy({left:300,behavior:"smooth"});
-$("now").onclick=()=>load(data.current_gw);$("prev").onclick=()=>load(gw-1);$("next").onclick=()=>load(gw+1);
+$("now").onclick=()=>load(PAGE==="plan"?data.current_gw+1:data.current_gw);$("prev").onclick=()=>load(gw-1);$("next").onclick=()=>load(gw+1);
 $("strip").onclick=e=>{const b=e.target.closest(".gwb");if(b)load(Number(b.dataset.gw))};
 document.addEventListener("click",e=>{
-  const tb2=e.target.closest("#tiers button");if(tb2){TIER=Number(tb2.dataset.tier);localStorage.setItem("fpl-tier",TIER);return renderSuggestTab()}
+  const tb2=e.target.closest("#tiers button");if(tb2){TIER=Number(tb2.dataset.tier);localStorage.setItem("fpl-tier",TIER);return renderPanel()}
   const rk=e.target.closest("#risk button");if(rk){RISK=rk.dataset.risk;localStorage.setItem("fpl-risk",RISK);return renderSuggestTab()}
   const tb=e.target.closest("#tabs .tab");if(tb)return showTab(tb.dataset.tab);
   const go=e.target.closest("[data-tab-go]");if(go){e.preventDefault();return showTab(go.dataset.tabGo)}
+  const op=e.target.closest("[data-opt]");if(op&&!e.target.closest("button,a")){SEL=op.dataset.opt;document.querySelectorAll(".opt").forEach(c=>c.classList.toggle("sel",c.dataset.opt===SEL));return renderPreview()}
+  const pt=e.target.closest("#ptabs button");if(pt){PT=pt.dataset.ptab;return renderPanel()}
+  if(e.target.closest("#poolx")){POOL=null;PT="sug";return renderPanel()}
   const as=e.target.closest("[data-applystrat]");if(as){const st=$("sugtab")._d.strategies.find(x=>x.id===as.dataset.applystrat);
     P.transfers=P.transfers.filter(x=>x.gw!==data.gw);P.chips=P.chips.filter(x=>x.gw!==data.gw);
-    P.transfers.push(...st.apply.transfers);P.chips.push(...st.apply.chips);savePlan();TAB="final";return load(data.gw)}
+    P.transfers.push(...st.apply.transfers);P.chips.push(...st.apply.chips);savePlan();TAB="suggest";PT="sug";return load(data.gw)}
   const b=e.target.closest(".pc,.pr");if(b&&b.dataset.id)return open(Number(b.dataset.id));
-  const t=e.target.closest("#tout");if(t){$("dlg").close();return picker(Number(t.dataset.id))}
+  const t=e.target.closest("#tout");if(t){$("dlg").close();return TAB==="suggest"?poolFor(Number(t.dataset.id)):picker(Number(t.dataset.id))}
   const sw=e.target.closest("[data-swap]");if(sw){P.transfers.push({gw:data.gw,out:Number(sw.dataset.swap),in:Number($("pdlg").dataset.inId)});savePlan();$("pdlg").close();return load(data.gw)}
   const c=e.target.closest(".cand");if(c&&pctx){P.transfers.push({gw:data.gw,out:pctx.out,in:Number(c.dataset.in)});savePlan();$("pdlg").close();return load(data.gw)}
   const rm=e.target.closest("[data-rm]");if(rm){P.transfers.splice(Number(rm.dataset.rm),1);savePlan();return load(data.gw)}
@@ -301,7 +473,8 @@ document.addEventListener("click",e=>{
   const th=e.target.closest(".tk th[data-gw]");if(th)return load(Number(th.dataset.gw));
   if(e.target.closest("#reset")){P={transfers:[],chips:[]};savePlan();load(gw)}
 });
-document.addEventListener("keydown",e=>{if($("dlg").open||$("pdlg").open||/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;if(e.key==="ArrowLeft"&&gw>1)load(gw-1);if(e.key==="ArrowRight"&&gw<38)load(gw+1)});
+document.addEventListener("change",e=>{const l=e.target.closest(".lensel");if(l){FPL.setLens(l.value);if(data){render();if(TAB==="suggest")renderPreview()}}});
+document.addEventListener("keydown",e=>{if($("dlg").open||$("pdlg").open||/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;if(TAB==="history"||!data)return;if(e.key==="ArrowLeft"&&!$("prev").disabled)load(gw-1);if(e.key==="ArrowRight"&&!$("next").disabled)load(gw+1)});
 addEventListener("hashchange",()=>{const g=Number((location.hash.match(/gw=(\d+)/)||[])[1])||gw,t=(location.hash.match(/tab=(\w+)/)||[])[1]||"pitch";
   if(t!==TAB)showTab(t);if(g!==gw)load(g)});
 setInterval(async()=>{          // current GW: keep points fresh without a reload

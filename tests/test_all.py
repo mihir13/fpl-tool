@@ -430,7 +430,7 @@ def test_home_and_status(world):
     assert d["steps"] and {x["id"] for x in d["steps"]} == {"health", "transfers", "captain", "chip", "prices"}
     assert all(x["status"] in ("todo", "watch", "ok") and x["title"] for x in d["steps"])
     assert d["todo"] == sum(1 for x in d["steps"] if x["status"] == "todo") and d["headline"]
-    for old, new in (("/planner", "/team"), ("/strategies", "/team#tab=suggest"), ("/live", "/"),
+    for old, new in (("/planner", "/transfers"), ("/strategies", "/transfers#tab=suggest"), ("/live", "/"),
                      ("/prices", "/players#prices"), ("/news", "/players#injuries"), ("/settings", "/#settings")):
         r = tc.get(old, follow_redirects=False)
         assert r.status_code == 307 and r.headers["location"] == new, old
@@ -524,6 +524,19 @@ def test_players_table(world):
     assert all({"xp1", "xp5", "price", "fixtures"} <= set(p) for p in d["players"][:3])
     for path in ("/players", "/settings"):
         assert tc.get(path).status_code == 200
+
+
+def test_player_profile(world):
+    ingest.run(world["client"], world["conn"])
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    pid = world["boot"]["elements"][0]["id"]
+    r = tc.get(f"/api/profile/{pid}")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["id"] == pid and {"proj", "season", "ranks", "log", "fixtures", "cards", "ownership"} <= set(d)
+    assert d["ranks"]["points"]["rank"] >= 1 and d["proj"]["xp1"] is not None
+    assert tc.get("/api/profile/999999").status_code == 404
+    assert tc.get(f"/player/{pid}").status_code == 200
 
 
 def test_db_is_thread_safe(tmp_path):

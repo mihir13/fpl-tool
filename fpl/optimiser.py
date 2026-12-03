@@ -20,7 +20,7 @@ XI_LIMITS = {1: (1, 1), 2: (3, 5), 3: (2, 5), 4: (1, 3)}
 
 def solve(players: dict[int, dict], scores: dict, gws: list[int], current_sell: dict[int, int], bank: int,
           bench_boost: bool = False, min_play: float = 0.0, time_limit: float = 20.0,
-          max_changes: int | None = None) -> dict | None:
+          max_changes: int | None = None, bench_gws: frozenset | set = frozenset(), triple_gws: frozenset | set = frozenset()) -> dict | None:
     """Returns {"squad": [ids], "objective": float} or None if infeasible."""
     budget = bank + sum(current_sell.values())
 
@@ -50,9 +50,10 @@ def solve(players: dict[int, dict], scores: dict, gws: list[int], current_sell: 
     for i, e in enumerate(ids):
         for g, gw in enumerate(gws):
             v = xp(e, gw)
-            obj[Y(i, g)] -= v * (1 - BENCH_WEIGHT) if not bench_boost else 0.0
-            obj[X(i)] -= v * BENCH_WEIGHT if not bench_boost else v
-            obj[C(i, g)] -= v
+            bb = bench_boost or gw in bench_gws          # Bench Boost week: the whole squad scores
+            obj[Y(i, g)] -= v * (1 - BENCH_WEIGHT) if not bb else 0.0
+            obj[X(i)] -= v * BENCH_WEIGHT if not bb else v
+            obj[C(i, g)] -= v * (2 if gw in triple_gws else 1)   # Triple Captain week: the armband is worth 3x, not 2x
     rows, lb, ub = [], [], []
 
     def add(coefs: dict[int, float], lo: float, hi: float):

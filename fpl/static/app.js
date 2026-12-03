@@ -1,5 +1,6 @@
 // Shared bits for every page: service worker + live deadline countdown in the top bar. Exposes window.FPL only.
 (function(){
+  let LENS="xp";try{LENS=localStorage.getItem("fpl-lens")||"xp"}catch(e){}
   // Retry transient server hiccups (5xx except 503 "no data yet", or a dropped connection) on read-only API calls.
   const _fetch=window.fetch.bind(window);
   window.fetch=async function(input,init){
@@ -102,24 +103,29 @@
     const flag=p.flag||(p.status&&(p.status!=="a"||(p.chance!=null&&p.chance<100))?(p.chance===0||["i","s","u"].includes(p.status)?"red":"amber"):null);
     let bottom;
     if(mode==="projected"){
-      const fx=(p.fixtures||[]).map(f=>{const[c,t]=FD[f.fdr]||FD[3];return `<span style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})</span>`}).join("")||`<span style="background:#444;color:#ddd">BLANK</span>`;
-      bottom=`<div class="fxs">${fx}</div><div class="s last">${p.xp!=null?Number(p.xp).toFixed(1):"–"}</div>`;
+      const L=o.lens||LENS,fx=(p.fixtures||[]).map(f=>{const[c,t]=FD[f.fdr]||FD[3];return `<span style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})</span>`}).join("")||`<span style="background:#444;color:#ddd">BLANK</span>`;
+      const val=(L==="own"?(p.selected!=null?p.selected+"%":"–"):L==="price"?(p.price!=null?"£"+Number(p.price).toFixed(1)+"m":"–"):L==="sell"?(p.sell!=null?"£"+Number(p.sell).toFixed(1)+"m":p.price!=null?"£"+Number(p.price).toFixed(1)+"m":"–"):L==="form"?(p.form!=null?p.form:"–"):L==="chg"?(p.price_flag&&p.price_flag.dir?(p.price_flag.dir==="rise"?"▲ rise":"▼ fall"):"–"):L==="cards"?(p.yc!=null?"🟨 "+p.yc:"–"):null);
+      if(L==="fdr")bottom=`<div class="fxs fdrs">${(p.fixtures||[]).map(f=>{const[c,t]=FD[f.fdr]||FD[3];return `<span style="background:${c};color:${t}" title="${esc(f.opp)} (${f.home?"H":"A"})">${f.fdr}</span>`}).join("")||`<span style="background:#444;color:#ddd">–</span>`}</div>`;
+      else if(val!==null)bottom=`<div class="s last">${val}</div>`;
+      else bottom=`<div class="fxs">${fx}</div><div class="s last">${p.xp!=null?Number(p.xp).toFixed(1):"–"}</div>`;
     }else{
       const v=p.starter===false?(p.pts||0):(p.total!=null?p.total:(p.pts||0));
       bottom=`<div class="s last ${v>=9?"hi":""}">${v}</div>`;
     }
     const ic=mode==="projected"?"":`<div class="ic">${rep(st.goals_scored,"⚽")}${rep(st.assists,"👟")}</div>`;
-    return `<${tagO} class="pc ${p.new?"new":""}" title="${esc(p.name)}">${p.captain?'<div class="c">C</div>':p.vice?'<div class="c v">V</div>':""}${flag?`<div class="w ${flag==="red"?"r":""}">!</div>`:""}${p.sub?`<div class="sb ${p.sub}">${p.sub==="in"?"▲":"▼"}</div>`:""}${ic}${av(p.id,"l")}<div class="n">${esc(p.name)}${o.after?o.after(p):""}</div>${bottom}</${tagC}>`;
+    return `<${tagO} class="pc ${p.new?"new":""}" title="${esc(p.name)}">${p.captain?'<div class="c">C</div>':p.vice?'<div class="c v">V</div>':""}${flag?`<div class="w ${flag==="red"?"r":""}">!</div>`:""}${p.yc>0&&p.yc_to_ban!=null&&p.yc_to_ban<=2?`<div class="yb ${p.yc_to_ban===1?"r":""}" title="${p.yc} yellow cards: ${p.yc_to_ban===1?"one more":p.yc_to_ban+" more"} means a ban">🟨${p.yc}</div>`:""}${p.sub?`<div class="sb ${p.sub}">${p.sub==="in"?"▲":"▼"}</div>`:""}${ic}${av(p.id,"l")}<div class="n">${esc(p.name)}${o.after?o.after(p):""}</div>${bottom}</${tagC}>`;
   }
   function pitch(xi,bench,mode,o){
     const row=k=>`<div class="row">${xi.filter(p=>p.pos===k).map(p=>pcard(p,mode,o)).join("")}</div>`;
     return `<div class="pitchbox">${["GK","DEF","MID","FWD"].map(row).join("")}<div class="subs"><div class="lbl">Substitutes</div><div class="row">${bench.map(p=>pcard(p,mode,o)).join("")}</div></div></div>`;
   }
   // the one place a projections rebuild is offered: next to anything that shows projections
-  const recalcBtn=()=>`<button class="btn rc" data-recalc title="Rebuild the projections from the latest data">↻ Recalculate projections</button>`;
+  // a quiet "updated X ago" note; the button only appears when newer data exists (projections rebuild on their own schedule)
+  const recalcBtn=()=>`<span class="rcw" data-rcw></span>`;
   fetch("/api/projections").then(r=>r.json()).then(s=>{
-    const paint=()=>document.querySelectorAll("[data-recalc]").forEach(b=>{b.classList.toggle("stale",!!s.stale);
-      b.title=(s.stale?"Newer data is available. ":"")+"Last calculated "+ago(s.at)});
+    const paint=()=>document.querySelectorAll("[data-rcw]:not([data-f])").forEach(w=>{w.dataset.f=1;
+      w.innerHTML=s.stale?`<button class="btn rc stale" data-recalc title="Newer data is available. Last calculated ${ago(s.at)}">↻ Newer data: recalculate</button>`
+        :`<span class="mut" style="font-size:12px">Projections updated ${ago(s.at)}</span>`});
     paint();new MutationObserver(paint).observe(document.body,{childList:true,subtree:true});
   }).catch(()=>{});
   // fixture difficulty grid from /api/ticker data; opts: mine (only my clubs), sort (by average), sel (highlight a GW)
@@ -163,5 +169,106 @@
       return `<div class="why"><div class="wh"><b>${esc(e.name)} ${f.home?"vs":"at"} ${esc(f.opp)}</b><span><b>${f.total.toFixed(1)}</b> xP</span></div>
       ${rows.map(([k,v])=>`<div class="wr"><span>${WHY[k]||k}</span><span class="wb"><i class="${v<0?"neg":""}" style="width:${Math.abs(v)/mx*100}%"></i></span><b>${v>0?"+":""}${v.toFixed(2)}</b></div>`).join("")}
       <p class="mut" style="margin:8px 0 0;font-size:12px">Starts ${Math.round(i.p_start*100)}% (~${i.exp_minutes} min)${i.available<1?` · ${Math.round(i.available*100)}% fit`:""} · expected goals: ${i.team_xg} for, ${i.opp_xg} against → <b>${Math.round(i.p_clean_sheet*100)}%</b> clean sheet. Opponent attack ${i.opp_attack}× league average${i.opp_missing>.05?`, ${Math.round(i.opp_missing*100)}% of their minutes unavailable`:""}; own defence ${i.own_defence}× (lower is tighter).</p></div>`}).join("")+(e.news?`<p style="color:var(--warn)">${esc(e.news)}</p>`:"")}
-  window.FPL={why,statsBar,stats,esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr,proj,pcard,pitch,recalcBtn,FD,ticker,modalHTML};
+  const LENSES=[["xp","Projected pts"],["fdr","Fixture difficulty"],["own","Ownership"],["price","Price"],["sell","Selling price"],["form","Form"],["chg","Price change"],["cards","Yellow cards"]];
+  const lensSelect=()=>`<label class="lens mut">Show <select class="lensel" aria-label="What to show on each player">${LENSES.map(([k,l])=>`<option value="${k}"${k===LENS?" selected":""}>${l}</option>`).join("")}</select></label>`;
+  const setLens=v=>{LENS=v;try{localStorage.setItem("fpl-lens",v)}catch(e){}};
+
+  // ---- persistent context rail (wide screens): who you are, where you stand, what is available ----
+  function buildRail(){
+    const page=document.querySelector(".page");if(!page||document.getElementById("rail"))return;
+    const shell=document.createElement("div");shell.className="shell";page.parentNode.insertBefore(shell,page);
+    const rail=document.createElement("aside");rail.id="rail";rail.className="rail";rail.setAttribute("aria-label","Your team at a glance");
+    rail.innerHTML='<div id="rl-main"></div><div id="rail-gwx"></div>';
+    shell.append(rail,page);document.body.classList.add("has-rail");
+    const CH=[["wildcard","Wildcard"],["freehit","Free Hit"],["bboost","Bench Boost"],["3xc","Triple Captain"]];
+    let H=null,R=null;
+    const draw=()=>{if(!H)return;
+      const ms=new Date(H.deadline)-Date.now(),urgent=ms<86400e3,sm=R&&R.summary,mv=(a,b)=>a&&b?a-b:0;
+      const arrow=m=>m?`<span class="arrow ${m>0?"up":"down"}">${m>0?"▲":"▼"} ${Math.abs(m).toLocaleString()}</span>`:"";
+      document.getElementById("rl-main").innerHTML=`<div class="rl-who"><b>${esc(H.manager||"My team")}</b></div>
+      <div class="rl-card"><small>Overall rank</small><b>${sm&&sm.overall_rank?sm.overall_rank.toLocaleString():"–"}</b>${sm?arrow(mv(sm.prev_overall_rank,sm.overall_rank)):""}${sm&&R.gw?`<span class="mut">after GW${R.gw}${R.mode==="live"?" (live)":""}</span>`:""}</div>
+      <div class="rl-card ${urgent?"urgent":""}"><small>GW${H.next_gw} deadline</small><b id="rl-cd">${fmtLeft(ms)}</b><span class="mut">${new Date(H.deadline).toLocaleString([],{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</span></div>
+      <div class="rl-grid"><div><small>Free transfers</small><b>${H.free_transfers}</b></div><div><small>In the bank</small><b>£${H.bank.toFixed(1)}m</b></div></div>
+      ${H.value?`<div class="rl-line"><span class="mut">Team value</span><b>£${H.value.toFixed(1)}m</b></div>`:""}
+      <div class="rl-ch"><small>Chips</small>${CH.map(([k,n])=>`<span class="rl-pill ${H.chips_available.includes(k)?"on "+(k==="3xc"?"c3xc":k):"used"}" title="${H.chips_available.includes(k)?"Available":"Used"}">${n}</span>`).join("")}</div>`};
+    swr("/api/home",d=>{H=d;draw();
+      if(d.current_gw)fetch(`/api/pitch?gw=${d.current_gw}`).then(r=>r.ok?r.json():null).then(j=>{R=j;draw()}).catch(()=>{})}).catch(()=>{});
+    setInterval(()=>{const e=document.getElementById("rl-cd");if(e&&H)e.textContent=fmtLeft(new Date(H.deadline)-Date.now())},30000);
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",buildRail);else buildRail();
+
+  // ---- player card (shared by Home, Team and Transfers): same modal everywhere ----
+  const PG={};   // pitch payloads by gw|team, so a second click is instant
+  async function pitchFor(gw,team){
+    const k=gw+"|"+team;if(PG[k]&&Date.now()-PG[k].t<60000)return PG[k].d;
+    const r=await fetch(`/api/pitch?${gw?`gw=${gw}&`:""}${team?`team_id=${encodeURIComponent(team)}`:""}`);if(!r.ok)throw new Error("Could not load the player");
+    const d=await r.json();PG[k]={t:Date.now(),d};return d}
+  const ptsCls=v=>v>=9?"hi":v>=5?"mid":v<=2?"lo":"";
+  function openPlayer(id,ctx){
+    ctx=ctx||{};
+    let dlg=document.getElementById("dlg");if(!dlg){dlg=document.createElement("dialog");dlg.id="dlg";dlg.className="modal wide";document.body.appendChild(dlg)}
+    dlg.className="modal wide pm";
+    dlg.innerHTML=`<div class="mh"><div class="t"><h3>Loading…</h3></div><form method="dialog"><button class="x" aria-label="Close">✕</button></form></div><div class="mb"><p class="mut"><span class="spin"></span> Loading player…</p></div>`;
+    if(!dlg.open)dlg.showModal();
+    const find=d=>[...(d.xi||[]),...(d.bench||[]),...(ctx.extra||[])].find(x=>x.id===id);
+    const base=ctx.data?Promise.resolve(ctx.data):pitchFor(ctx.gw,ctx.team);
+    Promise.all([base,fetch(`/api/player/${id}`).then(r=>r.ok?r.json():null).catch(()=>null)]).then(([d,x])=>{
+      const p=find(d)||(ctx.data&&find(ctx.data));if(!p){dlg.querySelector(".mb").innerHTML='<p class="mut">Player not found in this squad.</p>';return}
+      const proj=d.mode==="projected",gwn=d.gw,out=ctx.onOut&&proj&&p.starter!==undefined;
+      const flag=p.status&&p.status!=="a"&&p.chance!=null?`${p.chance}% chance`:p.status&&p.status!=="a"?"Doubt":"";
+      const tile=(k,v,sub,c)=>`<div class="pm-t ${c||""}"><small>${k}</small><b>${v}</b>${sub?`<span>${sub}</span>`:""}</div>`;
+      const first=proj?tile(`GW${gwn} projected`,p.xp!=null?Number(p.xp).toFixed(1):"–","points","acc"):
+        tile(`GW${gwn} points`,p.starter===false?(p.pts||0):(p.total!=null?p.total:(p.pts||0)),p.minutes!=null?p.minutes+" min":"",(p.total||p.pts||0)>=9?"acc":"");
+      const sea=x&&x.season,pr=x&&x.price;
+      const fx=(x&&x.next&&x.next.length?x.next.filter(f=>proj?f.gw>=gwn:f.gw>gwn).slice(0,6):null);
+      const fxHTML=fx?fx.map(f=>{const[c,t]=FD[f.fdr]||FD[3];return `<span class="pm-fx" style="background:${c};color:${t}"><small>GW${f.gw}</small>${esc(f.opp)} (${f.home?"H":"A"})</span>`}).join(""):(p.fixtures||[]).map(f=>{const[c,t]=FD[f.fdr]||FD[3];return `<span class="pm-fx" style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})${f.score?" "+esc(f.score):""}</span>`}).join("");
+      const DCT={DEF:10,MID:12,FWD:12},SL={goals_scored:["⚽","Goals"],assists:["👟","Assists"],clean_sheets:["🧤","Clean sheet"],bonus:["⭐","Bonus"],saves:["🥅","Saves"],yellow_cards:["🟨","Yellow card"],red_cards:["🟥","Red card"],own_goals:["🥅","Own goal"],penalties_missed:["❌","Penalty missed"],penalties_saved:["🧤","Penalty saved"]};
+      const chips=Object.entries(p.stats||{}).filter(([k])=>SL[k]).map(([k,v])=>`<span class="pm-chip"><i>${SL[k][0]}</i>${SL[k][1]}${["clean_sheets"].includes(k)?"":` <b>${v}</b>`}</span>`);
+      const dc=(p.stats||{}).defensive_contribution,th=DCT[p.pos];
+      if(dc&&th)chips.push(`<span class="pm-chip ${dc>=th?"hit":""}" title="Tackles, interceptions, clearances and blocks${p.pos==="DEF"?"":" (plus recoveries)"} in the match. Reach ${th} to earn 2 points."><i>🛡</i>Defensive actions <b>${dc}/${th}</b>${dc>=th?" · +2 pts":""}</span>`);
+      if(p.yc>0)chips.push(`<span class="pm-chip ${p.yc_to_ban===1?"bad":p.yc_to_ban===2?"warn":""}"><i>🟨</i>Yellow cards <b>${p.yc}</b></span>`);
+      const ycWarn=p.yc_to_ban!=null&&p.yc_to_ban<=2&&p.yc>0?`<div class="warnbox">🟨 ${p.yc_to_ban===1?"<b>One more yellow card</b> means":`<b>${p.yc_to_ban} more yellow cards</b> mean`} a ${p.yc_target===5?"one-match":p.yc_target===10?"two-match":"three-match"} ban (${p.yc_target} by his club's ${p.yc_target===5?"19th":p.yc_target===10?"32nd":"last"} league match, ${p.yc_left} left to play).</div>`:"";
+      const st=chips.length?`<div class="pm-chips">${chips.join("")}</div>`:"";
+      const BD=(()=>{ // where this gameweek's points came from, by FPL scoring rules
+        if(proj||p.minutes==null)return null;
+        const S=p.stats||{},m=p.minutes||0,gk=p.pos==="GK",df=p.pos==="DEF",mf=p.pos==="MID",rows=[];
+        const add=(l,n,pts)=>{if(pts)rows.push([l,n,pts])};
+        add("Minutes played",m+"′",m>=60?2:m>0?1:0);
+        add("Goals",S.goals_scored,(S.goals_scored||0)*(gk||df?6:mf?5:4));
+        add("Assists",S.assists,(S.assists||0)*3);
+        add("Clean sheet","",S.clean_sheets?(gk||df?4:mf?1:0):0);
+        add("Saves",S.saves,Math.floor((S.saves||0)/3));
+        add("Penalty saved",S.penalties_saved,(S.penalties_saved||0)*5);
+        add("Defensive actions",S.defensive_contribution,!gk&&S.defensive_contribution>=DCT[p.pos]?2:0);
+        add("Bonus",S.bonus,S.bonus||0);
+        add("Goals conceded",S.goals_conceded,(gk||df)?-Math.floor((S.goals_conceded||0)/2):0);
+        add("Yellow card",S.yellow_cards,-(S.yellow_cards||0));
+        add("Red card",S.red_cards,-3*(S.red_cards||0));
+        add("Own goal",S.own_goals,-2*(S.own_goals||0));
+        add("Penalty missed",S.penalties_missed,-2*(S.penalties_missed||0));
+        const sum=rows.reduce((a,r)=>a+r[2],0),tot=p.pts!=null?p.pts:sum;
+        if(tot!==sum)rows.push(["Other",""," "+(tot-sum)]);
+        return {rows,tot};
+      })();
+      const bdHTML=BD?(BD.rows.length?`<div class="pm-bd">${BD.rows.map(r=>`<div><span>${r[0]}${r[1]!==""&&r[1]!=null?` <small>${r[1]}</small>`:""}</span><b class="${Number(r[2])<0?"neg":"pos"}">${Number(r[2])>0?"+":""}${r[2]}</b></div>`).join("")}</div>`:'<p class="mut" style="margin:0">No minutes recorded in this gameweek (yet to play, or unused).</p>'):"";
+      dlg.innerHTML=`<div class="mh pm-h"><div class="who">${av(p.id,"l")}<div class="t"><h3>${esc(p.name)}${p.captain?' <span class="pm-c">C</span>':p.vice?' <span class="pm-c v">V</span>':""}</h3><span class="mut">${badgeShort(p.team)} ${esc(p.team)} · ${p.pos} · £${Number(p.price).toFixed(1)}m${p.sell!=null?` (sells £${Number(p.sell).toFixed(1)}m)`:""}</span></div></div><form method="dialog" style="margin-left:auto"><button class="x" aria-label="Close">✕</button></form></div>
+      <div class="mb">
+      ${p.news?`<div class="warnbox">⚠ ${esc(p.news)}${flag?` <b>${flag}</b>`:""}</div>`:""}${ycWarn}
+      <div class="pm-gw"><h4 class="pm-s pm-gwh">${proj?`Gameweek ${gwn} · projection`:`Gameweek ${gwn} · ${p.minutes!=null?"points breakdown":"no data yet"}`}</h4>
+      <div class="pm-gwtop">${first}<div class="pm-gwr">${proj?`<div class="pm-fxs">${fxHTML||'<span class="mut">Blank gameweek</span>'}</div>`:bdHTML}</div></div>
+      ${proj&&st?st:""}
+      ${proj?`<div id="whybox"><p class="mut">Loading projection breakdown…</p></div>`:""}</div>
+      <h4 class="pm-s pm-sec">Season so far</h4>
+      <div class="pm-tiles">${tile("Season points",sea?sea.points:"–",sea?sea.ppg+" per game":"")}${tile("Form",p.form??"–","avg, last 30 days")}${tile("Selected by",esc(String(p.selected??"–"))+"%","of managers")}${tile("Minutes",sea?sea.minutes.toLocaleString():"–",sea&&sea.starts!=null?sea.starts+" starts":"")}</div>
+      ${sea?`<div class="pm-grid"><span>Goals</span><b>${sea.goals}</b><span>Assists</span><b>${sea.assists}</b><span>Clean sheets</span><b>${sea.clean_sheets}</b><span>Bonus</span><b>${sea.bonus}</b><span>xG / xA</span><b>${sea.xg.toFixed(1)} / ${sea.xa.toFixed(1)}</b><span>Yellow / red</span><b>${sea.yellow} / ${sea.red}</b></div>`:""}
+      ${x&&x.last&&x.last.length?`<h4 class="pm-s">Recent results</h4><div class="pm-last">${x.last.map(g=>`<div class="pm-g"><small>GW${g.gw}</small><b class="${ptsCls(g.pts)}">${g.pts}</b><span>${g.opp.map(esc).join(" + ")}</span><small>${g.min}′${g.g?` · ${g.g}⚽`:""}${g.a?` · ${g.a}👟`:""}</small></div>`).join("")}</div>`:""}
+      ${!proj&&fx?`<h4 class="pm-s">Upcoming fixtures</h4><div class="pm-fxs">${fxHTML}</div>`:""}
+      ${pr?`<h4 class="pm-s">Price</h4><div class="pm-grid"><span>Now</span><b>£${pr.now.toFixed(1)}m</b><span>Since start</span><b class="${pr.since_start>0?"pos":pr.since_start<0?"neg":""}">${pr.since_start>0?"+":""}${pr.since_start.toFixed(1)}</b><span>Bought this GW</span><b>${pr.in.toLocaleString()}</b><span>Sold this GW</span><b>${pr.out.toLocaleString()}</b></div>`:""}
+      </div>
+      <div class="pm-f">${out?`<button class="btn pri" id="pm-out">Transfer out for GW${gwn}…</button>`:""}<a class="btn pri" href="/player/${p.id}${ctx.team?`?team_id=${encodeURIComponent(ctx.team)}`:""}">Full profile →</a></div>`;
+      if(out)dlg.querySelector("#pm-out").onclick=()=>{dlg.close();ctx.onOut(id)};
+      if(proj)fetch(`/api/explain/${p.id}?gw=${gwn}`).then(r=>r.json()).then(e=>{const b=dlg.querySelector("#whybox");if(b)b.innerHTML=`<h4 class="pm-s">Why this projection</h4>`+why(e)}).catch(()=>{const b=dlg.querySelector("#whybox");if(b)b.remove()});
+    }).catch(e=>{dlg.querySelector(".mb").innerHTML=`<p class="neg">${esc(e.message)}</p>`});
+  }
+  window.FPL={openPlayer,lensSelect,setLens,why,statsBar,stats,esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr,proj,pcard,pitch,recalcBtn,FD,ticker,modalHTML};
 })();

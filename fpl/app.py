@@ -46,6 +46,13 @@ def create_app(conn=None, client=None) -> FastAPI:
                     workflow.plan(service.load_ingested(app.state.conn), app.state.client, int(tid), nxt, [], [])
                 except Exception:
                     log.info("score prewarm skipped", exc_info=True)
+                try:                                               # the Team page's transfer options + odds, so the first visit is instant
+                    cd, tid_i = service.load_ingested(app.state.conn), int(tid)
+                    for mode in ("balanced",):
+                        strategy.build(cd, app.state.client, tid_i, nxt, [], [], 5, risk=mode)
+                    api_montecarlo(nxt, 5, tid, "balanced", 6)
+                except Exception:
+                    log.info("strategy prewarm skipped", exc_info=True)
                 m = json.loads(media.meta_json(app.state.conn))
                 for p in d.get("lineup", []):                       # warm the image cache for your squad + all badges
                     imgcache.get("p", (m["p"].get(str(p["id"])) or [""])[0])
@@ -160,7 +167,7 @@ def create_app(conn=None, client=None) -> FastAPI:
 
     @app.get("/transfers", response_class=HTMLResponse)
     def transfers_page(request: Request, team_id: str | None = None):
-        return templates.TemplateResponse(request, "transfers.html", {"team_id": team_id or config.TEAM_ID or ""})
+        return templates.TemplateResponse(request, "team.html", {"team_id": team_id or config.TEAM_ID or "", "page": "plan"})
 
     @app.get("/api/transfers")
     def api_transfers(team_id: str | None = None):
@@ -255,8 +262,22 @@ def create_app(conn=None, client=None) -> FastAPI:
             return out
         return pitch_call(go, team_id)
 
+    _MC: dict = {}
+
     @app.get("/api/montecarlo")
     def api_montecarlo(gw: int | None = None, horizon: int = 5, team_id: str | None = None, risk: str = "balanced", top: int = 6):
+        import time
+        k = (team_id, gw, horizon, risk, top, recommend.projections_at())
+        hit = _MC.get(k)
+        if hit and time.time() - hit[0] < strategy.TTL:
+            return hit[1]
+        out = _montecarlo(gw, horizon, team_id, risk, top)
+        if len(_MC) > 32:
+            _MC.clear()
+        _MC[k] = (time.time(), out)
+        return out
+
+    def _montecarlo(gw, horizon, team_id, risk, top):
         """Simulated futures: for each leading option, the spread of your final rank and the odds it beats rolling the transfer."""
         def go(conn_data, client, tid):
             from . import montecarlo, rank as rankmod, recommend as rec
@@ -300,6 +321,8 @@ def create_app(conn=None, client=None) -> FastAPI:
             ids = [p.element for p in load_squad(client, tid, boot).picks]
             out = tiers.compare(boot, scores, ids, to, rankmod.own(boot), gw or nxt)
             out["tier"] = tier
+            fl = tiers.flow(boot, tier)
+            out["flow"] = tiers.flow_lists(boot, fl, ids) if fl else None
             out["sample"] = {"top": len(s["top"]), "random": len(s["random"])}
             return out
         return pitch_call(go, team_id)
@@ -317,6 +340,53 @@ def create_app(conn=None, client=None) -> FastAPI:
                           "rank_exp": top["rank_exp"], "rel_sd": top["rel_sd"], "gamma": rank.GAMMA[m]}
             return out
         return pitch_call(go, team_id)
+
+    @app.get("/api/player/{pid}")
+    def api_player(pid: int):
+        """Everything the player card shows beyond the pitch data: last results, season totals, next fixtures."""
+        try:
+            boot, fixtures, summaries, ready = service.load_ingested(app.state.conn)
+        except service.NoDataError as e:
+            raise HTTPException(503, str(e))
+        el = next((e for e in boot["elements"] if e["id"] == pid), None)
+        if not el:
+            raise HTTPException(404, "unknown player")
+        teams = {t["id"]: t["short_name"] for t in boot["teams"]}
+        hist = (summaries.get(pid) or summaries.get(str(pid)) or {}).get("history", [])
+        by_gw: dict[int, dict] = {}
+        for h in hist:     # a double gameweek has two rows: add them up
+            g = by_gw.setdefault(h["round"], {"gw": h["round"], "opp": [], "pts": 0, "min": 0, "g": 0, "a": 0, "cs": 0, "bonus": 0})
+            g["opp"].append(f'{teams.get(h["opponent_team"], "?")} ({"H" if h["was_home"] else "A"})')
+            g["pts"] += h["total_points"]; g["min"] += h["minutes"]; g["g"] += h["goals_scored"]; g["a"] += h["assists"]
+            g["cs"] += h["clean_sheets"]; g["bonus"] += h["bonus"]
+        last = [by_gw[k] for k in sorted(by_gw)][-6:]
+        nxt = [{"gw": f["event"], "opp": teams[f["team_a"] if f["team_h"] == el["team"] else f["team_h"]], "home": f["team_h"] == el["team"],
+                "fdr": f["team_h_difficulty"] if f["team_h"] == el["team"] else f["team_a_difficulty"]}
+               for f in sorted((f for f in fixtures if f.get("event") and not f.get("finished") and el["team"] in (f["team_h"], f["team_a"])),
+                               key=lambda f: (f["event"], f.get("kickoff_time") or ""))[:6]]
+        f_ = lambda k: float(el.get(k) or 0)
+        from . import cards
+        return {"id": pid, "last": last, "next": nxt, "cards": cards.of(el, cards.played(fixtures)),
+                "season": {"points": el["total_points"], "ppg": f_("points_per_game"), "minutes": el["minutes"], "starts": el.get("starts"),
+                           "goals": el["goals_scored"], "assists": el["assists"], "clean_sheets": el["clean_sheets"], "bonus": el["bonus"],
+                           "xg": f_("expected_goals"), "xa": f_("expected_assists"), "ict": f_("ict_index"), "saves": el.get("saves"),
+                           "yellow": el["yellow_cards"], "red": el["red_cards"]},
+                "price": {"now": el["now_cost"] / 10, "since_start": el["cost_change_start"] / 10, "this_gw": el["cost_change_event"] / 10,
+                          "in": el["transfers_in_event"], "out": el["transfers_out_event"]}}
+
+    @app.get("/api/profile/{pid}")
+    def api_profile(pid: int):
+        from . import profile as profilemod
+        try:
+            return profilemod.build(service.load_ingested(app.state.conn), pid)
+        except service.NoDataError as e:
+            raise HTTPException(503, str(e))
+        except profilemod.UnknownPlayer:
+            raise HTTPException(404, "unknown player")
+
+    @app.get("/player/{pid}", response_class=HTMLResponse)
+    def player_page(request: Request, pid: int, team_id: str | None = None):
+        return templates.TemplateResponse(request, "player.html", {"team_id": team_id or config.TEAM_ID or "", "pid": pid})
 
     @app.get("/api/explain/{pid}")
     def api_explain(pid: int, gw: int | None = None):
@@ -378,6 +448,8 @@ def create_app(conn=None, client=None) -> FastAPI:
     def api_projections_refresh():
         recommend.reset_projections()
         home._CACHE.clear()
+        strategy.clear_cache()
+        _MC.clear()
         players._CACHE.clear()
         _prewarm()
         return _proj_state()
@@ -399,10 +471,10 @@ def create_app(conn=None, client=None) -> FastAPI:
 
     @app.get("/team", response_class=HTMLResponse)
     def team_page(request: Request, team_id: str | None = None):
-        return templates.TemplateResponse(request, "team.html", {"team_id": team_id or config.TEAM_ID or ""})
+        return templates.TemplateResponse(request, "team.html", {"team_id": team_id or config.TEAM_ID or "", "page": "team"})
 
     # old pages were merged into Home / Team / Players: keep bookmarks and installed-app links working
-    for old, new in (("/planner", "/team"), ("/strategies", "/team#tab=suggest"), ("/live", "/"),
+    for old, new in (("/planner", "/transfers"), ("/strategies", "/transfers#tab=suggest"), ("/live", "/"),
                      ("/prices", "/players#prices"), ("/news", "/players#injuries"), ("/settings", "/#settings")):
         app.add_api_route(old, (lambda target: (lambda: RedirectResponse(target, status_code=307)))(new),
                           methods=["GET"], include_in_schema=False)
