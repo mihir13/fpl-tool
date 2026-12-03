@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, Response, JSONResponse, RedirectResp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import model, imgcache, recommend, transfers as transfersmod, config, db, home, ingest, media, live, news, pitch, players, squad as squadmod, planner, prices, service, strategy, ticker, workflow
+from . import model, imgcache, recommend, transfers as transfersmod, config, db, home, ingest, media, live, news, pitch, players, squad as squadmod, planner, prices, service, rank, strategy, ticker, workflow
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -225,8 +225,22 @@ def create_app(conn=None, client=None) -> FastAPI:
 
 
     @app.get("/api/strategies")
-    def api_strategies(gw: int | None = None, horizon: int = 5, team_id: str | None = None):
-        return pitch_call(strategy.build, team_id, gw, None, None, horizon)
+    def api_strategies(gw: int | None = None, horizon: int = 5, team_id: str | None = None, risk: str = "balanced"):
+        return pitch_call(strategy.build, team_id, gw, None, None, horizon, risk=risk)
+
+    @app.get("/api/modes")
+    def api_modes(gw: int | None = None, horizon: int = 5, team_id: str | None = None):
+        """The best move under each risk mode side by side: points, expected rank, risk (sd vs the field), and what changes."""
+        def go(conn_data, client, tid):
+            out = {}
+            for m in rank.MODES:
+                r = strategy.build(conn_data, client, tid, gw, None, None, horizon, risk=m)
+                top = r["strategies"][0]
+                out[m] = {"recommendation": r["recommendation"], "moves": [f"{x['out_name']} → {x['in_name']}" for x in top["moves"]],
+                          "chip": top.get("chip"), "xp_gain": top.get("pts_score", top["score"]), "rank_gain": top["rank_gain"],
+                          "rank_exp": top["rank_exp"], "rel_sd": top["rel_sd"], "gamma": rank.GAMMA[m]}
+            return out
+        return pitch_call(go, team_id)
 
     @app.get("/api/explain/{pid}")
     def api_explain(pid: int, gw: int | None = None):
@@ -266,7 +280,7 @@ def create_app(conn=None, client=None) -> FastAPI:
     @app.post("/api/strategies")
     def api_strategies_plan(body: dict = Body(...), team_id: str | None = None):
         return pitch_call(strategy.build, team_id, body.get("gw"), body.get("transfers") or [],
-                          body.get("chips") or [], int(body.get("horizon") or 5))
+                          body.get("chips") or [], int(body.get("horizon") or 5), risk=body.get("risk") or "balanced")
 
 
     @app.post("/api/candidates")

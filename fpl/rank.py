@@ -175,21 +175,59 @@ def captain_options(boot, scores, squad_ids, field: Field, gw: int, edge_total: 
 
 
 def annotate(strategies: list[dict], boot, scores, field: Field, picks0: dict, base_val: float, gws: list[int],
-             scale: float, gw: int) -> None:
-    """Add expected-rank fields to each strategy and sort by them (points decide; variance only breaks near-ties)."""
+             scale: float, gw: int, mode_scores: dict | None = None) -> None:
+    """Add expected-rank fields to each strategy and sort by them (points decide; variance only breaks near-ties).
+
+    `scores` are the real projections: rank_exp always uses real points ("pts_score" when a risk mode changed the score).
+    In a risk mode the order follows the mode's own score ("score"), so a safe list and a punt list can differ."""
     o = own(boot)
     fld = scale * sum(o[p] * scores[p].by_gw.get(g, 0.0) for g in gws for p in o if p in scores)
     base_edge = base_val - fld
-    ref = None
+    ref = ref_mode = None
     for s in strategies:
         ids = (set(picks0) - {m["out"] for m in s["moves"]}) | {m["in"] for m in s["moves"]}
-        free_hit = s.get("chip") == "freehit"
-        window = [gw] if free_hit else gws
-        var = relative_variance(boot, scores, list(ids if s["moves"] else picks0), window, s.get("chip"))
-        rk = field.rank_at(field.total + base_edge + s["score"], var)
-        s["rank_exp"], s["rel_sd"] = round(rk), round(math.sqrt(var), 1)
+        if s.get("chip") == "freehit":   # the new squad plays one week, then your own squad is back: same window as every other option
+            var = (relative_variance(boot, scores, list(ids), [gw], "freehit")
+                   + relative_variance(boot, scores, list(picks0), [g for g in gws if g != gw]))
+        else:
+            var = relative_variance(boot, scores, list(ids if s["moves"] else picks0), gws, s.get("chip"))
+        pts = s.get("pts_score", s["score"])
+        rk = field.rank_at(field.total + base_edge + pts, var)
+        mk = field.rank_at(field.total + base_edge + s["score"], var)
+        s["rank_exp"], s["rel_sd"], s["_mode_rank"] = round(rk), round(math.sqrt(var), 1), mk
         if s["id"] == "roll":
             ref = rk
+            ref_mode = mk
     for s in strategies:
         s["rank_gain"] = round((ref if ref is not None else s["rank_exp"]) - s["rank_exp"])
-    strategies.sort(key=lambda s: (-s["rank_gain"], -s["score"]))
+        s["mode_gain"] = round((ref_mode if ref_mode is not None else s["_mode_rank"]) - s["_mode_rank"])
+        s.pop("_mode_rank")
+    strategies.sort(key=lambda s: (-s["mode_gain"], -s["score"]))
+
+
+# ---- risk modes ---------------------------------------------------------------------------------------------------
+# A mode is a price on variance versus the field. Owning player i changes your relative sd by about (1 - e_i) * sd_i; not owning
+# him leaves you exposed by e_i * sd_i. The difference, (1 - 2 e_i) * sd_i, is positive for differentials and negative for template
+# players, so one linear term per player turns "how much risk do I want" into a score the optimiser and strategy search can use:
+#     adjusted xP = xP + gamma * (1 - 2 e_i) * sd_i
+# gamma < 0 pulls the squad toward the template (safe), gamma > 0 toward differentials (punt). Balanced leaves points alone.
+GAMMA = {"safe": -0.15, "balanced": 0.0, "differential": 0.12, "punt": 0.30}
+MODES = list(GAMMA)
+
+
+def risk_adjust(boot, scores: dict, mode: str, gws: list[int]) -> dict:
+    """Copy of scores whose by_gw carries the mode's risk term (all other fields untouched)."""
+    from dataclasses import replace
+    g = GAMMA[mode]
+    if not g:
+        return scores
+    eo = {w: effective_ownership(boot, scores, w) for w in gws}
+    out = {}
+    for pid, sc in scores.items():
+        by = dict(sc.by_gw)
+        for w in gws:
+            if w in by and by[w] > 0:
+                sd = math.sqrt(pvar(sc, w))
+                by[w] = by[w] + g * (1 - 2 * min(eo[w].get(pid, 0.0), 0.95)) * sd
+        out[pid] = replace(sc, by_gw=by)
+    return out

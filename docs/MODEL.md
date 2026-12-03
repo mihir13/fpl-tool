@@ -74,9 +74,26 @@ of the projection. Used by: rank variance (`rank.pvar`), armband options, differ
 - Variance per player = 1.85 + 2.49 x projected points (backtest fit). Expected rank = N (1 - Phi((total + edge - mean) / sqrt(sd^2 + extra variance))).
 - Strategies are ordered by `rank_gain` (vs rolling); the points gap decides, variance only breaks near-ties.
 
+### Risk modes (`rank.GAMMA`, `rank.risk_adjust`, `strategy.build(risk=...)`, `GET /api/modes`)
+A mode is a price on variance versus the field. Owning player i changes your relative sd by about (1 - e_i) sd_i; not owning him
+leaves you exposed by e_i sd_i (e = effective ownership). The difference (1 - 2 e_i) sd_i is positive for differentials and negative
+for template players, so each player's projection gets one linear term: `xP + gamma (1 - 2 e) sd`.
+
+| mode | gamma | effect |
+|------|-------|--------|
+| safe | -0.15 | pulls toward the template (high effective ownership) |
+| balanced | 0 | points only (rank ordering, variance as tie-break) |
+| differential | +0.12 | rewards low-owned, high-upside players |
+| punt | +0.30 | strongly rewards variance |
+
+The adjusted score drives candidate search (optimiser, single swaps) and the order of the list; `pts_score`, `rank_exp` and
+`rank_gain` always use real points. Free Hit variance is measured over the same window as every other option (its week plus
+your own squad for the rest). Today (GW14, 1-week-old calibration): safe gives up about 0.7 xP versus balanced, punt about 1.6 xP.
+Gamma values were chosen so a mode costs a few points, not a squad (0.6 once swapped Haaland for Barry, -13 xP).
+
 ## Known gaps (build order)
 1. (done: distributions and haul probability) Next: Monte Carlo rank distribution from these.
-2. Risk modes: Safe (template), Differential, Punt.
+2. (done: risk modes) Next: tune gamma against what actually moves rank, and a Monte Carlo rank distribution.
 3. Chip planner: season schedule, value relative to the field's chip use.
 4. Price-change value, free-transfer value, press-conference/team news, penalty takers.
 5. Forecast edge is overstated (about +12/GW vs ~+7 historically): shrink toward history.

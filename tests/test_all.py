@@ -685,3 +685,27 @@ def test_points_distribution_is_consistent(world):
     pmf = dist.fixture_pmf(pm, c, el["element_type"], model.POS_KEY[el["element_type"]], ctx.sc)
     assert pmf.sum() == pytest.approx(1.0, abs=1e-3)
     assert dist.summary(pmf)["mean"] == pytest.approx(sum(v for n, v in c.items() if n != "_inputs"), abs=0.35)
+
+
+def test_risk_modes(world):
+    from fpl import strategy, rank
+    cd = (world["boot"], world["fx"], {}, 12)
+    res = {m: strategy.build(cd, world["client"], 1, horizon=3, risk=m) for m in rank.MODES}
+    for m, r in res.items():
+        assert r["risk"] == m and r["strategies"]
+        roll = next(s for s in r["strategies"] if s["id"] == "roll")
+        assert roll["gain"] == 0 and roll["hit"] == 0
+    # real points are reported the same way in every mode (only the ordering/score is mode-aware)
+    assert len({r["base_xp"] for r in res.values()}) == 1
+    with pytest.raises(ValueError):
+        strategy.build(cd, world["client"], 1, risk="reckless")
+    # the adjustment itself: differentials gain, template players lose, balanced untouched
+    from fpl.model import PlayerScore
+    boot = {"elements": [{"id": 1, "selected_by_percent": "2"}, {"id": 2, "selected_by_percent": "60"}]}
+    sc = {i: PlayerScore(5.0, {20: 5.0}, 1.0, 1.0, 5.0, "", {}, {20: 3.0}) for i in (1, 2)}
+    assert rank.risk_adjust(boot, sc, "balanced", [20]) is sc
+    for mode in ("differential", "punt"):
+        adj = rank.risk_adjust(boot, sc, mode, [20])
+        assert adj[1].by_gw[20] > 5.0 > adj[2].by_gw[20] or adj[1].by_gw[20] > adj[2].by_gw[20]
+    safe = rank.risk_adjust(boot, sc, "safe", [20])
+    assert safe[2].by_gw[20] > safe[1].by_gw[20]

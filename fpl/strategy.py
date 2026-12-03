@@ -24,7 +24,7 @@ def _half_end(gw: int) -> int:
 
 
 def build(conn_data, client, team_id: int, gw: int | None = None, transfers: list[dict] | None = None,
-          chips: list[dict] | None = None, horizon: int = 5, ft_value: float = FT_VALUE) -> dict:
+          chips: list[dict] | None = None, horizon: int = 5, ft_value: float = FT_VALUE, risk: str = "balanced") -> dict:
     boot, fixtures, summaries, ready_gw = conn_data
     cur, nxt = gw_context(boot["events"])
     gw = gw or nxt
@@ -34,7 +34,11 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
     players = {e["id"]: e for e in boot["elements"]}
     teams = {t["id"]: t["short_name"] for t in boot["teams"]}
     squad = load_squad(client, team_id, boot)
-    scores = recommend.score_players(boot, fixtures, summaries, ready_gw, nxt, 38 - nxt + 1)
+    if risk not in rankmod.GAMMA:
+        raise ValueError(f"risk must be one of {', '.join(rankmod.MODES)}")
+    real = recommend.score_players(boot, fixtures, summaries, ready_gw, nxt, 38 - nxt + 1)
+    # risk mode: players are valued with a variance-vs-field term (rank.risk_adjust); real points are kept for reporting and rank
+    scores = rankmod.risk_adjust(boot, real, risk, sorted(next(iter(real.values())).by_gw)) if real else real
 
     prior_t = [t for t in (transfers or []) if int(t["gw"]) < gw]
     prior_c = [c for c in (chips or []) if int(c["gw"]) < gw]
@@ -55,6 +59,12 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
 
     base_val = value(picks0)
 
+    def real_gain(moves, chip=None, window=None) -> float:
+        ids = (set(picks0) - {m["out"] for m in moves}) | {m["in"] for m in moves}
+        w = window or gws
+        return (valuation.window_xp(players, real, ids, w, chip, gw if chip in ("bboost", "3xc") else None)
+                - valuation.window_xp(players, real, picks0, w))
+
     def moves_between(new_ids) -> list[dict]:
         outs = sorted((e for e in picks0 if e not in new_ids), key=lambda e: (players[e]["element_type"], -picks0[e]))
         ins = sorted((e for e in new_ids if e not in picks0), key=lambda e: (players[e]["element_type"], -players[e]["now_cost"]))
@@ -65,8 +75,8 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
                         "out_team": teams[players[o]["team"]], "in_team": teams[players[i]["team"]],
                         "pos": ["", "GK", "DEF", "MID", "FWD"][players[o]["element_type"]],
                         "sell": picks0[o] / 10, "price": players[i]["now_cost"] / 10,
-                        "xp_out": round(sum(scores[o].by_gw.get(g, 0) for g in gws), 1),
-                        "xp_in": round(sum(scores[i].by_gw.get(g, 0) for g in gws), 1),
+                        "xp_out": round(sum(real[o].by_gw.get(g, 0) for g in gws), 1),
+                        "xp_in": round(sum(real[i].by_gw.get(g, 0) for g in gws), 1),
                         "out_flag": prices.flag(players[o])["dir"], "in_flag": prices.flag(players[i])["dir"],
                         "out_eta": prices.flag(players[o])["eta"], "in_eta": prices.flag(players[i])["eta"]})
         return res
@@ -77,7 +87,11 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
     def strat(sid, kind, label, moves, gain, hit, ft_after, chip=None, extra_score=0.0, why="", **kw):
         flex = round(ft_value * (ft_after - roll_ft_after), 2) if kind in ("roll", "transfers") else 0.0
         net = round(gain - hit, 2)
-        return {"id": sid, "kind": kind, "label": label, "chip": chip, "moves": moves, "n": len(moves),
+        extra_kw = {}
+        if risk != "balanced":
+            win = [gw] if chip in ("freehit", "bboost", "3xc") else None
+            extra_kw["pts_score"] = round(real_gain(moves, chip, win) - hit + flex + extra_score, 2)
+        return {**extra_kw, "id": sid, "kind": kind, "label": label, "chip": chip, "moves": moves, "n": len(moves),
                 "gain": round(gain, 2), "hit": hit, "net": net, "ft_after": ft_after, "flex": flex,
                 "bank_after": round(bank_after(moves), 1), "score": round(net + flex + extra_score, 2), "why": why,
                 "apply": {"transfers": [{"gw": gw, "out": m["out"], "in": m["in"]} for m in moves],
@@ -200,7 +214,7 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
     field = None
     try:   # rank layer: re-order by expected overall rank (see rank.py); falls back to points if the field model is unavailable
         field = rankmod.context(boot, summaries, client, team_id)
-        rankmod.annotate(out, boot, scores, field, picks0, base_val, gws, rankmod.cached_scale(boot, summaries), gw)
+        rankmod.annotate(out, boot, real, field, picks0, valuation.window_xp(players, real, picks0, gws), gws, rankmod.cached_scale(boot, summaries), gw)
     except Exception:
         out.sort(key=lambda s: -s["score"])
     top = out[0]
@@ -208,7 +222,7 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
     for i, s in enumerate(out):
         s["rank"] = i + 1
     return {"gw": gw, "next_gw": nxt, "horizon": [gws[0], gws[-1]], "free_transfers": ft, "bank": bank0 / 10,
-            "chips_available": avail, "base_xp": round(base_val, 1), "ft_value": ft_value,
-            "recommendation": rec, "strategies": out, "chips": chip_rows,
+            "chips_available": avail, "base_xp": round(valuation.window_xp(players, real, picks0, gws), 1), "ft_value": ft_value,
+            "risk": risk, "recommendation": rec, "strategies": out, "chips": chip_rows,
             "prior_plan": {"transfers": prior_t, "chips": prior_c},
             "rank_model": ({"rank": field.rank, "ranks_per_point": round(field.ranks_per_point)} if field else None)}
