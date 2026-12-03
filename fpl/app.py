@@ -19,6 +19,11 @@ HERE = Path(__file__).parent
 log = logging.getLogger(__name__)
 
 
+def gw_context_(boot):
+    from .squad import gw_context
+    return gw_context(boot["events"])
+
+
 def create_app(conn=None, client=None) -> FastAPI:
     app = FastAPI(title="FPL Dugout")
     app.state.conn = conn or db.connect()
@@ -248,6 +253,31 @@ def create_app(conn=None, client=None) -> FastAPI:
             out = chipplan.plan(players, scores, boot, avail, picks0, sq.bank, g0, value, max(1, min(horizon, 10)), fixtures=fixtures)
             out["gw"], out["available"] = g0, avail
             return out
+        return pitch_call(go, team_id)
+
+    @app.get("/api/montecarlo")
+    def api_montecarlo(gw: int | None = None, horizon: int = 5, team_id: str | None = None, risk: str = "balanced", top: int = 6):
+        """Simulated futures: for each leading option, the spread of your final rank and the odds it beats rolling the transfer."""
+        def go(conn_data, client, tid):
+            from . import montecarlo, rank as rankmod, recommend as rec
+            boot, fixtures, summaries, ready = conn_data
+            r = strategy.build(conn_data, client, tid, gw, None, None, horizon, risk=risk)
+            if not r.get("rank_model"):
+                raise ValueError("rank model unavailable")
+            _c, nxt = gw_context_(boot)
+            scores = rec.score_players(boot, fixtures, summaries, ready, nxt, 38 - nxt + 1)
+            f = rankmod.context(boot, summaries, client, tid)
+            gws = list(range(r["horizon"][0], r["horizon"][1] + 1))
+            picks0 = {p.element: p.sell_price for p in squadmod.load_squad(client, tid, boot).picks}
+            if r["gw"] > nxt:   # a later gameweek starts from the squad you would hold then
+                from . import planner
+                picks0 = dict(planner.simulate(squadmod.load_squad(client, tid, boot), {e["id"]: e for e in boot["elements"]}, [], nxt, [])[0][r["gw"] - 1]["carry"]["picks"])
+            sims = montecarlo.run(boot, fixtures, summaries, scores, f, r["strategies"][:max(2, min(top, 10))], picks0, gws, nxt,
+                                  rankmod.cached_scale(boot, summaries), stamp=rec.projections_at())
+            names = {s["id"]: s["label"] for s in r["strategies"]}
+            for x in sims:
+                x["label"] = names.get(x["id"], "Roll the transfer")
+            return {"gw": r["gw"], "horizon": r["horizon"], "risk": risk, "sims": montecarlo.SIMS, "your_rank": f.rank, "options": sims}
         return pitch_call(go, team_id)
 
     @app.get("/api/modes")

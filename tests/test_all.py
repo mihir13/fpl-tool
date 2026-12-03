@@ -757,3 +757,20 @@ def test_calibration_hooks(world):
     tilt = chipplan.field_use(b, 1, [15, 16], 19, None, {15: 7.5, 16: 4.0})["3xc"]["play_rate"]
     assert tilt[15] > flat[15] > tilt[16]          # a standout captain pulls managers in; a weak week pushes them out
     assert 0 < rank.EDGE_SHRINK < 1
+
+
+def test_monte_carlo_orders_options_and_is_paired(world):
+    import numpy as np
+    from fpl import montecarlo, rank, recommend, squad, strategy
+    boot, fx = world["boot"], world["fx"]
+    sq = squad.load_squad(world["client"], 1, boot)
+    sc = recommend.score_players(boot, fx, {}, 12, 14, 25)
+    picks0 = {p.element: p.sell_price for p in sq.picks}
+    f = rank.Field(boot, [{"event": 12, "total_points": 700, "overall_rank": 1_000_000}] if False else
+                   [{"event": e["id"], "total_points": 60 * e["id"], "overall_rank": 900_000} for e in boot["events"] if e["finished"]])
+    strat = [{"id": "x", "moves": [], "hit": 0, "chip": None}, {"id": "y", "moves": [], "hit": 8, "chip": None}]
+    out = montecarlo.run(boot, fx, {}, sc, f, strat, picks0, [14, 15, 16], 14, 0.85, sims=600)
+    by = {o["id"]: o for o in out}
+    assert by["roll"]["gain_mean"] == 0 and by["x"]["gain_mean"] == 0 and by["x"]["p_beat_roll"] == 0   # identical squad: identical draws
+    assert by["y"]["gain_mean"] < 0 and by["y"]["rank_mean"] > by["roll"]["rank_mean"]                     # an 8-point hit costs places
+    assert by["roll"]["rank_p10"] <= by["roll"]["rank_p50"] <= by["roll"]["rank_p90"]

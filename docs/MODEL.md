@@ -107,6 +107,17 @@ over the window minus yours). One chip per gameweek: the schedule is the best as
 - **Known weakness:** the template bench is probably too strong (field Bench Boost gain ~12 vs a typical real bench), which overstates the
   field's side slightly. It is multiplied by a small play rate, so the effect on timing is small.
 
+### Monte Carlo rank (`montecarlo.py`, `GET /api/montecarlo`)
+4,000 simulated futures over the horizon. Each player's result is drawn from his own distribution (layer 1b, spread widened by
+`SD_CAL`); one set of draws scores every option, so options are compared on the same futures. Your points use the XI, captain and
+chip chosen ahead of time from projections (no hindsight). The field's points are scale x ownership x the same draws. Final rank =
+N (1 - Phi((your total - (field mean + field points)) / field sd)); the edge shrink is one constant for every option.
+- Output per option: rank p10/p50/p90, places gained versus rolling (mean, p10, p90) and the probability of beating a roll.
+- Check against the closed form (GW14, 5 GWs): mean places gained 67.4k / 67.6k / 66.4k (sim) vs 66.7k / 66.1k / 64.2k (closed form).
+- Shown in the app under each option when no plan is in progress. First call builds the player distributions (about 14 s), then cached.
+- Limits: players are independent (no shared team shocks), the field is its expected squad plus a normal spread, and the
+  raw distributions are slightly thin in the tail (only the spread is corrected, not hauls).
+
 ## Calibration log (Dec 2026, GW4-12; small samples, treat as soft)
 | Setting | Evidence | Applied |
 |---------|----------|---------|
@@ -119,7 +130,7 @@ over the window minus yours). One chip per gameweek: the schedule is the best as
 
 ## Known gaps (build order)
 1. (done: distributions and haul probability) Next: Monte Carlo rank distribution from these.
-2. (done: risk modes) Next: tune gamma against what actually moves rank, and a Monte Carlo rank distribution.
+2. (done: risk modes, Monte Carlo) Next: tune gamma against what actually moves rank.
 3. (done: chip planner) Next: DGW/BGW appear around GW20+, recheck then; calibrate EVENT_BOOST and SURGE against past DGW weeks.
 4. Price-change value, free-transfer value, press-conference/team news, penalty takers.
 5. Forecast edge is overstated (about +12/GW vs ~+7 historically): shrink toward history.

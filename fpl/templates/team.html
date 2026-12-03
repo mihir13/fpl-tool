@@ -211,10 +211,21 @@ async function renderSuggestTab(){
     <p class="mut" style="margin:0">${esc(MODES[RISK][1])}. Ranked by expected overall rank over the next ${d.horizon[1]-d.horizon[0]+1} GWs${d.rank_model?` (at your rank one point is worth about ${d.rank_model.ranks_per_point.toLocaleString()} places)`:""}.</p>
     ${d.strategies.slice(0,5).map(s=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><div><b>${s.rank}. ${esc(s.label)}</b> ${s.chip?`<span class="tag chip">${esc(CHIPS[s.chip])}</span>`:""}${s.hit?`<span class="tag" style="background:#7a2a3a;color:#fff">−${s.hit} hit</span>`:""}${s.moves.length?"":`<div class="mut">${esc(s.why)}</div>`}
       ${s.moves.map(m=>`<div class="mv"><span class="who" style="display:inline-flex">${FPL.av(m.out,"s")}${esc(m.out_name)}</span> → <span class="who" style="display:inline-flex">${FPL.av(m.in,"s")}<b>${esc(m.in_name)}</b></span> <span class="mut">£${m.price.toFixed(1)}m</span></div>`).join("")}</div>
-      <div style="text-align:right;white-space:nowrap">${(s.rank_gain!=null)?`<div class="${s.rank_gain>=0?"pos":"neg"}" style="font-size:18px;font-weight:700">${kfmt(s.rank_gain)} places</div><div class="mut" style="font-size:12px">${sgn(s.pts_score!=null?s.pts_score:s.score)} pts · risk ±${s.rel_sd}</div>`:`<div class="${s.score>=0?"pos":"neg"}" style="font-size:18px;font-weight:700">${sgn(s.score)}</div>`}<button class="btn sm ${s.rank===1?"pri":""}" data-applystrat="${s.id}" style="margin-top:6px">Apply</button></div></div></div>`).join("")}
+      <div style="text-align:right;white-space:nowrap">${(s.rank_gain!=null)?`<div class="${s.rank_gain>=0?"pos":"neg"}" style="font-size:18px;font-weight:700">${kfmt(s.rank_gain)} places</div><div class="mut" style="font-size:12px">${sgn(s.pts_score!=null?s.pts_score:s.score)} pts · risk ±${s.rel_sd}</div>`:`<div class="${s.score>=0?"pos":"neg"}" style="font-size:18px;font-weight:700">${sgn(s.score)}</div>`}<div class="mut" id="mc-${s.id}" style="font-size:12px;min-height:16px"></div><button class="btn sm ${s.rank===1?"pri":""}" data-applystrat="${s.id}" style="margin-top:6px">Apply</button></div></div></div>`).join("")}
     <p class="mut" style="margin:0">Places = how far your expected final rank moves versus rolling the transfer. Points = expected points of your best XI and captain over the horizon, minus hits, plus a small credit for each free transfer you keep. Risk = how much the result can swing against the average manager.</p></div>
     <div class="stack">${rankCard()}<div class="card"><div class="ctl" style="margin:0 0 8px"><b>Upcoming fixtures · your clubs</b><span class="sp"></span><a class="mut" href="/strategy" style="color:var(--acc)">Full grid & chip timing →</a></div>${TK?FPL.ticker(TK,{mine:true}):'<p class="mut">Fixtures unavailable.</p>'}</div></div></div>`;
   el._d=d;
+  simulate(key);
+}
+let MC={};
+async function simulate(key){
+  if(P.transfers.length||P.chips.length)return;            // odds are computed from your current squad, not a plan in progress
+  const mk=data.gw+"|"+RISK;
+  if(!MC[mk]){MC[mk]="loading";
+    try{const r=await fetch(`/api/montecarlo?gw=${data.gw}&horizon=5&risk=${RISK}&top=6`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:""));MC[mk]=r.ok?await r.json():null}catch(e){MC[mk]=null}}
+  if(MC[mk]==="loading"||!MC[mk]||key!==data.gw+"|"+JSON.stringify(P)+"|"+RISK)return;
+  for(const o of MC[mk].options){const el=$("mc-"+o.id);if(!el||o.id==="roll")continue;
+    el.innerHTML=`${Math.round(o.p_beat_roll*100)}% beats rolling · typical range ${kfmt(o.gain_p10)} to ${kfmt(o.gain_p90)}`;el.title="From 4,000 simulated futures over the next 5 gameweeks: the middle 80% of outcomes, in places versus rolling the transfer."}
 }
 let pctx=null;
 async function picker(out,q=""){
