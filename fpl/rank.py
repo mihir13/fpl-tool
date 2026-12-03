@@ -219,13 +219,18 @@ GAMMA = {"safe": -0.15, "balanced": 0.0, "differential": 0.12, "punt": 0.30}
 MODES = list(GAMMA)
 
 
-def risk_adjust(boot, scores: dict, mode: str, gws: list[int]) -> dict:
-    """Copy of scores whose by_gw carries the mode's risk term (all other fields untouched)."""
+def risk_adjust(boot, scores: dict, mode: str, gws: list[int], ref: dict | None = None) -> dict:
+    """Copy of scores whose by_gw carries the mode's risk term (all other fields untouched).
+    ref (tiers.reference): what the top managers hold. The 'template' a mode copies or avoids is then a blend of overall effective
+    ownership and the top tier's holdings, weighted by how well the sample supports it (ref['weight'])."""
     from dataclasses import replace
     g = GAMMA[mode]
     if not g:
         return scores
     eo = {w: effective_ownership(boot, scores, w) for w in gws}
+    if ref and ref.get("weight"):
+        k, top = ref["weight"], ref["own"]
+        eo = {w: {pid: (1 - k) * e.get(pid, 0.0) + k * top.get(pid, 0.0) for pid in scores} for w, e in eo.items()}
     out = {}
     for pid, sc in scores.items():
         by = dict(sc.by_gw)

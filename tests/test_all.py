@@ -825,3 +825,18 @@ def test_tier_ownership_weights_and_compare():
     assert t["eo"][1] > t["own"][1] * 0.99 and 0 < t["n_eff"] <= t["n"]
     assert tiers.tier_ownership(s, N, 1_000) is None                                  # only five sampled managers inside the top 1k: too few to say
     assert tiers.tier_ownership({"top": top[:3], "random": [], "gws": [12]}, N, 10_000) is None   # too few managers to say anything
+
+
+def test_risk_modes_use_top_tier_holdings():
+    from fpl import rank
+    from fpl.model import PlayerScore
+    boot = {"elements": [{"id": 1, "selected_by_percent": "2"}, {"id": 2, "selected_by_percent": "2"}]}
+    sc = {i: PlayerScore(5.0, {20: 5.0}, 1.0, 1.0, 5.0, "", {}, {20: 3.0}) for i in (1, 2)}
+    ref = {"own": {1: 0.9}, "weight": 0.7, "n_eff": 70, "cutoff": 10000}       # the top tier holds player 1, not player 2
+    plain = rank.risk_adjust(boot, sc, "safe", [20])
+    blended = rank.risk_adjust(boot, sc, "safe", [20], ref)
+    assert plain[1].by_gw[20] == pytest.approx(plain[2].by_gw[20])               # overall ownership cannot tell them apart
+    assert blended[1].by_gw[20] > blended[2].by_gw[20]                           # safe prefers what the top tier holds
+    diff = rank.risk_adjust(boot, sc, "differential", [20], ref)
+    assert diff[2].by_gw[20] > diff[1].by_gw[20]                                 # differential prefers what they don't
+    assert rank.risk_adjust(boot, sc, "safe", [20], {"own": {1: 0.9}, "weight": 0, "n_eff": 1, "cutoff": 1}) [1].by_gw[20] == pytest.approx(plain[1].by_gw[20])

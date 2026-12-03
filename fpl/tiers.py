@@ -85,3 +85,15 @@ def compare(boot, scores, squad_ids: list[int], to: dict, overall: dict[int, flo
             "you_lack": [row(p) for p in missing], "you_hold_they_dont": [row(p) for p in odd if own.get(p, 0.0) < 0.15],
             "template": [row(p) for p in template], "captains": [{**row(p), "share": round(cap[p] * 100)} for p in caps],
             "stderr": round(100 * math.sqrt(0.25 / max(to["n_eff"], 1)))}
+
+
+def reference(boot, cutoff: int = 10_000) -> dict | None:
+    """Top-tier holdings for the risk modes: {'own': {pid: share}, 'n_eff', 'weight'} or None if there is no sample.
+    weight = how far to trust it over overall ownership: 0 with no sample, rising with the effective sample size, capped at 0.7."""
+    s = load()
+    if not s:
+        return None
+    t = tier_ownership(s, int(boot.get("total_players") or 10**7), cutoff)
+    if not t:
+        return None
+    return {"own": t["own"], "n_eff": t["n_eff"], "weight": round(min(0.7, t["n_eff"] / 100), 2), "cutoff": cutoff}

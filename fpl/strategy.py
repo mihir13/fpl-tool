@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 
-from . import chips as chipmod, chipplan, optimiser, planner, prices, rank as rankmod, recommend, rules, valuation
+from . import chips as chipmod, chipplan, optimiser, planner, prices, rank as rankmod, recommend, rules, tiers, valuation
 from .squad import gw_context, load_squad
 
 log = logging.getLogger(__name__)
@@ -41,7 +41,12 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
         raise ValueError(f"risk must be one of {', '.join(rankmod.MODES)}")
     real = recommend.score_players(boot, fixtures, summaries, ready_gw, nxt, 38 - nxt + 1)
     # risk mode: players are valued with a variance-vs-field term (rank.risk_adjust); real points are kept for reporting and rank
-    scores = rankmod.risk_adjust(boot, real, risk, sorted(next(iter(real.values())).by_gw)) if real else real
+    try:
+        ref = tiers.reference(boot) if risk != "balanced" else None
+    except Exception:
+        log.exception("top-manager reference unavailable; using overall ownership")
+        ref = None
+    scores = rankmod.risk_adjust(boot, real, risk, sorted(next(iter(real.values())).by_gw), ref) if real else real
 
     prior_t = [t for t in (transfers or []) if int(t["gw"]) < gw]
     prior_c = [c for c in (chips or []) if int(c["gw"]) < gw]
@@ -210,6 +215,6 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
         s["rank"] = i + 1
     return {"gw": gw, "next_gw": nxt, "horizon": [gws[0], gws[-1]], "free_transfers": ft, "bank": bank0 / 10,
             "chips_available": avail, "base_xp": round(valuation.window_xp(players, real, picks0, gws), 1), "ft_value": ft_value,
-            "risk": risk, "recommendation": rec, "strategies": out, "chips": chip_rows,
+            "risk": risk, "risk_reference": ({"tier": ref["cutoff"], "n_eff": ref["n_eff"], "weight": ref["weight"]} if ref else None), "recommendation": rec, "strategies": out, "chips": chip_rows,
             "prior_plan": {"transfers": prior_t, "chips": prior_c},
             "rank_model": ({"rank": field.rank, "ranks_per_point": round(field.ranks_per_point)} if field else None)}
