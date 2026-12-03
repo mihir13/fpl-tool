@@ -82,7 +82,7 @@ def simulate(boot, field: "rank.Field", scores: dict, draws: dict, options: list
     zero = np.zeros(S)
 
     def pts(picks, g, chip):
-        lu = valuation.lineup(players, scores, picks, g, chip)
+        lu = valuation.lineup(players, scores, sorted(picks), g, chip)
         tot = zero.copy()
         for pid, w in lu["weights"].items():
             if w:
