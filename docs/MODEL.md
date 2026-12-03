@@ -39,6 +39,23 @@ Tested and rejected (kept off, with the evidence):
 Measured accuracy (backtest, leak-free, GW5 onward): r .373 at GW+1, .50 at the 3-GW sum, .54 at the 5-GW sum. Single-gameweek
 points are mostly noise, so decisions should lean on a 3-5 GW view.
 
+### Layer 1b: points distribution (`dist.py`)
+Same inputs as the factor ledger, but the *shape* instead of the mean. Three minute states (60+, sub, not used). Goals and assists
+Poisson with an uncertain-rate mixture (mean-preserving); goals conceded Poisson so clean sheet and conceded points are tied; saves
+Poisson; defensive contribution and cards Bernoulli; bonus conditional on goal involvement and tilted to match the model's mean bonus.
+Availability mixes in a blank. Double gameweeks convolve the two fixtures. Output per player per GW: `haul` (P of 9+ points) and `sd`.
+
+Backtest (single-fixture players, GW5 onward; the calibration factors were fitted on this same data, so these are in-sample):
+
+| projected pts | P(9+) model, calibrated | P(9+) actual | sd model | sd actual |
+|---|---|---|---|---|
+| 0-2 | .021 | .022 | 2.07 | 2.26 |
+| 2-3.5 | .062 | .064 | 2.94 | 2.92 |
+| 3.5+ | .145 | .129 | 3.70 | 3.54 |
+
+Raw (uncalibrated) the model understates hauls by about 1.6x and sd by 7%; `HAUL_CAL`/`SD_CAL` correct that (the haul factor fades from 1.6 to 1.0 between 3.5 and 5 projected points, because at 4.5-5.5 the full factor over-called: .23 vs .07 actual, only 59 cases). Top-end hauls are therefore the least certain number here. The mean stays within 0.02
+of the projection. Used by: rank variance (`rank.pvar`), armband options, differentials.
+
 ## Layer 2: valuation
 - Best legal XI from the 15 (1 GK, 3-5 DEF, 2-5 MID, 1-3 FWD). Captain is the highest projection in the XI.
 - Weights per player: bench 0, XI 1, captain 2, triple captain 3, bench boost gives the bench 1. A normal week sums to 12 slots.
@@ -58,7 +75,7 @@ points are mostly noise, so decisions should lean on a 3-5 GW view.
 - Strategies are ordered by `rank_gain` (vs rolling); the points gap decides, variance only breaks near-ties.
 
 ## Known gaps (build order)
-1. Distributions and haul probability (per-factor), then Monte Carlo rank distribution.
+1. (done: distributions and haul probability) Next: Monte Carlo rank distribution from these.
 2. Risk modes: Safe (template), Differential, Punt.
 3. Chip planner: season schedule, value relative to the field's chip use.
 4. Price-change value, free-transfer value, press-conference/team news, penalty takers.

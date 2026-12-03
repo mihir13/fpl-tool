@@ -29,6 +29,12 @@ START_SHARE = 0.85                 # share of a manager's owners who have the pl
 FALLBACK_SD = 62.0
 
 
+def pvar(score, g: int) -> float:
+    """Variance of one player's points in gameweek g: from his own distribution when we have it, else the backtest fit."""
+    sd = score.sd.get(g) if getattr(score, "sd", None) else None
+    return sd * sd if sd else VAR_A + VAR_B * max(score.by_gw.get(g, 0.0), 0.0)
+
+
 def own(boot) -> dict[int, float]:
     return {e["id"]: float(e.get("selected_by_percent") or 0) / 100 for e in boot["elements"]}
 
@@ -97,7 +103,7 @@ def relative_variance(boot, scores: dict, picks: list[int], gws: list[int], chip
         e = effective_ownership(boot, scores, g)
         w = valuation.lineup(players, scores, picks, g, chip)["weights"]
         for pid in ids:
-            v = VAR_A + VAR_B * max(scores[pid].by_gw.get(g, 0.0), 0.0)
+            v = pvar(scores[pid], g)
             total += (w.get(pid, 0.0) - e.get(pid, 0.0)) ** 2 * v
     return total
 
@@ -128,7 +134,8 @@ def diagnostics(boot, scores, squad_ids: list[int], field: Field, gws: list[int]
             "edge": rows, "edge_total": round(edge_total, 1), "relative_sd": round(math.sqrt(var), 1),
             "expected_rank_if_edge_holds": round(field.rank_at(exp_total, var)),
             "template_holes": [{"name": nm(p), "ownership": round(o[p] * 100, 1), "xp": round(scores[p].by_gw.get(h, 0), 1)} for _, p in holes],
-            "differentials": [{"name": nm(p), "ownership": round(o[p] * 100, 1), "xp": round(scores[p].by_gw.get(h, 0), 1)} for _, p in diffs]}
+            "differentials": [{"name": nm(p), "ownership": round(o[p] * 100, 1), "xp": round(scores[p].by_gw.get(h, 0), 1),
+                               "haul": scores[p].haul.get(h)} for _, p in diffs]}
 
 
 _SCALE: dict = {}
@@ -158,11 +165,12 @@ def captain_options(boot, scores, squad_ids, field: Field, gw: int, edge_total: 
     xi = valuation.lineup(players, scores, squad_ids, gw)["xi"]
     rows = []
     for p in sorted(xi, key=lambda p: -p["xp"])[:n]:
-        v = VAR_A + VAR_B * p["xp"]
+        v = pvar(scores[p["id"]], gw)
         extra = var + ((2 - e0.get(p["id"], 0)) ** 2 - (1 - e0.get(p["id"], 0)) ** 2) * v
         r = field.rank_at(field.total + edge_total + p["xp"], extra)
         rows.append({"name": players[p["id"]]["web_name"], "xp": round(p["xp"], 2),
-                     "ownership": round(float(players[p["id"]].get("selected_by_percent") or 0), 1), "rank": round(r)})
+                     "ownership": round(float(players[p["id"]].get("selected_by_percent") or 0), 1),
+                     "haul": scores[p["id"]].haul.get(gw), "rank": round(r)})
     return sorted(rows, key=lambda r: r["rank"])
 
 

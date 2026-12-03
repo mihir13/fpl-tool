@@ -135,7 +135,7 @@ def score_players(boot: dict, fixtures: list[dict], summaries: dict | None = Non
         except Exception:
             out = None
         if out is None:
-            out = model.predict(boot, fixtures, summaries or {}, gws, as_of=next_gw)
+            out = model.predict(boot, fixtures, summaries or {}, gws, as_of=next_gw, dist_gws=6)
             try:
                 from datetime import datetime, timezone
                 d.mkdir(parents=True, exist_ok=True)

@@ -48,6 +48,8 @@ class PlayerScore:
     start_prob: float
     per_game: float
     note: str = ""
+    haul: dict = field(default_factory=dict)     # gw -> P(>=9 points), calibrated (see dist.py); only the first dist_gws weeks
+    sd: dict = field(default_factory=dict)       # gw -> sd of points
 
 
 def _w(as_of: int, r: int, half_life: float) -> float:
@@ -275,7 +277,8 @@ class PlayerModel:
              "cards": sc["yellow_cards"] * self.yel90 * f90 + sc["red_cards"] * 0.012 * f90}
         if pos == 1:
             c["saves"] = sc["saves"] * self.saves90 * f90 * (ctx.att.get(opp, 1.0) * ctx.venue(not home)) / 3
-        c["_inputs"] = {"team_xg": lam_for, "opp_xg": lam_opp, "p_clean_sheet": p0, "p_start": self.p60, "exp_minutes": self.exp_min}
+        c["_inputs"] = {"team_xg": lam_for, "opp_xg": lam_opp, "p_clean_sheet": p0, "p_start": self.p60, "exp_minutes": self.exp_min,
+                        "ratio_att": ratio_att, "opp_shots": ctx.att.get(opp, 1.0) * ctx.venue(not home)}
         return c
 
     def fixture_points(self, ctx: Context, pos: int, team: int, opp: int, home: bool, k: int | None = None) -> float:
@@ -325,7 +328,8 @@ def explain(boot, fixtures, summaries, as_of: int, pid: int, gw: int, params: Pa
 
 
 def predict(boot: dict, fixtures: list[dict], summaries: dict, gws: list[int], as_of: int,
-            params: Params | None = None, use_news: bool = True, only: set[int] | None = None) -> dict[int, PlayerScore]:
+            params: Params | None = None, use_news: bool = True, only: set[int] | None = None,
+            dist_gws: int = 0) -> dict[int, PlayerScore]:
     params = params or Params()
     ctx = Context(boot, fixtures, summaries, as_of, params)
     fx_by_gw: dict[int, dict[int, list[tuple[int, bool]]]] = {g: {} for g in gws}
@@ -339,17 +343,26 @@ def predict(boot: dict, fixtures: list[dict], summaries: dict, gws: list[int], a
         if only is not None and pid not in only:
             continue
         pm = PlayerModel(ctx, pid)
-        by_gw, p_first, note = {}, 1.0, ""
+        by_gw, p_first, note, haul, sdev = {}, 1.0, "", {}, {}
         for k, g in enumerate(gws):
             fl = fx_by_gw[g].get(el["team"], [])
             pts = sum(pm.fixture_points(ctx, el["element_type"], el["team"], opp, home, k) for opp, home in fl)
+            av = 1.0
             if use_news:
                 av, nt = availability_factors(el, k)
                 pts *= av
                 if k == 0:
                     p_first, note = av, nt
             by_gw[g] = round(pts, 3)
+            if k < dist_gws and fl:
+                from . import dist
+                pos = el["element_type"]
+                pmf = dist.with_availability(dist.combine([
+                    dist.fixture_pmf(pm, (c := pm.fixture_components(ctx, pos, el["team"], opp, home, k)), pos, POS_KEY[pos], ctx.sc)
+                    for opp, home in fl]), av)
+                sm = dist.summary(pmf)
+                haul[g], sdev[g] = round(sm["haul"], 4), round(sm["sd"], 2)
         tot = round(sum(by_gw.values()), 3)
         ngames = sum(1 for g in gws if fx_by_gw[g].get(el["team"]))
-        out[pid] = PlayerScore(tot, by_gw, p_first, round(pm.p60, 2), round(tot / max(ngames, 1), 2), note)
+        out[pid] = PlayerScore(tot, by_gw, p_first, round(pm.p60, 2), round(tot / max(ngames, 1), 2), note, haul, sdev)
     return out

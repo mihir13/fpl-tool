@@ -665,3 +665,23 @@ def test_strategy_gains_equal_valuation_difference(world):
     if res.get("rank_model"):   # rank order never contradicts points except through risk: a big points gap wins
         gains = [s["rank_gain"] for s in res["strategies"]]
         assert gains == sorted(gains, reverse=True)
+
+
+def test_points_distribution_is_consistent(world):
+    import numpy as np
+    from fpl import dist, model
+    boot, fx = world["boot"], world["fx"]
+    out = model.predict(boot, fx, {}, [14, 15], as_of=14, use_news=False, dist_gws=2)
+    have = [s for s in out.values() if s.haul]
+    assert have
+    for s in have:
+        assert 0 <= min(s.haul.values()) <= max(s.haul.values()) <= 0.6 and all(v > 0 for v in s.sd.values())
+    ctx = model.Context(boot, fx, {}, 14, model.Params())
+    pid = boot["elements"][10]["id"]
+    el, pm = ctx.players[pid], model.PlayerModel(ctx, pid)
+    f = next(f for f in fx if f.get("event") == 14 and el["team"] in (f["team_h"], f["team_a"]))
+    home = f["team_h"] == el["team"]
+    c = pm.fixture_components(ctx, el["element_type"], el["team"], f["team_a"] if home else f["team_h"], home, 0)
+    pmf = dist.fixture_pmf(pm, c, el["element_type"], model.POS_KEY[el["element_type"]], ctx.sc)
+    assert pmf.sum() == pytest.approx(1.0, abs=1e-3)
+    assert dist.summary(pmf)["mean"] == pytest.approx(sum(v for n, v in c.items() if n != "_inputs"), abs=0.35)
