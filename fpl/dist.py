@@ -124,6 +124,34 @@ def fixture_pmf(pm, c: dict, pos: int, key: str, sc: dict) -> np.ndarray:
     return pf * full + ps * sub + p0 * _delta(0)
 
 
+def calibrate(pmf: np.ndarray) -> np.ndarray:
+    """Reshape a pmf so P(9+) matches the backtest-calibrated haul chance while the mean stays exactly where it was.
+    Three regions (<=2, 3-8, 9+) keep their own shapes; their weights are set so the tail mass hits the target and the mean is
+    unchanged (the extra haul mass is paid for by mid-range outcomes turning into low ones). Returns the input if that is impossible."""
+    x = (np.arange(SIZE) - OFF).astype(float)
+    pmf = pmf / pmf.sum()
+    mean = float((pmf * x).sum())
+    lo, hi = OFF + 3, OFF + HAUL
+    parts = [pmf[:lo], pmf[lo:hi], pmf[hi:]]
+    mass = [p.sum() for p in parts]
+    if mass[2] < 1e-5 or mass[0] < 1e-6 or mass[1] < 1e-6 or mean < 0.2:
+        return pmf
+    cal = HAUL_CAL - (HAUL_CAL - 1.0) * min(max((mean - 3.5) / 1.5, 0.0), 1.0)
+    a = min(0.6, mass[2] * cal)
+    xs = [x[:lo], x[lo:hi], x[hi:]]
+    mu = [float((p * xx).sum() / m) for p, xx, m in zip(parts, xs, mass)]
+    if abs(mu[1] - mu[0]) < 1e-9:
+        return pmf
+    b = (mean - a * mu[2] - (1 - a) * mu[0]) / (mu[1] - mu[0])      # weight of the middle region
+    c = 1 - a - b
+    if b < 0 or c < 0:
+        return pmf
+    out = np.zeros(SIZE)
+    for w, p, m, sl in ((c, parts[0], mass[0], slice(0, lo)), (b, parts[1], mass[1], slice(lo, hi)), (a, parts[2], mass[2], slice(hi, SIZE))):
+        out[sl] = w * p / m
+    return out
+
+
 def combine(pmfs: list[np.ndarray]) -> np.ndarray:
     out = pmfs[0]
     for q in pmfs[1:]:

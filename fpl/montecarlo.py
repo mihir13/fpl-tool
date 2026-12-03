@@ -1,6 +1,6 @@
 """Monte Carlo rank: simulate the gameweeks ahead many times and read off what could happen to your rank.
 
-One set of simulated player results is drawn once (from dist.py, so hauls and blanks have realistic odds) and every option is
+One set of simulated player results is drawn once (from dist.py, tail-calibrated so hauls have backtest-true odds) and every option is
 scored against the same draws. That makes the comparison fair: "Option A beats rolling in 71% of simulated futures, by +9k places
 in a typical one, but loses 40k places in the worst tenth".
 
@@ -20,6 +20,12 @@ from . import dist, model, rank, valuation
 
 SIMS = 4000
 _PMF: dict = {}
+# Players on one team are not independent: a clean sheet lifts the keeper and every defender together, a goal-fest lifts the
+# attackers. Measured on this season's matches (residual points vs each player's own mean): defender-defender 0.53, keeper-defender 0.65,
+# attacker-attacker 0.11, outfield players on opposing sides -0.16. Modelled as a Gaussian copula with two shocks per team and
+# gameweek: the team's goals scored (attack) and, through the opponent's, its goals conceded (defence). Marginals are unchanged.
+LOAD_DEF = {1: 0.97, 2: 0.77, 3: 0.30, 4: 0.18}     # loading on "opponent did not score" by position
+LOAD_ATT = {1: 0.0, 2: 0.08, 3: 0.28, 4: 0.30}      # loading on "own team scored"
 
 
 def player_pmfs(boot, fixtures, summaries, as_of: int, pids, gws, stamp=None) -> dict:
@@ -51,7 +57,7 @@ def player_pmfs(boot, fixtures, summaries, as_of: int, pids, gws, stamp=None) ->
                 pos = el["element_type"]
                 pmf = dist.combine([dist.fixture_pmf(pm, pm.fixture_components(ctx, pos, el["team"], opp, home, k), pos,
                                                      model.POS_KEY[pos], ctx.sc) for opp, home in fl])
-                cache[key] = dist.with_availability(pmf, av)
+                cache[key] = dist.calibrate(dist.with_availability(pmf, av))
             if cache[key] is not None:
                 out[key] = cache[key]
     if len(_PMF) > 4:
@@ -59,18 +65,45 @@ def player_pmfs(boot, fixtures, summaries, as_of: int, pids, gws, stamp=None) ->
     return out
 
 
-def draw(pmfs: dict, sims: int, seed: int = 7) -> dict:
-    """{(pid, gw): array of simulated points}; one shared set of futures. Spread widened by dist.SD_CAL (backtest)."""
+def draw(pmfs: dict, sims: int, seed: int = 7, info: dict | None = None) -> dict:
+    """{(pid, gw): array of simulated points}; one shared set of futures (pmfs already tail-calibrated by dist.calibrate).
+    info[(pid, gw)] = (position, team, opponent) switches on the team shocks; without it players are independent."""
+    from scipy.special import ndtr
     rng = np.random.default_rng(seed)
+    shock: dict = {}
+
+    def G(team, gw):
+        if (team, gw) not in shock:
+            shock[(team, gw)] = rng.standard_normal(sims)
+        return shock[(team, gw)]
+
     out = {}
     x = np.arange(dist.SIZE) - dist.OFF
     for key, pmf in pmfs.items():
         cdf = np.cumsum(pmf)
         cdf /= cdf[-1]
-        v = x[np.minimum(np.searchsorted(cdf, rng.random(sims)), dist.SIZE - 1)].astype(float)
-        mu = float((pmf * x).sum() / pmf.sum())
-        out[key] = mu + dist.SD_CAL * (v - mu)
+        if info and key in info:
+            pos, team, opp = info[key]
+            ld, la = LOAD_DEF[pos], LOAD_ATT[pos]
+            z = la * G(team, key[1]) - ld * G(opp, key[1]) + np.sqrt(max(1 - ld * ld - la * la, 0.0)) * rng.standard_normal(sims)
+            u = ndtr(z)
+        else:
+            u = rng.random(sims)
+        v = x[np.minimum(np.searchsorted(cdf, u), dist.SIZE - 1)].astype(float)
+        out[key] = v
     return out
+
+
+def fixture_info(boot, fixtures, gws) -> dict:
+    """(pid, gw) -> (position, team, opponent) for the first fixture of the week."""
+    first: dict = {}
+    for f in fixtures:
+        g = f.get("event")
+        if g in gws:
+            first.setdefault((g, f["team_h"]), f["team_a"])
+            first.setdefault((g, f["team_a"]), f["team_h"])
+    return {(e["id"], g): (e["element_type"], e["team"], first[(g, e["team"])])
+            for e in boot["elements"] for g in gws if (g, e["team"]) in first}
 
 
 def simulate(boot, field: "rank.Field", scores: dict, draws: dict, options: list[dict], gws: list[int], scale: float,
@@ -140,4 +173,4 @@ def run(boot, fixtures, summaries, scores, field, strategies: list[dict], picks0
         options.append(op)
     pids = set(picks0) | {p for op in options for p in op["picks"]} | {p for p, v in rank.own(boot).items() if v >= 0.004}
     pmfs = player_pmfs(boot, fixtures, summaries, as_of, pids, gws, stamp)
-    return simulate(boot, field, scores, draw(pmfs, sims), options, gws, scale, list(picks0))
+    return simulate(boot, field, scores, draw(pmfs, sims, info=fixture_info(boot, fixtures, set(gws))), options, gws, scale, list(picks0))

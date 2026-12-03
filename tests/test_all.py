@@ -774,3 +774,34 @@ def test_monte_carlo_orders_options_and_is_paired(world):
     assert by["roll"]["gain_mean"] == 0 and by["x"]["gain_mean"] == 0 and by["x"]["p_beat_roll"] == 0   # identical squad: identical draws
     assert by["y"]["gain_mean"] < 0 and by["y"]["rank_mean"] > by["roll"]["rank_mean"]                     # an 8-point hit costs places
     assert by["roll"]["rank_p10"] <= by["roll"]["rank_p50"] <= by["roll"]["rank_p90"]
+
+
+def test_dist_calibration_keeps_mean_and_raises_tail():
+    import numpy as np
+    from fpl import dist
+    x = np.arange(dist.SIZE) - dist.OFF
+    raw = np.zeros(dist.SIZE)
+    for pts, p in ((0, .12), (1, .1), (2, .45), (3, .06), (4, .08), (5, .06), (6, .04), (7, .02), (8, .02), (9, .02), (11, .02), (14, .01)):
+        raw[dist.OFF + pts] = p
+    raw /= raw.sum()
+    cal = dist.calibrate(raw)
+    assert cal.sum() == pytest.approx(1.0) and (cal * x).sum() == pytest.approx((raw * x).sum(), abs=1e-9)
+    assert cal[dist.OFF + 9:].sum() > raw[dist.OFF + 9:].sum() * 1.3
+    assert (cal >= 0).all()
+
+
+def test_monte_carlo_team_shocks_correlate_teammates():
+    import numpy as np
+    from fpl import dist, montecarlo as mc
+    pm = np.zeros(dist.SIZE)
+    for pts, p in ((0, .3), (2, .3), (6, .3), (9, .1)):
+        pm[dist.OFF + pts] = p
+    pmfs = {(1, 20): pm, (2, 20): pm, (3, 20): pm, (4, 20): pm}
+    info = {(1, 20): (2, 10, 11), (2, 20): (2, 10, 11), (3, 20): (4, 10, 11), (4, 20): (2, 11, 10)}
+    ind, cop = mc.draw(pmfs, 20000), mc.draw(pmfs, 20000, info=info)
+    r = lambda d, a, b: np.corrcoef(d[(a, 20)], d[(b, 20)])[0, 1]
+    assert abs(r(ind, 1, 2)) < 0.05
+    assert r(cop, 1, 2) > 0.35            # two defenders of one club move together
+    assert r(cop, 1, 4) < 0.0             # a defender and the opposing club's defender: opposite sides of the same score
+    for k in pmfs:                          # marginals are untouched
+        assert cop[k].mean() == pytest.approx(ind[k].mean(), abs=0.08)

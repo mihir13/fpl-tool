@@ -115,8 +115,14 @@ N (1 - Phi((your total - (field mean + field points)) / field sd)); the edge shr
 - Output per option: rank p10/p50/p90, places gained versus rolling (mean, p10, p90) and the probability of beating a roll.
 - Check against the closed form (GW14, 5 GWs): mean places gained 67.4k / 67.6k / 66.4k (sim) vs 66.7k / 66.1k / 64.2k (closed form).
 - Shown in the app under each option when no plan is in progress. First call builds the player distributions (about 14 s), then cached.
-- Limits: players are independent (no shared team shocks), the field is its expected squad plus a normal spread, and the
-  raw distributions are slightly thin in the tail (only the spread is corrected, not hauls).
+- **Team shocks (added):** teammates are linked by a Gaussian copula with two shocks per club and week (goals scored, goals conceded
+  via the opponent). Measured this season: defender-defender .53, keeper-defender .65, attacker-attacker .11, opposing outfield -.16;
+  the simulation reproduces .55 / .63 / .13 with marginals unchanged (`LOAD_DEF`, `LOAD_ATT`). Effect: holding several defenders
+  from one club is riskier than independence suggested (3-transfer option fell from +49k to +31k expected places).
+- **Haul tail (added):** `dist.calibrate` reshapes each pmf (regions <=2, 3-8, 9+) so P(9+) matches the calibrated haul chance with the
+  mean exactly unchanged: 2.1% / 6.1% / 12.1% vs actual 2.2% / 6.3% / 15.1% (bands 0-2, 2-3.5, 3.5-4.5). Spread now 2.07 / 3.01 / 3.74
+  vs actual 2.26 / 2.92 / 3.54, so the old spread stretch is gone.
+- Limits: the field is its expected squad plus a normal spread; double-gameweek fixtures share one shock per week.
 
 ## Calibration log (Dec 2026, GW4-12; small samples, treat as soft)
 | Setting | Evidence | Applied |
