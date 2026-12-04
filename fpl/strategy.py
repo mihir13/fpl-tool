@@ -120,7 +120,7 @@ def _build(conn_data, client, team_id: int, gw: int | None = None, transfers: li
         return (bank0 + sum(round(m["sell"] * 10) for m in moves) - sum(round(m["price"] * 10) for m in moves)) / 10
 
     def strat(sid, kind, label, moves, gain, hit, ft_after, chip=None, extra_score=0.0, why="", **kw):
-        flex = round(ft_value * (ft_after - roll_ft_after), 2) if kind in ("roll", "transfers") else 0.0
+        flex = round(ft_value * (ft_after - roll_ft_after), 2) if kind in ("roll", "transfers") or chip in ("wildcard", "freehit") else 0.0
         net = round(gain - hit, 2)
         extra_kw = {}
         if risk != "balanced":
@@ -228,7 +228,7 @@ def _build(conn_data, client, team_id: int, gw: int | None = None, transfers: li
             mv = moves_between(set(sq))
             win_gain = now
             extra = -future - (best_transfer if c == "wildcard" else 0.0)
-            out.append(strat(f"chip-{c}", "chip", f"{chipmod.LABELS[c]} now", mv, win_gain, 0, roll_ft_after,
+            out.append(strat(f"chip-{c}", "chip", f"{chipmod.LABELS[c]} now", mv, win_gain, 0, ft,
                              chip=c, extra_score=extra, wait_cost=round(-extra, 2),
                              why=(f"+{now:.1f} over GW{gws[0]}–{gws[-1]}" if c == "wildcard" else f"+{now:.1f} this GW only (squad reverts)")
                              + (f" · best window GW{best_g} (+{vals[best_g]:.1f})" if best_g else ""),
@@ -258,7 +258,7 @@ def _build(conn_data, client, team_id: int, gw: int | None = None, transfers: li
             g_ = value(ids, win, *chip_kw) - base_w
             n = len(mv)
             if cm in ("wildcard", "freehit"):
-                hit, fta, flex = 0, roll_ft_after, 0.0
+                hit, fta, flex = 0, ft, 0.0     # no transfer is earned in a Wildcard / Free Hit week (strat prices that)
             else:
                 hit = rules.HIT_COST * max(0, n - ft)
                 fta = min(max(ft - n, 0) + 1, rules.MAX_BANKED_FREE_TRANSFERS)

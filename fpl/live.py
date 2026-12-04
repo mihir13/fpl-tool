@@ -83,18 +83,19 @@ def build(conn_data, client, team_id: int, gw: int | None = None, now: datetime 
                 prov += bonus_of.get(ex["fixture"], {}).get(pid, 0)
         fl = team_fx.get(p["team"], [])
         minutes = st.get("minutes", 0)
+        appeared = minutes > 0 or bool(st.get("yellow_cards") or st.get("red_cards"))   # official: a card counts as playing
         if not fl:
             state = "blank"
         elif all(_done(f) for f in fl):
-            state = "done" if minutes > 0 else "dnp"
+            state = "done" if appeared else "dnp"
         elif any(_started(f, now) and not _done(f) for f in fl):
-            state = "playing" if minutes > 0 else "pending"
+            state = "playing" if appeared else "pending"
         elif any(_started(f, now) for f in fl):
-            state = "playing" if minutes > 0 else "pending"
+            state = "playing" if appeared else "pending"
         else:
             state = "pending"
         return {"id": pid, "name": p["web_name"], "team": teams[p["team"]], "pos": POS[p["element_type"]],
-                "minutes": minutes, "pts": pts + prov, "bonus_prov": prov, "state": state,
+                "minutes": minutes, "appeared": appeared, "pts": pts + prov, "bonus_prov": prov, "state": state,
                 "stats": {k: st[k] for k in STAT_KEYS if st.get(k)},
                 "fixtures": [{"opp": teams[f["team_a"] if f["team_h"] == p["team"] else f["team_h"]],
                               "home": f["team_h"] == p["team"], "kickoff": f.get("kickoff_time"),
@@ -113,7 +114,7 @@ def build(conn_data, client, team_id: int, gw: int | None = None, now: datetime 
     if chip != "bboost":
         counts = {k: sum(1 for r in xi if r["pos"] == k) for k in POS_ORDER}
         for b in bench:
-            if b["minutes"] <= 0:
+            if not b["appeared"]:
                 continue
             for s in xi:
                 if s["state"] not in out_states or s["sub"]:

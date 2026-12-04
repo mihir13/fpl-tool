@@ -159,6 +159,8 @@ Chip advice is not one-size-fits-all. If you plan a chip for a gameweek, the pla
 - **Bench Boost**: favours playing strong bench players, since all 15 score.
 - **Triple Captain**: favours the highest-ceiling captain.
 
+Playing a Wildcard or Free Hit keeps your saved free transfers but earns none that week, and the Free Hit cannot be played in two gameweeks running. Both are built into the planner.
+
 It also compares the gain against the value of **waiting** for a better gameweek. That waiting value is an assumption (85% of the best later window), so treat close calls as a coin flip.
 
 ---
@@ -251,6 +253,7 @@ Note that `/team` and `/transfers` share one template (`team.html`) and switch b
 ```bash
 pytest                       # offline, uses synthetic data, around 10 seconds
 python scripts/backtest.py   # replays past gameweeks using only earlier data
+python scripts/chip_wait.py  # tests how much a "better chip week later" really delivers (needs the top-10k sample)
 ```
 
 The backtest scores the model on GW5 to GW12 (3,045 player-gameweeks) against simple baselines. The model has a lower error than the previous version and than "last 5 games of form", and less bias. Correlation is around 0.37 either way: weekly FPL points are mostly noise, so big further gains would need new information (team news, set pieces, betting odds) rather than more tuning. Tuning on early weeks did not help later unseen weeks, so defaults stay.
@@ -269,10 +272,13 @@ The backtest scores the model on GW5 to GW12 (3,045 player-gameweeks) against si
 ## Known limits
 
 - It is an aid, not an oracle. Projections are good on average, noisy week to week.
-- Season rules in `rules.py` (free-transfer top-ups, chip windows) come from guides. **Check them against the official rules**.
+- Season rules in `rules.py` were checked against the official rules page and FPL's own data on 4 December 2026. Re-check them each new season.
 - Sell prices are derived from your transfer history. If they look off, use the manual override in Settings.
-- The chip "wait value" and the top-10k signals rest on assumptions and a small sample (see above).
+- The chip "wait value" (a later chip week is counted at 85% of its promise) is only partly tested. `scripts/chip_wait.py` replays GW6 to GW12: Bench Boost came out at 0.77 and Triple Captain at 0.64, with wide error ranges, and Free Hit could not be tested because past injury news is not available. Re-run it as the season goes on.
+- The top-10k signals rest on a small sample (see above).
 - Live scores use provisional bonus points until FPL confirms them, so they can differ by a point or two.
 - No login, no multi-user support. It is built for one manager.
 
-Ideas not built yet: richer expected-goals sources, betting-odds inputs, deadline notifications, and a chart of places gained versus risk for each strategy style.
+- **Betting odds were tested and are switched off.** Blending bookmaker prices into team expected goals (`fpl/odds.py`) improved clean-sheet forecasts a little, but player-points error barely moved (RMSE 2.709 to 2.706 over GW5 to GW12), and it helped in GW5 to GW8 while hurting from GW9. To re-test, download the season CSV from football-data.co.uk and run `python scripts/odds_test.py <folder>`.
+
+Ideas not built yet: richer expected-goals sources, deadline notifications, and a chart of places gained versus risk for each strategy style.

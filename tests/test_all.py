@@ -271,7 +271,7 @@ def test_planner_chips(world):
             swaps.append({"gw": 14, "out": p.element, "in": c["id"]}); taken.add(c["id"])
     assert len(swaps) == 3
     st, led = planner.simulate(sq, players, swaps, 14, [{"gw": 14, "chip": "freehit"}])
-    assert led[0]["hit"] == 0 and led[1]["ft_before"] == 2          # FT not consumed, +1 as normal
+    assert led[0]["hit"] == 0 and led[1]["ft_before"] == 1          # saved transfers retained, none earned
     assert set(st[14]["picks"]) != set(st[15]["picks"]) == {p.element for p in sq.picks}   # reverted
     st, led = planner.simulate(sq, players, swaps, 14, [{"gw": 14, "chip": "wildcard"}])
     assert set(st[15]["picks"]) == set(st[14]["picks"]) and led[0]["hit"] == 0
@@ -537,6 +537,21 @@ def test_player_profile(world):
     assert d["ranks"]["points"]["rank"] >= 1 and d["proj"]["xp1"] is not None
     assert tc.get("/api/profile/999999").status_code == 404
     assert tc.get(f"/player/{pid}").status_code == 200
+
+
+def test_no_consecutive_free_hits():
+    from fpl import chips
+    used = [{"name": "freehit", "event": 19}]
+    assert "freehit" not in chips.available_chips(used, 20) and "freehit" in chips.available_chips(used, 21)
+
+
+def test_odds_to_expected_goals():
+    from fpl import odds
+    h, a = odds.expected_goals(1.4, 4.8, 7.5, 1.6, 2.3)
+    assert h > 1.7 > 1.1 > a                                   # strong home favourite
+    boot = {"teams": [{"id": 1, "short_name": "ARS"}, {"id": 2, "short_name": "CHE"}]}
+    csv_text = "Div,HomeTeam,AwayTeam,AvgH,AvgD,AvgA,Avg>2.5,Avg<2.5\nE0,Arsenal,Chelsea,2.0,3.5,3.6,1.8,2.0\nE0,Arsenal,Nobody,2,3,3,2,2\n"
+    assert list(odds.parse(csv_text, boot)) == [(1, 2)]
 
 
 def test_db_is_thread_safe(tmp_path):

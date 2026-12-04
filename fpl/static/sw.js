@@ -1,5 +1,5 @@
 // Service worker: makes the app installable and fast. Images/static: cache-first. Pages: network first (always the latest UI), cache only when offline.
-const CACHE = "fpl-v64";
+const CACHE = "fpl-v66";
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => clients.claim())));

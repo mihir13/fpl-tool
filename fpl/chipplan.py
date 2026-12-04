@@ -21,7 +21,8 @@ MAX_HAZARD = 0.6
 # Triple Captain play rate follows how good the best captain looks (GW4-12: correlation 0.76 between the week's top projected
 # points and the rate; slope 1.3 per point, 0.8 without the one extreme week; n=9, so the conservative figure is used).
 TC_SLOPE, TC_REF = 0.8, 5.8
-FUTURE_DISCOUNT = 0.85        # a better week later is uncertain (fixtures, injuries, form move)
+FUTURE_DISCOUNT = 0.85        # a better week later is uncertain. scripts/chip_wait.py (GW6-12): Bench Boost 0.77 (80% range
+                              # 0.65-0.91), Triple Captain 0.64 (0.31-1.17), Free Hit untestable without past team news. Too thin to move it.
 FIELD_CHIPS = ("freehit", "bboost", "3xc")   # a Wildcard rebuilds a squad for good; no clean week-specific field effect
 
 

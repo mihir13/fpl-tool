@@ -3,7 +3,7 @@
 A plan is transfers [{"gw": 16, "out": <element id>, "in": <element id>}] plus chips [{"gw": 16, "chip": "wildcard"}].
 A transfer made in GW g applies from GW g onwards. Free transfers roll (+1 per GW, banked up to the cap) and each
 transfer beyond the free ones costs a 4-point hit.
-Chips: wildcard / freehit make that GW's transfers free (no hit, free transfers not consumed); a free hit squad
+Chips: wildcard / freehit make that GW's transfers free (no hit; saved free transfers are kept but none is earned); a free hit squad
 reverts after its gameweek; bboost / 3xc change scoring only (handled by the caller).
 Prices are held at today's values, so a bought player's sell price is what you paid for him.
 """
@@ -93,7 +93,8 @@ def simulate(squad, players: dict[int, dict], transfers: list[dict], nxt: int, c
         hit = 0 if free_chip else rules.HIT_COST * max(0, n - ft)
         ledger.append({"gw": g, "moves": moves, "chip": chip, "ft_before": ft, "transfers": n, "hit": hit,
                        "bank": cur_bank / 10})
-        ft = min(max(ft - (0 if free_chip else n), 0) + 1, cap)
+        if not free_chip:          # official rule: after a Wildcard or Free Hit you keep exactly the saved transfers you had
+            ft = min(max(ft - n, 0) + 1, cap)
         carry = {"picks": dict(picks), "bank": bank} if chip == "freehit" else {"picks": dict(cur), "bank": cur_bank}
         states[g] = {"picks": cur, "bank": cur_bank, "carry": carry}
         picks, bank = carry["picks"], carry["bank"]

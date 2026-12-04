@@ -234,7 +234,7 @@
         const S=p.stats||{},m=p.minutes||0,gk=p.pos==="GK",df=p.pos==="DEF",mf=p.pos==="MID",rows=[];
         const add=(l,n,pts)=>{if(pts)rows.push([l,n,pts])};
         add("Minutes played",m+"′",m>=60?2:m>0?1:0);
-        add("Goals",S.goals_scored,(S.goals_scored||0)*(gk||df?6:mf?5:4));
+        add("Goals",S.goals_scored,(S.goals_scored||0)*(gk?10:df?6:mf?5:4));
         add("Assists",S.assists,(S.assists||0)*3);
         add("Clean sheet","",S.clean_sheets?(gk||df?4:mf?1:0):0);
         add("Saves",S.saves,Math.floor((S.saves||0)/3));

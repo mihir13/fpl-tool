@@ -38,6 +38,8 @@ class Params:
     half_life_team: float = 8.0       # GWs: how fast old matches fade for team attack/defence strength
     opp_adjust: bool = True           # rate teams against the quality of opposition they actually faced
     player_opp_power: float = 0.0     # OFF: tested (GW+1, +3, +5 backtests), no gain; scales past goals/xG/assists by opponent ease
+    market: dict | None = None        # {(home id, away id): (home xG, away xG)} from betting odds (odds.py)
+    market_weight: float = 0.0        # 0 = ignore the market, 1 = use only the market for team expected goals
 
 
 @dataclass
@@ -261,9 +263,18 @@ class PlayerModel:
         sc, p = ctx.sc, ctx.p
         key = POS_KEY[pos]
         miss = getattr(ctx, "missing", {}) if k == 0 else {}      # news flags describe the next round only
+        price = p.market.get((team, opp) if home else (opp, team)) if p.market and p.market_weight > 0 else None
         lam_for = ctx.avg * ctx.att.get(team, 1.0) * ctx.dfn.get(opp, 1.0) * ctx.venue(home) * (1 - 0.5 * miss.get(team, 0.0))
         lam_opp = ctx.avg * ctx.att.get(opp, 1.0) * ctx.dfn.get(team, 1.0) * ctx.venue(not home) * p.cs_scale * (1 - 0.5 * miss.get(opp, 0.0))
         ratio_att = (ctx.dfn.get(opp, 1.0) * ctx.venue(home) * (1 - 0.5 * miss.get(team, 0.0))) ** p.attack_ratio_power
+        opp_shots = ctx.att.get(opp, 1.0) * ctx.venue(not home)
+        if price:               # pull both sides' expected goals towards what the betting market implies (geometric blend)
+            w = p.market_weight
+            mk_for, mk_opp = price if home else price[::-1]
+            f_for, f_opp = (mk_for / lam_for) ** w, (mk_opp / lam_opp) ** w
+            lam_for, lam_opp = lam_for * f_for, lam_opp * f_opp
+            ratio_att *= f_for ** p.attack_ratio_power
+            opp_shots *= f_opp
         f90 = self.exp_min / 90
         p0, e_half = _pois_cs_and_gc(lam_opp)
         c = {"appearance": sc["long_play"] * self.p60 + sc["short_play"] * self.p_sub,
@@ -276,9 +287,9 @@ class PlayerModel:
              "defensive_actions": sc["defensive_contribution"][key] * self.dc * self.p60,
              "cards": sc["yellow_cards"] * self.yel90 * f90 + sc["red_cards"] * 0.012 * f90}
         if pos == 1:
-            c["saves"] = sc["saves"] * self.saves90 * f90 * (ctx.att.get(opp, 1.0) * ctx.venue(not home)) / 3
+            c["saves"] = sc["saves"] * self.saves90 * f90 * opp_shots / 3
         c["_inputs"] = {"team_xg": lam_for, "opp_xg": lam_opp, "p_clean_sheet": p0, "p_start": self.p60, "exp_minutes": self.exp_min,
-                        "ratio_att": ratio_att, "opp_shots": ctx.att.get(opp, 1.0) * ctx.venue(not home)}
+                        "ratio_att": ratio_att, "opp_shots": opp_shots, "market": bool(price)}
         return c
 
     def fixture_points(self, ctx: Context, pos: int, team: int, opp: int, home: bool, k: int | None = None) -> float:
