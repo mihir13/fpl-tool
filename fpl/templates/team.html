@@ -49,6 +49,26 @@ table.pt{width:100%;border-collapse:collapse}table.pt td,table.pt th{padding:4px
 .ring i{font-style:normal;width:48px;height:48px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:20px;font-weight:800}
 .ring.skel{background:var(--line);animation:pulse 1.2s ease-in-out infinite}.ring.skel i{color:var(--mut)}@keyframes pulse{50%{opacity:.5}}
 .gaps{font-size:12px;display:grid;gap:2px}.gaps b:first-child{color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.txl{grid-template-columns:repeat(4,minmax(0,1fr))!important}.txl .li b{font-size:20px}
+.txchips{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:13px}
+.txpitch{padding:8px 4px}.txc .av.m{width:34px;height:34px}.txpitch::before{inset:8px!important}.txrow{position:relative;z-index:1}.txrow{display:flex;justify-content:center;gap:6px;margin:5px 0}
+.txc{position:relative;flex:0 1 108px;min-width:0;display:flex;flex-direction:column}
+.txc .b{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;width:100%;min-height:94px;justify-content:center;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:6px 2px;font:inherit;cursor:pointer}
+.txc .b b{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.txc small{font-size:11px;color:var(--mut)}
+.txc .fx,.txr .fx{display:flex;gap:2px;flex-wrap:wrap}.txc .fx{justify-content:center}.txc .fx i,.txr .fx i{font-style:normal;font-size:10px;font-weight:650;border-radius:4px;padding:0 4px;white-space:nowrap}
+.txc .x{position:absolute;top:-5px;right:-3px;width:24px;height:24px;border-radius:50%;border:0;background:#c4264a;color:#fff;font:inherit;font-size:12px;line-height:1;cursor:pointer}
+.txc .x.back{background:var(--card2);color:var(--fg);border:1px solid var(--line)}
+.txc.empty .b{background:rgba(0,0,0,.35);border:2px dashed #fff8;color:#fff}.txc.empty.on .b{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}.txc.empty small{color:#ddd}.txc.empty em{font-style:normal;font-size:28px;line-height:1}
+.txc.in .b{border:2px solid var(--acc)}.txc .new{font-size:10px;font-weight:800;background:var(--acc);color:#000;border-radius:4px;padding:0 6px}
+.txc .was{margin-top:3px;background:var(--card);color:var(--mut);border:1px solid var(--line);border-radius:6px;font:inherit;font-size:11px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.txmsg{flex:1;min-width:180px;display:flex;flex-direction:column;font-size:13px}
+.txm{display:flex;flex-direction:column;gap:8px;max-height:760px;overflow-y:auto}.txm>*{flex:0 0 auto}
+.txm input[type=search],.txm select{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 10px}.txm label{font-size:13px}
+.txr{display:grid;grid-template-columns:minmax(0,1fr) 38px 38px 34px;gap:8px;align-items:center;border-top:1px solid var(--line);padding:6px 0}.txr.dim{opacity:.5}
+.txr .who{display:flex;gap:8px;align-items:center;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0;min-width:0;font-size:13px}.txr .who>span{min-width:0}.txr .who .fx{margin-top:2px}.txr .news{display:block;font-size:11px;color:var(--warn)}
+.txr .pr1{font-size:13px;text-align:right}.txr .m{text-align:center;font-weight:800;font-size:13px}
+.txr .add{width:34px;height:34px;border-radius:50%;border:0;background:var(--acc);color:#000;font-size:20px;font-weight:700;cursor:pointer}.txr .add:disabled{background:var(--line);color:var(--mut);cursor:default}
+@media(max-width:520px){.txl{grid-template-columns:repeat(2,minmax(0,1fr))!important}.txrow{gap:3px}.txc .b b{font-size:11px}.txc .fx i:nth-child(2){display:none}}
 .tx{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
 @media(max-width:900px){.tx{grid-template-columns:minmax(0,1fr)}}
 @media(min-width:901px) and (min-height:820px){.tx>div:first-child{position:sticky;top:10px}}
@@ -101,21 +121,22 @@ table.pt{width:100%;border-collapse:collapse}table.pt td,table.pt th{padding:4px
 @media(max-width:640px){.hmv{grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr)}.hmv .g{grid-column:1/-1;text-align:left}}
 </style></head><body>
 {% set active = 'transfers' if page == 'plan' else 'team' %}{% include '_topbar.html' %}
-<script src="/static/app.js?v={{ v }}"></script>
+<script src="/static/app.js?v={{ v }}"></script><script src="/static/transfers.js?v={{ v }}"></script>
 <div class="page">
 <div class="ph"><h1>{{ "Transfers" if page == "plan" else "Team" }}</h1><span class="sub" id="mgr"></span></div>
 <div class="stripw" id="stripw"><button class="sa" id="sl" aria-label="Earlier gameweeks">‹</button><div class="strip" id="strip"></div><button class="sa" id="sr" aria-label="Later gameweeks">›</button></div>
 <div class="legend" id="legend"><span><i style="background:#1f9d57"></i>Above average</span><span><i style="background:#c4264a"></i>Below average</span><span><i style="background:var(--acc)"></i>Current GW</span></div>
 <div class="bar" id="gwbar"><button id="prev" aria-label="Previous gameweek">‹</button><h2 id="title"></h2><button id="now" title="Jump to the current gameweek">Now</button><button id="next" aria-label="Next gameweek">›</button></div>
 <div id="err"></div>
-<div class="tabs" id="tabs" style="display:none"><button class="tab on" data-tab="pitch">1 · Lineup</button><button class="tab" data-tab="suggest">2 · Transfer planner</button><button class="tab" data-tab="history">History</button></div>
+<div class="tabs" id="tabs" style="display:none"><button class="tab on" data-tab="suggest">Transfers</button><button class="tab" data-tab="pitch">Pick team</button><button class="tab" data-tab="history">History</button></div>
+<div id="made"></div>
 <div id="score"></div>
 <div id="pane-pitch"><div class="tgrid">
   <div><div id="stats"></div><div id="pitchwrap"></div><div id="gwx" style="margin-top:12px"></div></div>
   <div class="stack"><div class="card plist" id="plist"></div></div>
 </div></div>
 <div id="pane-hist" hidden><div id="hltiles"></div><div id="hlhigh"></div><div id="hllist" class="stack"></div></div>
-<div id="pane-suggest" hidden><div class="card" id="plan" style="margin-bottom:12px"></div><div id="sugtab"></div></div>
+<div id="pane-suggest" hidden><div id="sugtab"></div></div>
 </div>
 <dialog id="dlg" class="modal"></dialog><dialog id="pdlg" class="modal wide"></dialog>
 <script>
@@ -123,6 +144,8 @@ let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";   // raw file previe
 let PAGE="{{ page }}";if(PAGE!=="plan")PAGE="team";   // team = points for played/live gameweeks; plan = lineup + transfers for upcoming ones
 let P=JSON.parse(localStorage.getItem("fpl-plan2")||'{"transfers":[],"chips":[]}');
 const savePlan=()=>localStorage.setItem("fpl-plan2",JSON.stringify(P));const hasPlan=()=>P.transfers.length||P.chips.length;
+// a player can only be sold once per gameweek: repair plans saved with a repeated sale (the latest choice wins)
+P.transfers=P.transfers.filter((t,i,a)=>!a.slice(i+1).some(u=>u.gw===t.gw&&u.out===t.out));savePlan();
 const CHIPINFO={wildcard:"Unlimited free transfers for one gameweek, and the changes stay.",freehit:"Unlimited transfers for one gameweek only; your squad returns next week.",bboost:"Points from your four bench players count this gameweek.","3xc":"Your captain scores triple instead of double this gameweek."};
 const CHIPS={wildcard:"Wildcard",freehit:"Free Hit",bboost:"Bench Boost","3xc":"Triple Captain"};
 const FDR=FPL.FD;
@@ -134,22 +157,24 @@ const MODES={safe:["Safe","Stay close to the template (what most managers own)"]
 let RISK=localStorage.getItem("fpl-risk");if(!MODES[RISK])RISK="balanced";
 const kfmt=n=>{const a=Math.abs(n);return (n<0?"−":"+")+(a>=1e6?(a/1e6).toFixed(2)+"M":a>=1e3?Math.round(a/1e3)+"k":a)};
 let gw=Number((location.hash.match(/gw=(\d+)/)||[])[1])||null, data=null;
-let TAB=(location.hash.match(/tab=(\w+)/)||[])[1]||"pitch";
-const setHash=()=>history.replaceState(null,"",TAB==="history"?"#tab=history":`#gw=${gw}${TAB!=="pitch"?"&tab="+TAB:""}`);
+const HOMETAB=PAGE==="plan"?"suggest":"pitch";
+let TAB=(location.hash.match(/tab=(\w+)/)||[])[1]||HOMETAB;
+const setHash=()=>history.replaceState(null,"",TAB==="history"?"#tab=history":`#gw=${gw}${TAB!==HOMETAB?"&tab="+TAB:""}`);
 const sgn=v=>(v>=0?"+":"")+v;
 function showTab(t){
   if(t==="final")t="suggest";
+  if(t!=="suggest"&&t!=="history")t="pitch";
   const proj=data&&data.mode==="projected";
   if(PAGE==="team"||(t!=="history"&&!proj))t="pitch";
   TAB=t;$("tabs").style.display=PAGE==="team"?"none":"";
   const hist=t==="history";
-  ["stripw","legend","gwbar","score"].forEach(i=>$(i).style.display=hist||(i==="legend"&&PAGE==="plan")?"none":"");
+  ["stripw","legend","gwbar","score","made"].forEach(i=>$(i).style.display=hist||(i==="legend"&&PAGE==="plan")||(i==="score"&&t==="suggest")?"none":"");
   $("pane-hist").hidden=!hist;
   $("pane-pitch").hidden=t!=="pitch";$("pane-suggest").hidden=t!=="suggest";
   if(hist){setHash();loadHistory();return}
   document.querySelectorAll("#tabs .tab").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));setHash();
   if(proj){render()}renderScore();
-  if(t==="suggest")renderSuggestTab()}
+  if(t==="suggest")TX.render()}
 let BASE=null,SC=null,LIVEPTS=null,TH=null;
 /* ---------- transfer history (its own tab on the Transfers page) ---------- */
 const hs=n=>(n>0?"+":"")+n;
@@ -238,7 +263,8 @@ function listHTML(d){
   return `<h3>Starting XI</h3>${d.xi.map(p=>row(p,false)).join("")}<h3>Substitutes</h3>${d.bench.map(p=>row(p,true)).join("")}`;
 }
 function open(id){
-  FPL.openPlayer(id,{data,extra:PVCUR&&TAB==="suggest"?[...PVCUR.xi,...PVCUR.bench]:[],onOut:o=>TAB==="suggest"?poolFor(o):picker(o)})}
+  const owned=data&&[...data.xi,...data.bench].some(p=>p.id===id);
+  FPL.openPlayer(id,{data,team:TEAM,onOut:owned&&data.mode==="projected"?o=>{showTab("suggest");TX.sell(o)}:null})}
 
 function render(){
   const d=data,mode=d.mode;
@@ -259,22 +285,8 @@ function render(){
   $("stats").innerHTML=statsHTML(V);
   $("pitchwrap").innerHTML=(mode==="projected"?`<div class="ctl" style="margin:0 0 8px"><span class="sp"></span>${FPL.lensSelect()}</div>`:"")+FPL.pitch(V.xi,V.bench,mode==="projected"?"projected":"points",{after:p=>pfl(p.price_flag)});
   $("plist").innerHTML=listHTML(V);
-  renderPlan();loadGwTransfers();
+  loadGwTransfers();
 }
-function renderPlan(){
-  const d=data,pl=d.plan;
-  if(d.mode!=="projected"||!pl){$("plan").style.display="none";return}
-  $("plan").style.display="";
-  const here=d.chip;
-  const chipBtns=Object.keys(CHIPS).map(c=>{const on=here===c,ok=on||pl.chips_avail.includes(c);
-    return `<button class="btn sm ${on?"pri":""}" data-chip="${c}" ${ok?"":"disabled"} title="${ok?CHIPINFO[c]:"Not available this half / already planned"}" style="${ok?"":"opacity:.4"}">${CHIPS[c]}</button>`}).join(" ");
-  $("plan").innerHTML=`<div style="margin:0 0 6px"><span class="mut">Chip in GW${d.gw}:</span> ${chipBtns}</div>${here?`<div class="take" style="margin:6px 0"><b>${esc(CHIPS[here]||here)}</b>: ${esc(CHIPINFO[here]||"")} ${here==="wildcard"||here==="freehit"||here==="bboost"||here==="3xc"?"The first set of chips expires at the GW19 deadline.":""}</div>`:""}
-  ${pl.chips.length?`<table>${pl.chips.map(c=>`<tr><td>GW${c.gw}</td><td><b>${esc(c.label)}</b></td><td class="num"><button class="btn sm" data-rmchip="${c.gw}" aria-label="Remove chip">✕</button></td></tr>`).join("")}</table>`:""}
-  ${P.transfers.length?`<table style="margin-top:6px">${P.transfers.map((t,i)=>{const m=pl.transfers.find(x=>x.gw===t.gw&&x.out===t.out&&x.in===t.in)||{};
-    return `<tr><td>GW${t.gw}</td><td>${esc(m.out_name||"#"+t.out)} → <b>${esc(m.in_name||"#"+t.in)}</b></td><td class="num"><button class="btn sm" data-rm="${i}" aria-label="Remove transfer">✕</button></td></tr>`}).join("")}</table>
-  <p style="margin:8px 0 0"><button class="btn sm" id="reset">Reset plan</button></p>`:`<p class="mut" style="margin:6px 0 0">No transfers planned yet. Pick an option below, or tap a player on the pitch.</p>`}`;
-}
-
 async function post(url,body){
   const r=await fetch(url+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);return j}
@@ -312,43 +324,16 @@ function rankCard(){
   <div class="obh">Armband options <span style="text-transform:none">· bar = ownership</span></div>${caps.map(x=>obar(x.name,Number(x.ownership),null,`${x.ownership}% · ${x.xp} xP${x.haul!=null?` · ${Math.round(x.haul*100)}% haul`:""}`)).join("")||none}
   <div class="obh">Template players you don't own</div>${r.template_holes.slice(0,4).map(x=>own(x)).join("")||none}
   <div class="obh">Low-owned upside</div>${r.differentials.slice(0,4).map(x=>own(x,"g")).join("")||none}</div>`}
-let SEL=null,SELKEY=null,CURKEY=null,PT="sug",PV={},POOL=null,PVCUR=null;
-const refreshInsights=()=>{if(TAB==="suggest"&&$("panel")&&PT==="ins")renderPanel()};
+const refreshInsights=()=>TX.refresh();
 const money=v=>"£"+Number(v).toFixed(1)+"m";
 function optCard(s){
   const net=s.pts_score!=null?s.pts_score:s.score;
-  return `<div class="card opt ${s.id===SEL?"sel":""}" data-opt="${s.id}"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start">
+  return `<div class="card opt"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start">
     <div><b>${s.rank}. ${esc(s.label)}</b> ${s.rank===1?'<span class="tag good">Recommended</span>':""}${s.chip?`<span class="tag chip">${esc(CHIPS[s.chip])}</span>`:""}${s.hit?`<span class="tag" style="background:#7a2a3a;color:#fff">−${s.hit} hit</span>`:""}${s.top10k?`<span class="tag t10 ${s.top10k.tag.startsWith("With")?"w":s.top10k.tag.startsWith("Against")?"a":""}" title="Average top-10k ownership of the players you bring in minus the ones you sell: ${s.top10k.hold>=0?"+":""}${s.top10k.hold} points">${esc(s.top10k.tag)}</span>`:""}</div>
     <div style="text-align:right;white-space:nowrap">${s.rank_gain!=null?`<div class="${s.rank_gain>=0?"pos":"neg"}" style="font-size:17px;font-weight:700">${kfmt(s.rank_gain)} places</div>`:`<div class="${net>=0?"pos":"neg"}" style="font-size:17px;font-weight:700">${sgn(net)} pts</div>`}</div></div>
     ${s.moves.length?s.moves.map(m=>`<div class="optmv"><span class="who">${FPL.av(m.out,"s")}<span>${esc(m.out_name)}</span></span><span class="arr">→</span><span class="who">${FPL.av(m.in,"s")}<b>${esc(m.in_name)}</b></span><span class="mut">${money(m.price)}</span></div>${m.in_top!=null?`<div class="t10l">Top 10k hold ${esc(m.in_name)} ${m.in_top}%${fl1(m.in_flow)} · ${esc(m.out_name)} ${m.out_top}%${fl1(m.out_flow)}</div>`:""}`).join(""):`<div class="mut" style="font-size:13px">${esc(s.why)}</div>`}
-    <div class="mut" style="font-size:12px;margin-top:4px">${s.wait_cost!=null?`${sgn(s.gain)} pts now − ${s.wait_cost} for using the chip now rather than at its best time = ${sgn(net)} net`:`${sgn(net)} pts net`}${s.rel_sd!=null?` · risk ±${s.rel_sd}`:""}</div><div class="mut" id="mc-${s.id}" style="font-size:12px;min-height:16px"></div></div>`}
+    <div class="mut" style="font-size:12px;margin-top:4px">${s.wait_cost!=null?`${sgn(s.gain)} pts now − ${s.wait_cost} for using the chip now rather than at its best time = ${sgn(net)} net`:`${sgn(net)} pts net`}${s.rel_sd!=null?` · risk ±${s.rel_sd}`:""}</div><div class="mut" id="mc-${s.id}" style="font-size:12px;min-height:16px"></div>${s.moves.length||s.chip?`<button class="btn sm pri" data-use="${s.id}">Use this</button>`:""}</div>`}
 const fl1=v=>v?` <b class="${v>0?"pos":"neg"}">${v>0?"▲":"▼"}${Math.abs(v)}</b>`:"";
-function poolHTML(){
-  if(!POOL)return `<div class="card"><b>Find a player</b><p class="mut" style="margin:6px 0 0">Tap a player on the pitch, choose <b>Transfer out</b>, and the best affordable replacements for that slot appear here, ranked by projected points.</p></div>`;
-  if(POOL.loading)return `<div class="card"><span class="spin"></span> Finding replacements…</div>`;
-  const c=POOL.c;if(!c)return `<div class="card err">${esc(POOL.err||"Not available.")}</div>`;
-  return `<div class="card"><div class="ctl" style="margin:0 0 6px"><b>Replace ${esc(c.out.name)}</b><span class="sp"></span><button class="btn sm" id="poolx">✕ Close</button></div>
-  <p class="mut" style="margin:0 0 8px">Budget ${money(c.budget)} · sells for ${money(c.out.sell)} · ${esc(c.out.name)} projects ${c.out.xp_5} over GW${c.window[0]}–${c.window[1]}</p>
-  <input id="pq" type="search" placeholder="Search name or club" value="${esc(POOL.q||"")}" autocomplete="off" style="margin-bottom:6px">
-  <div class="list">${c.candidates.map(x=>{const dd=x.xp_5-c.out.xp_5;return `<button class="cand" data-in="${x.id}"><span class="who">${FPL.av(x.id,"s")}<span><b>${esc(x.name)}</b>${pfl(x.price_flag)} <span class="mut">${esc(x.team)}</span></span></span><span>${money(x.price)}</span><b class="${dd>=0?"pos":"neg"}">${dd>=0?"+":""}${dd.toFixed(1)}</b>
-    <span class="sub mut fxl">${x.fixtures.map(f=>{const[c2,t]=FDR[f[2]]||FDR[3];return `<span style="background:${c2};color:${t};padding:0 5px;margin:0 3px 0 0;font-size:11px">${esc(f[0])} ${f[1]?"H":"A"}</span>`}).join("")} · form ${x.form} · ${esc(x.selected)}%${x.news?` · <span style="color:var(--warn)">${esc(x.news)}</span>`:""}</span></button>`}).join("")||'<p class="mut">No affordable replacements.</p>'}</div></div>`}
-async function poolFor(out,q=""){
-  pctx={out};PT="pool";POOL={loading:1,q};renderPanel();
-  try{const c=await post("/api/candidates",{gw:data.gw,transfers:P.transfers,chips:P.chips,out,q});POOL={c,q,out}}
-  catch(e){POOL={err:e.message,q}}
-  renderPanel();
-  const inp=$("pq");if(inp){inp.focus();inp.setSelectionRange(q.length,q.length);let t;inp.oninput=()=>{clearTimeout(t);t=setTimeout(()=>poolFor(out,inp.value),250)}}}
-function renderPanel(){
-  const el=$("panel"),d=SUG[CURKEY];if(!el||!d)return;
-  document.querySelectorAll("#ptabs button").forEach(b=>b.classList.toggle("on",b.dataset.ptab===PT));
-  if(PT==="pool"){el.innerHTML=poolHTML();return}
-  if(PT==="ins"){el.innerHTML=`<div class="stack">${rankCard()}${tierCard()}<div class="card"><div class="ctl" style="margin:0 0 8px"><b>Upcoming fixtures · your clubs</b><span class="sp"></span><a class="mut" href="/strategy" style="color:var(--acc)">Full grid & chip timing →</a></div>${TK?FPL.ticker(TK,{mine:true}):'<p class="mut">Fixtures unavailable.</p>'}</div></div>`;return}
-  el.innerHTML=`<div class="stack"><div class="ctl" style="margin:0"><div class="seg" id="risk">${Object.keys(MODES).map(m=>`<button data-risk="${m}" class="${m===RISK?"on":""}" title="${esc(MODES[m][1])}">${MODES[m][0]}</button>`).join("")}</div><span class="sp"></span>${FPL.recalcBtn()}</div>
-    <p class="mut" style="margin:0;font-size:13px">${esc(MODES[RISK][1])}${d.risk_reference&&d.risk_reference.weight?` (template blended with what the top ${d.risk_reference.tier.toLocaleString()} hold, weight ${Math.round(d.risk_reference.weight*100)}%)`:""}. Ranked by expected overall rank over the next ${d.horizon[1]-d.horizon[0]+1} GWs${d.rank_model?` (one point ≈ ${d.rank_model.ranks_per_point.toLocaleString()} places)`:""}. Tap an option to preview the team.</p>
-    ${d.crowd?`<p class="mut" style="margin:0;font-size:12px">Projections lean slightly toward players the top 10k are buying this week (${Math.round(d.crowd.trust*100)}% trust, ${Math.round(d.crowd.shrink*100)}% of the measured effect).</p>`:""}
-    ${d.chip_mode?chipBanner(d):""}
-    ${d.strategies.slice(0,5).map(optCard).join("")}</div>`;
-  fillOdds()}
 const CHIPHOW={wildcard:"Options are full squad rebuilds judged over the next 8 GWs. There are no hits and the new squad stays.",
  freehit:"Options are one-week squads: no hits, and your squad comes back next week. Judged on this gameweek only.",
  bboost:"All 15 players score this gameweek, so options value your bench. Transfers beyond your free ones still cost −4.",
@@ -358,81 +343,24 @@ function eliteLine(d,c){const e=d.elite_chips,x=e&&e.chips&&e.chips[c];if(!x)ret
   return `<br><span class="mut">Top 10k: ${Math.round(x.share*100)}% of ${e.n} sampled managers used it in GW${e.gws[0]}–${e.gws[1]}${top?`, most in ${top}`:""}.</span>`}
 function chipBanner(d){const c=d.chip_mode,w=d.chips.find(x=>x.chip===c),later=w&&w.best_gw&&w.best_gw!==d.gw;
   return `<div class="take"><b>${esc(CHIPS[c])} in GW${d.gw}</b>: ${esc(CHIPHOW[c])}${eliteLine(d,c)}<br><span class="mut">Places compare with not using the chip${later?`; GW${w.best_gw} looks better for it (+${(w.best_value||0).toFixed(1)} pts)`:""}, so a negative number means waiting pays more.</span></div>`}
-function fillOdds(){const m=MC[data.gw+"|"+RISK];if(!m||m==="loading")return;
-  for(const o of m.options){const el=$("mc-"+o.id);if(!el||o.id==="roll")continue;
-    el.innerHTML=`${Math.round(o.p_beat_roll*100)}% beats rolling · typical range ${kfmt(o.gain_p10)} to ${kfmt(o.gain_p90)}`;el.title="From 4,000 simulated futures over the next 5 gameweeks: the middle 80% of outcomes, in places versus rolling the transfer."}}
-async function previewFor(s){
-  if(!s||(!s.moves.length&&!s.chip))return null;
-  const k=data.gw+"|"+JSON.stringify(P)+"|"+s.id;
-  if(!PV[k])PV[k]=post("/api/pitch",{gw:data.gw,transfers:P.transfers.filter(t=>t.gw!==data.gw).concat(s.apply.transfers),chips:P.chips.filter(c=>c.gw!==data.gw).concat(s.apply.chips)}).catch(()=>null);
-  return PV[k]}
-async function renderPreview(){
-  const d=SUG[CURKEY];if(!d||TAB!=="suggest"||!$("pvpitch"))return;
-  const s=d.strategies.find(x=>x.id===SEL)||null,key=CURKEY+"|"+SEL;
-  const net=s?(s.pts_score!=null?s.pts_score:s.score):0,sm=data.summary||{};
-  const li=(k,v,c)=>`<div class="li ${c||""}"><small>${k}</small><b>${v}</b></div>`;
-  $("ledger").innerHTML=li("Budget",money(s&&s.bank_after!=null?s.bank_after:sm.bank||0),"g")+li("Free transfers",s?s.ft_after:(sm.free_transfers??"–"))+li("Hit",s&&s.hit?`−${s.hit} pts`:"0 pts",s&&s.hit?"r":"")+li("Net points",s?sgn(Math.round(net*10)/10):"–",s&&net>0?"g":"")+li("Places",s&&s.rank_gain!=null?kfmt(s.rank_gain):"–",s&&s.rank_gain>0?"g":"");
-  const pit=$("pvpitch");pit.classList.add("pvbusy");
-  const V0=await previewFor(s);if(key!==CURKEY+"|"+SEL)return;
-  const V=V0||data,ins=new Set(s?s.moves.map(m=>m.in):[]),mark=a=>a.map(p=>({...p,new:ins.has(p.id)}));
-  PVCUR=V;pit.classList.remove("pvbusy");
-  $("pvbar").innerHTML=`<div class="ctl" style="margin:0 0 8px"><b>${s?"Preview · "+esc(s.label):"Your team"}</b><span class="sp"></span>${FPL.lensSelect()}</div>`;
-  pit.innerHTML=FPL.pitch(mark(V.xi),mark(V.bench),"projected",{after:p=>pfl(p.price_flag)});
-  $("pvouts").innerHTML=s&&s.moves.length?`<div class="outs"><span class="mut">Out:</span>${s.moves.map(m=>`<span class="o">${esc(m.out_name)}</span>`).join("")}<span class="mut" style="margin-left:6px">In: shown with a green name bar</span></div>`:"";
-  const can=s&&(s.moves.length||s.chip);
-  $("actbar").innerHTML=`${can?`<button class="btn pri" data-applystrat="${s.id}">Apply this plan</button>`:`<span class="mut">Choose an option to preview it.</span>`}${hasPlan()?'<button class="btn" id="reset">Reset plan</button>':""}<span class="sp" style="flex:1"></span>${V.summary&&V.summary.xpoints!=null?`<span class="mut">GW${V.gw} projects <b style="color:var(--fg)">${V.summary.xpoints}</b> pts</span>`:""}`}
-async function renderSuggestTab(){
-  const el=$("sugtab");
-  if(!data||data.mode!=="projected"){el.innerHTML="";return}
-  const key=data.gw+"|"+JSON.stringify(P)+"|"+RISK;
-  loadTier();
-  if(!RK||RK.gw!==data.gw){RK={gw:data.gw,loading:1};fetch(`/api/rank?gw=${data.gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:"")).then(r=>r.ok?r.json():null).then(j=>{RK={gw:data.gw,d:j};refreshInsights()}).catch(()=>{RK={gw:data.gw,d:null}})}
-  if(!SUG[key]){el.innerHTML=`<div class="card" aria-busy="true"><div class="loadhead"><span class="spin"></span><div style="flex:1"><b>Working out the best options for GW${data.gw}</b><div class="cycle"><span>Projecting points for every player…</span><span>Testing transfer combinations against your squad…</span><span>Ranking options by places gained…</span></div></div></div>${[0,1,2].map(i=>`<div class="skopt"><div><span class="sk" style="width:${[55,48,62][i]}%"></span><span class="sk" style="width:${[78,70,66][i]}%"></span></div><div><span class="sk" style="height:20px"></span></div></div>`).join("")}</div>`;
-    try{SUG[key]=await post("/api/strategies",{gw:data.gw,transfers:P.transfers,chips:P.chips,horizon:5,risk:RISK})}
-    catch(e){if(key.split("|")[0]==data.gw)el.innerHTML=`<div class="card err">${esc(e.message)}</div>`;return}}
-  if(key!==data.gw+"|"+JSON.stringify(P)+"|"+RISK||TAB!=="suggest")return;
-  const d=SUG[key];
-  if(!TK||TK.start!==data.gw){try{const r=await fetch(`/api/ticker?start=${data.gw}&n=5`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:""));TK=r.ok?await r.json():null}catch(e){TK=null}}
-  if(SELKEY!==key){SELKEY=key;SEL=d.strategies[0]?d.strategies[0].id:null}
-  CURKEY=key;
-  el.innerHTML=`<div class="tx"><div><div class="ledger" id="ledger"></div><div class="card" style="padding:10px"><div id="pvbar"></div><div id="pvpitch"></div><div id="pvouts"></div></div><div class="actbar" id="actbar"></div></div>
-    <div><div class="ptabs" id="ptabs"><button data-ptab="sug">Suggested</button><button data-ptab="pool">Players</button><button data-ptab="ins">Insights</button></div><div id="panel"></div></div></div>`;
-  el._d=d;
-  renderPanel();renderPreview();
-  simulate(key);
+/* ---------- transfers already confirmed on FPL (FPL publishes them only after the deadline) ---------- */
+async function loadMade(){
+  const el=$("made");
+  if(PAGE!=="plan"||!data||data.mode!=="projected"||data.gw!==data.current_gw+1){el.innerHTML="";return}
+  const r=await fetch("/api/made"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:"")).then(r=>r.ok?r.json():null).catch(()=>null);
+  if(!r||!data||data.gw!==r.gw){el.innerHTML="";return}
+  el.innerHTML=r.moves.length?`<div class="card" style="padding:10px 14px;margin-bottom:12px;font-size:13px">✓ <b>Made on FPL for GW${r.gw}:</b> ${r.moves.map(m=>`${esc(m.out_name)} → ${esc(m.in_name)}`).join(", ")} <button class="btn sm" id="made-clear">Undo</button></div>`:"";
 }
-let MC={};
-async function simulate(key){
-  if(P.transfers.length||P.chips.length)return;            // odds are computed from your current squad, not a plan in progress
-  const mk=data.gw+"|"+RISK;
-  document.querySelectorAll('[id^="mc-"]').forEach(el=>{if(!MC[mk]||MC[mk]==="loading")el.innerHTML='<span class="mcload"><span class="spin"></span>Simulating outcomes…</span>'});
-  if(!MC[mk]){MC[mk]="loading";
-    try{const r=await fetch(`/api/montecarlo?gw=${data.gw}&horizon=5&risk=${RISK}&top=6`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:""));MC[mk]=r.ok?await r.json():null}catch(e){MC[mk]=null}}
-  if(!MC[mk])document.querySelectorAll('[id^="mc-"]').forEach(el=>el.innerHTML="");
-  if(MC[mk]==="loading"||!MC[mk]||key!==data.gw+"|"+JSON.stringify(P)+"|"+RISK)return;
-  fillOdds()
-}
-let pctx=null;
-async function picker(out,q=""){
-  pctx={out};
+async function markMade(body){
   try{
-    const c=await post("/api/candidates",{gw:data.gw,transfers:P.transfers,chips:P.chips,out,q});
-    $("pdlg").innerHTML=FPL.modalHTML(`Replace ${esc(c.out.name)} <span class="mut" style="font-weight:400">GW${data.gw}</span>`,`
-    <p class="mut" style="margin:0 0 8px">Budget £${c.budget.toFixed(1)}m · sells for £${c.out.sell.toFixed(1)}m · ${esc(c.out.name)} projects ${c.out.xp_5} over GW${c.window[0]}–${c.window[1]}</p>
-    <input id="pq" type="search" placeholder="Search name or club" value="${esc(q)}" autocomplete="off">
-    <div class="list">${c.candidates.map(x=>{const d=x.xp_5-c.out.xp_5;return `<button class="cand" data-in="${x.id}"><span class="who">${FPL.av(x.id,"s")}<span><b>${esc(x.name)}</b>${pfl(x.price_flag)} <span class="mut">${esc(x.team)}</span></span></span><span>£${x.price.toFixed(1)}m</span><b class="${d>=0?"pos":"neg"}">${d>=0?"+":""}${d.toFixed(1)}</b>
-      <span class="sub mut fxl">${x.fixtures.map(f=>{const[c2,t]=FDR[f[2]]||FDR[3];return `<span style="background:${c2};color:${t};padding:0 5px;margin:0 3px 0 0;font-size:11px">${esc(f[0])} ${f[1]?"H":"A"}</span>`}).join("")} · form ${x.form} · ${esc(x.selected)}%${x.news?` · <span style="color:var(--warn)">${esc(x.news)}</span>`:""}</span></button>`}).join("")||'<p class="mut">No affordable replacements.</p>'}</div>`);
-    if(!$("pdlg").open)$("pdlg").showModal();
-    const inp=$("pq");inp.focus();inp.setSelectionRange(q.length,q.length);
-    let t;inp.oninput=()=>{clearTimeout(t);t=setTimeout(()=>picker(out,inp.value),250)};
-  }catch(e){alert(e.message)}
+    await post("/api/made",body);
+    if(!body.clear){P.transfers=P.transfers.filter(t=>t.gw!==body.gw);savePlan()}
+    TR={};await load(data.gw)
+  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
 }
-function takePick(){
-  let pk;try{pk=JSON.parse(localStorage.getItem("fpl-pick")||"null")}catch(e){}if(!pk||!data||data.mode!=="projected")return;
-  localStorage.removeItem("fpl-pick");
-  const cur=[...(BASE||data).xi,...(BASE||data).bench].filter(p=>p.pos===pk.pos);
-  $("pdlg").innerHTML=FPL.modalHTML(`Replace who with ${esc(pk.name)}?`,`<p class="mut" style="margin:0 0 8px">Pick the ${pk.pos} to sell for GW${data.gw}.</p><div class="list">${cur.map(p=>`<button class="cand" data-swap="${p.id}"><span class="who">${FPL.av(p.id,"s")}<b>${esc(p.name)}</b></span><span>${p.sell!=null?"£"+p.sell.toFixed(1)+"m":""}</span><span class="mut">${p.xp!=null?p.xp.toFixed(1)+" xP":""}</span></button>`).join("")}</div>`);
-  $("pdlg").dataset.inId=pk.id;$("pdlg").showModal()}
+document.addEventListener("click",e=>{
+  if(e.target.closest("#made-clear"))return markMade({clear:true});
+});
 async function load(g){
   $("err").innerHTML="";document.body.style.cursor="progress";
   try{
@@ -444,43 +372,38 @@ async function load(g){
     gw=data.gw;BASE=null;
     if(data.mode==="projected"&&(P.transfers.some(t=>t.gw===gw)||P.chips.some(c=>c.gw===gw)))
       BASE=await post("/api/pitch",{gw,transfers:P.transfers.filter(t=>t.gw!==gw),chips:P.chips.filter(c=>c.gw!==gw)}).catch(()=>null);
-    render();showTab(TAB);loadScore();takePick();
-  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}${hasPlan()?' <button class="btn sm" id="reset">Reset plan</button>':""}</div>`}
+    showTab(TAB);if(data.mode!=="projected")render();loadScore();loadMade();
+    return true;
+  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}${hasPlan()?' <button class="btn sm" id="reset">Reset plan</button>':""}</div>`;return false}
   finally{document.body.style.cursor=""}
 }
 $("sl").onclick=()=>$("strip").scrollBy({left:-300,behavior:"smooth"});$("sr").onclick=()=>$("strip").scrollBy({left:300,behavior:"smooth"});
 $("now").onclick=()=>load(PAGE==="plan"?data.current_gw+1:data.current_gw);$("prev").onclick=()=>load(gw-1);$("next").onclick=()=>load(gw+1);
 $("strip").onclick=e=>{const b=e.target.closest(".gwb");if(b)load(Number(b.dataset.gw))};
 document.addEventListener("click",e=>{
-  const tb2=e.target.closest("#tiers button");if(tb2){TIER=Number(tb2.dataset.tier);localStorage.setItem("fpl-tier",TIER);return renderPanel()}
-  const rk=e.target.closest("#risk button");if(rk){RISK=rk.dataset.risk;localStorage.setItem("fpl-risk",RISK);return renderSuggestTab()}
+  const tb2=e.target.closest("#tiers button");if(tb2){TIER=Number(tb2.dataset.tier);localStorage.setItem("fpl-tier",TIER);loadTier();return TX.refresh()}
+  const rk=e.target.closest("#risk button");if(rk){RISK=rk.dataset.risk;localStorage.setItem("fpl-risk",RISK);return TX.render()}
   const tb=e.target.closest("#tabs .tab");if(tb)return showTab(tb.dataset.tab);
   const go=e.target.closest("[data-tab-go]");if(go){e.preventDefault();return showTab(go.dataset.tabGo)}
-  const op=e.target.closest("[data-opt]");if(op&&!e.target.closest("button,a")){SEL=op.dataset.opt;document.querySelectorAll(".opt").forEach(c=>c.classList.toggle("sel",c.dataset.opt===SEL));return renderPreview()}
-  const pt=e.target.closest("#ptabs button");if(pt){PT=pt.dataset.ptab;return renderPanel()}
-  if(e.target.closest("#poolx")){POOL=null;PT="sug";return renderPanel()}
-  const as=e.target.closest("[data-applystrat]");if(as){const st=$("sugtab")._d.strategies.find(x=>x.id===as.dataset.applystrat);
-    P.transfers=P.transfers.filter(x=>x.gw!==data.gw);P.chips=P.chips.filter(x=>x.gw!==data.gw);
-    P.transfers.push(...st.apply.transfers);P.chips.push(...st.apply.chips);savePlan();TAB="suggest";PT="sug";return load(data.gw)}
   const b=e.target.closest(".pc,.pr");if(b&&b.dataset.id)return open(Number(b.dataset.id));
-  const t=e.target.closest("#tout");if(t){$("dlg").close();return TAB==="suggest"?poolFor(Number(t.dataset.id)):picker(Number(t.dataset.id))}
-  const sw=e.target.closest("[data-swap]");if(sw){P.transfers.push({gw:data.gw,out:Number(sw.dataset.swap),in:Number($("pdlg").dataset.inId)});savePlan();$("pdlg").close();return load(data.gw)}
-  const c=e.target.closest(".cand");if(c&&pctx){P.transfers.push({gw:data.gw,out:pctx.out,in:Number(c.dataset.in)});savePlan();$("pdlg").close();return load(data.gw)}
-  const rm=e.target.closest("[data-rm]");if(rm){P.transfers.splice(Number(rm.dataset.rm),1);savePlan();return load(data.gw)}
+  const rm=e.target.closest("[data-rm]");if(rm){P.transfers.splice(Number(rm.dataset.rm),1);savePlan();TX.reset();return load(data.gw)}
   const rc=e.target.closest("[data-rmchip]");if(rc){P.chips=P.chips.filter(x=>x.gw!==Number(rc.dataset.rmchip));savePlan();return load(data.gw)}
   const cb=e.target.closest("[data-chip]");if(cb&&!cb.disabled){const c=cb.dataset.chip,had=P.chips.find(x=>x.gw===data.gw&&x.chip===c);
     P.chips=P.chips.filter(x=>x.gw!==data.gw);if(!had)P.chips.push({gw:data.gw,chip:c});savePlan();return load(data.gw)}
   const th=e.target.closest(".tk th[data-gw]");if(th)return load(Number(th.dataset.gw));
-  if(e.target.closest("#reset")){P={transfers:[],chips:[]};savePlan();load(gw)}
+  if(e.target.closest("#reset")){P={transfers:[],chips:[]};savePlan();TX.reset();load(gw)}
 });
-document.addEventListener("change",e=>{const l=e.target.closest(".lensel");if(l){FPL.setLens(l.value);if(data){render();if(TAB==="suggest")renderPreview()}}});
+document.addEventListener("change",e=>{const l=e.target.closest(".lensel");if(l){FPL.setLens(l.value);if(data)render()}});
 document.addEventListener("keydown",e=>{if($("dlg").open||$("pdlg").open||/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;if(TAB==="history"||!data)return;if(e.key==="ArrowLeft"&&!$("prev").disabled)load(gw-1);if(e.key==="ArrowRight"&&!$("next").disabled)load(gw+1)});
-addEventListener("hashchange",()=>{const g=Number((location.hash.match(/gw=(\d+)/)||[])[1])||gw,t=(location.hash.match(/tab=(\w+)/)||[])[1]||"pitch";
+addEventListener("hashchange",()=>{const g=Number((location.hash.match(/gw=(\d+)/)||[])[1])||gw,t=(location.hash.match(/tab=(\w+)/)||[])[1]||HOMETAB;
   if(t!==TAB)showTab(t);if(g!==gw)load(g)});
 setInterval(async()=>{          // current GW: keep points fresh without a reload
   if(document.hidden||!data||data.mode!=="live"||data.gw!==gw||$("dlg").open||$("pdlg").open)return;
   try{const r=await fetch(`/api/pitch?gw=${gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:""));if(!r.ok)return;const d=await r.json();
     if(d.gw===gw&&d.mode==="live"){data=d;render()}}catch(e){}
 },60000);
-load(gw);
+(async()=>{                     // moves already marked as made (possibly on another device) must not be planned twice
+  if(P.transfers.length){const r=await fetch("/api/made"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:"")).then(r=>r.ok?r.json():null).catch(()=>null);
+    if(r){P.transfers=P.transfers.filter(t=>!(t.gw===r.gw&&r.moves.some(m=>m.out===t.out&&m.in===t.in)));savePlan()}}
+  load(gw)})();
 </script></body></html>

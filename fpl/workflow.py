@@ -13,6 +13,7 @@ import json
 from . import optimiser, planner, recommend, valuation
 from .pitch import POS, best_xi
 from .squad import gw_context, load_squad
+from .squad import stamp as squad_stamp
 
 
 def _xp(players, scores, picks, g, chip=None):
@@ -101,7 +102,7 @@ def plan(conn_data, client, team_id: int, gw: int, transfers: list[dict], chips:
     _cur, nxt = gw_context(boot["events"])
     if not nxt <= gw <= 38:
         raise ValueError(f"gw must be {nxt}-38")
-    key = (team_id, gw, ready_gw, json.dumps([transfers, chips], sort_keys=True), recommend.projections_at())
+    key = (team_id, gw, ready_gw, json.dumps([transfers, chips], sort_keys=True), recommend.projections_at(), squad_stamp())
     if key in _PLAN:
         return _PLAN[key]
     disk = None

@@ -29,7 +29,8 @@ def create_app(conn=None, client=None) -> FastAPI:
     app.state.conn = conn or db.connect()
     app.state.client = client or FPLClient()
     ov = db.get_meta(app.state.conn, "overrides", {}) or {}
-    squadmod.OVERRIDES.update(bank=ov.get("bank"), ft=ov.get("ft"))      # tenths of £m / free transfers
+    squadmod.OVERRIDES.update(bank=ov.get("bank"), ft=ov.get("ft"),      # tenths of £m / free transfers
+                              made=db.get_meta(app.state.conn, "made"))
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     templates.env.globals["meta"] = lambda: media.meta_json(app.state.conn)
     templates.env.globals["v"] = int(time.time())      # cache-buster for static css/js after each deploy/restart
@@ -157,6 +158,44 @@ def create_app(conn=None, client=None) -> FastAPI:
         db.set_meta(app.state.conn, "overrides", {"bank": bank, "ft": ft})
         return {"ok": True}
 
+    def _made(conn_data, client, tid):
+        boot = conn_data[0]
+        names = {e["id"]: e["web_name"] for e in boot["elements"]}
+        nxt = squadmod.gw_context(boot["events"])[1]
+        m = squadmod.OVERRIDES.get("made")
+        moves = m["transfers"] if m and m["team"] == tid and m["gw"] == nxt else []
+        return {"gw": nxt, "moves": [dict(x, out_name=names.get(x["out"]), in_name=names.get(x["in"])) for x in moves]}
+
+    @app.get("/api/made")
+    def api_made(team_id: str | None = None):
+        return pitch_call(_made, team_id)
+
+    @app.post("/api/made")
+    def api_made_set(body: dict = Body(...), team_id: str | None = None):
+        """Record transfers already confirmed on FPL for the coming gameweek ({"gw", "transfers"}), or {"clear": true}."""
+        def go(conn_data, client, tid):
+            from . import planner
+            boot = conn_data[0]
+            nxt = squadmod.gw_context(boot["events"])[1]
+            if body.get("clear"):
+                made = None
+            else:
+                if int(body["gw"]) != nxt:
+                    raise ValueError(f"Only transfers for GW{nxt} can be marked as made")
+                new = [{"out": int(t["out"]), "in": int(t["in"])} for t in body.get("transfers") or []]
+                if not new:
+                    raise ValueError("No transfers to record")
+                # check position, budget and club limit against the squad including anything already recorded
+                planner.simulate(squadmod.load_squad(client, tid, boot), {e["id"]: e for e in boot["elements"]},
+                                 [dict(t, gw=nxt) for t in new], nxt, [])
+                old = squadmod.OVERRIDES.get("made")
+                old = old["transfers"] if old and old["team"] == tid and old["gw"] == nxt else []
+                made = {"team": tid, "gw": nxt, "transfers": old + new}
+            squadmod.OVERRIDES["made"] = made
+            db.set_meta(app.state.conn, "made", made)
+            return _made(conn_data, client, tid)
+        return pitch_call(go, team_id)
+
     @app.post("/api/refresh")
     def api_refresh():
         try:
@@ -267,7 +306,7 @@ def create_app(conn=None, client=None) -> FastAPI:
     @app.get("/api/montecarlo")
     def api_montecarlo(gw: int | None = None, horizon: int = 5, team_id: str | None = None, risk: str = "balanced", top: int = 6):
         import time
-        k = (team_id, gw, horizon, risk, top, recommend.projections_at())
+        k = (team_id, gw, horizon, risk, top, recommend.projections_at(), squadmod.stamp())
         hit = _MC.get(k)
         if hit and time.time() - hit[0] < strategy.TTL:
             return hit[1]

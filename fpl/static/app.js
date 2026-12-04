@@ -265,7 +265,7 @@
       ${!proj&&fx?`<h4 class="pm-s">Upcoming fixtures</h4><div class="pm-fxs">${fxHTML}</div>`:""}
       ${pr?`<h4 class="pm-s">Price</h4><div class="pm-grid"><span>Now</span><b>£${pr.now.toFixed(1)}m</b><span>Since start</span><b class="${pr.since_start>0?"pos":pr.since_start<0?"neg":""}">${pr.since_start>0?"+":""}${pr.since_start.toFixed(1)}</b><span>Bought this GW</span><b>${pr.in.toLocaleString()}</b><span>Sold this GW</span><b>${pr.out.toLocaleString()}</b></div>`:""}
       </div>
-      <div class="pm-f">${out?`<button class="btn pri" id="pm-out">Transfer out for GW${gwn}…</button>`:""}<a class="btn pri" href="/player/${p.id}${ctx.team?`?team_id=${encodeURIComponent(ctx.team)}`:""}">Full profile →</a></div>`;
+      <div class="pm-f">${out?`<button class="btn pri" id="pm-out">Transfer out…</button>`:""}<a class="btn pri" href="/player/${p.id}${ctx.team?`?team_id=${encodeURIComponent(ctx.team)}`:""}">Full profile →</a></div>`;
       if(out)dlg.querySelector("#pm-out").onclick=()=>{dlg.close();ctx.onOut(id)};
       if(proj)fetch(`/api/explain/${p.id}?gw=${gwn}`).then(r=>r.json()).then(e=>{const b=dlg.querySelector("#whybox");if(b)b.innerHTML=`<h4 class="pm-s">Why this projection</h4>`+why(e)}).catch(()=>{const b=dlg.querySelector("#whybox");if(b)b.remove()});
     }).catch(e=>{dlg.querySelector(".mb").innerHTML=`<p class="neg">${esc(e.message)}</p>`});

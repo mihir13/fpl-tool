@@ -18,6 +18,7 @@ import time
 
 from . import chips as chipmod, chipplan, optimiser, planner, prices, rank as rankmod, recommend, rules, tiers, valuation
 from .squad import gw_context, load_squad
+from .squad import stamp as squad_stamp
 
 log = logging.getLogger(__name__)
 FT_VALUE = 1.0          # points of value per free transfer still banked after the deadline
@@ -329,7 +330,7 @@ def build(conn_data, client, team_id, gw=None, transfers=None, chips=None, horiz
     """Cached front for the strategy search: same inputs within TTL seconds reuse the answer.
     Keyed on everything that changes it (team, plan, risk, horizon, data refresh, projection version)."""
     key = (team_id, gw or gw_context(conn_data[0]["events"])[1], json.dumps([transfers or [], chips or []], sort_keys=True), horizon, risk,
-           conn_data[3], recommend.projections_at())
+           conn_data[3], recommend.projections_at(), squad_stamp())
     hit = _CACHE.get(key)
     if hit and not fresh and time.time() - hit[0] < TTL:
         out = copy.deepcopy(hit[1])

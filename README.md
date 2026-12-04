@@ -47,11 +47,23 @@ The top bar is the same on every page and shows a countdown to the next deadline
 |------|-----|----------------|
 | **Home** | `/` | An overview of your team and the next deadline. A checklist marked *To do / Watch / All good* (squad health, transfers, captain, chip, prices) with one button to apply a recommendation. During a live gameweek it shows your running score. |
 | **Team** | `/team` | Your points for the **current or a past gameweek**: the pitch with each player's points, captain and bench, plus the transfers you made that week. Picking a future gameweek takes you to Transfers. |
-| **Transfers** | `/transfers` | Everything about the future. Three tabs: **Lineup** (your projected XI for any upcoming GW), **Transfer planner** (ranked strategies, chip timing, "what if" planning) and **History** (every transfer you have made). |
+| **Transfers** | `/transfers` | Everything about the future. Three tabs: **Transfers** (sell and buy as on FPL, chips, ranked suggestions, insights), **Pick team** (your projected XI for any upcoming GW) and **History** (every transfer you have made). |
 | **Fixtures** | `/strategy` | A fixture-difficulty grid for every club, with your clubs first. |
 | **Players** | `/players` | Every player in a sortable, filterable table. Tabs for **Prices** (likely rises and falls) and **Injuries** (flags and a change log). |
 | **Player profile** | `/player/{id}` | A full page for one player (see below). |
 | **Settings** | gear icon | Override bank or free transfers, refresh data, reset your plan. |
+
+### Making transfers
+
+The Transfers page works the way FPL's does. Your squad is on the pitch and the player market sits beside it (below it on a phone).
+
+1. Tap **✕** to sell a player. An empty slot appears and the list switches to that position.
+2. Tap **+** to buy. You can also tap **+** first and then choose who makes way.
+3. Free transfers, points cost and money in the bank update as you go. A complete, legal set of moves is saved to your plan; **Reset** clears the gameweek.
+
+**Suggestions** and **Insights** sit next to the player list, and **Pick team** shows your best XI and captain.
+
+FPL only publishes a transfer after the gameweek deadline, so the app cannot see one you have just confirmed there. Make the same move in the app and press **I've made this on FPL**; **Undo** reverses it, and after the deadline FPL's own data takes over. This covers normal transfers, not a Wildcard or Free Hit.
 
 ### Player cards and profiles
 

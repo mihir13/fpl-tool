@@ -5,6 +5,8 @@ Free transfers are derived from history (see derive_free_transfers); override ma
 """
 from __future__ import annotations
 
+import json
+
 from dataclasses import dataclass, field
 
 from . import rules
@@ -76,7 +78,31 @@ def sell_price(now_cost: int, buy_cost: int) -> int:
     return now_cost if now_cost <= buy_cost else buy_cost + (now_cost - buy_cost) // 2
 
 
-OVERRIDES: dict = {"bank": None, "ft": None}   # manual bank (tenths) / free transfers; set from Settings, applies app-wide
+# manual bank (tenths) / free transfers from Settings, and transfers already confirmed on FPL for the coming gameweek
+# ("made": {"team", "gw", "transfers": [{"out", "in"}]}); FPL only publishes those after the deadline. Applies app-wide.
+OVERRIDES: dict = {"bank": None, "ft": None, "made": None}
+
+
+def stamp() -> str:
+    """Changes whenever a manual override does: part of every cache key whose answer depends on your squad."""
+    return json.dumps(OVERRIDES, sort_keys=True)
+
+
+def apply_made(picks, bank: int, players: dict, made: dict | None, team_id: int, nxt: int) -> tuple[int, int]:
+    """Apply self-reported transfers to the squad in place. Returns (bank, number applied). Entries for another team or an
+    older gameweek, and moves FPL has since published, are ignored."""
+    if not made or made.get("team") != team_id or made.get("gw") != nxt:
+        return bank, 0
+    n = 0
+    for m in made["transfers"]:
+        p = next((p for p in picks if p.element == m["out"]), None)
+        if p is None or m["in"] not in players or any(q.element == m["in"] for q in picks):
+            continue
+        cost = players[m["in"]]["now_cost"]
+        bank += p.sell_price - cost
+        p.element, p.sell_price, p.is_captain, p.is_vice = m["in"], cost, False, False
+        n += 1
+    return bank, n
 
 
 def load_squad(client, team_id: int, boot: dict, bank_override: int | None = None,
@@ -112,6 +138,9 @@ def load_squad(client, team_id: int, boot: dict, bank_override: int | None = Non
         if el:
             b = buy.get(p.element, el["now_cost"] - el.get("cost_change_start", 0))
             p.sell_price = sell_price(el["now_cost"], b)
+    n_made = 0
+    if use_overrides:
+        bank, n_made = apply_made(picks, bank, players, OVERRIDES.get("made"), team_id, nxt)
 
     derived = derive_free_transfers(hist["current"], hist.get("chips", []))
     ft = derived if ft_override is None else ft_override
@@ -120,8 +149,8 @@ def load_squad(client, team_id: int, boot: dict, bank_override: int | None = Non
         manager=f'{entry.get("player_first_name", "")} {entry.get("player_last_name", "")}'.strip(),
         picks_gw=cur, next_gw=nxt, picks=picks,
         bank=bank if bank_override is None else bank_override,
-        free_transfers=max(ft - (0 if ft_override is not None else len(pending)), 0),
-        pending_transfers=len(pending),
+        free_transfers=max(ft - (0 if ft_override is not None else len(pending) + n_made), 0),
+        pending_transfers=len(pending) + n_made,
         chips_used=hist.get("chips", []),
         bank_source="manual" if bank_override is not None else "history",
         ft_source="manual" if ft_override is not None else "derived",

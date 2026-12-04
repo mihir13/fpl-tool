@@ -554,6 +554,49 @@ def test_odds_to_expected_goals():
     assert list(odds.parse(csv_text, boot)) == [(1, 2)]
 
 
+def test_made_transfers_apply_until_published(world):
+    from fpl import squad as squadmod
+    ingest.run(world["client"], world["conn"])
+    boot = service.load_ingested(world["conn"])[0]
+    players = {e["id"]: e for e in boot["elements"]}
+    base = squadmod.load_squad(world["client"], 1, boot)
+    held = {p.element for p in base.picks}
+    out = base.picks[3]
+    new = next(e for e in boot["elements"] if e["element_type"] == players[out.element]["element_type"] and e["id"] not in held)
+    before = out.sell_price
+    made = {"team": 1, "gw": base.next_gw, "transfers": [{"out": out.element, "in": new["id"]}]}
+    bank, n = squadmod.apply_made(base.picks, base.bank, players, made, 1, base.next_gw)
+    assert n == 1 and bank == base.bank + before - new["now_cost"] and new["id"] in {p.element for p in base.picks}
+    assert squadmod.apply_made(base.picks, bank, players, made, 1, base.next_gw) == (bank, 0)        # not applied twice
+    assert squadmod.apply_made(base.picks, bank, players, made, 2, base.next_gw)[1] == 0             # another team
+    assert squadmod.apply_made(base.picks, bank, players, made, 1, base.next_gw + 1)[1] == 0         # deadline passed
+
+
+def test_made_api_records_and_undoes(world):
+    from fastapi.testclient import TestClient
+    from fpl import squad as squadmod
+    ingest.run(world["client"], world["conn"])
+    boot = service.load_ingested(world["conn"])[0]
+    players = {e["id"]: e for e in boot["elements"]}
+    sq = squadmod.load_squad(world["client"], 1, boot)
+    held = {p.element for p in sq.picks}
+    move = next({"out": p.element, "in": e["id"]} for p in sq.picks for e in boot["elements"]
+                if e["id"] not in held and e["element_type"] == players[p.element]["element_type"]
+                and e["now_cost"] <= p.sell_price + sq.bank
+                and sum(players[q]["team"] == e["team"] for q in held) < 3)
+    try:
+        api = TestClient(create_app(client=world["client"], conn=world["conn"]))
+        r = api.post("/api/made?team_id=1", json={"gw": sq.next_gw, "transfers": [move]})
+        assert r.status_code == 200, r.text
+        assert [(m["out"], m["in"]) for m in r.json()["moves"]] == [(move["out"], move["in"])]
+        assert move["in"] in {p.element for p in squadmod.load_squad(world["client"], 1, boot).picks}
+        assert api.post("/api/made?team_id=1", json={"gw": sq.next_gw, "transfers": [move]}).status_code == 400   # already done
+        assert api.post("/api/made?team_id=1", json={"clear": True}).json()["moves"] == []
+        assert move["out"] in {p.element for p in squadmod.load_squad(world["client"], 1, boot).picks}
+    finally:
+        squadmod.OVERRIDES.update(bank=None, ft=None, made=None)
+
+
 def test_db_is_thread_safe(tmp_path):
     import threading
     conn = db.connect(tmp_path / "t.db")
