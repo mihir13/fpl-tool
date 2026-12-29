@@ -1,12 +1,15 @@
 """Home dashboard: 'what do I do this gameweek?' in one payload."""
 from __future__ import annotations
 
+import logging
 import time
 
-from . import chips as chipmod, live as livemod, recommend, strategy, workflow
+from . import chips as chipmod, decide, live as livemod, recommend, strategy, workflow
 from .pitch import POS, _pflag, team_fixtures
 from .squad import gw_context, load_squad
+from .squad import stamp as squad_stamp
 
+log = logging.getLogger(__name__)
 _CACHE: dict = {}      # strategy search is the slow part (~4 s); reuse it for a few minutes
 CACHE_TTL = 1800
 
@@ -21,7 +24,8 @@ def status(conn_data_boot: dict, conn=None) -> dict:
     return {"current_gw": cur, "next_gw": nxt, "deadline": ev[nxt]["deadline_time"] if nxt in ev else None}
 
 
-def build(conn_data, client, team_id: int, last_ingest=None, light: bool = False) -> dict:
+def build(conn_data, client, team_id: int, last_ingest=None, light: bool = False,
+          lineups: dict | None = None) -> dict:
     boot, fixtures, summaries, ready_gw = conn_data
     cur, nxt = gw_context(boot["events"])
     players = {e["id"]: e for e in boot["elements"]}
@@ -60,11 +64,14 @@ def build(conn_data, client, team_id: int, last_ingest=None, light: bool = False
                            "dir": f["dir"], "eta": f["eta"]})
     alerts.sort(key=lambda a: (not a["severe"], not a["starter"]))
 
+    picked = ((lineups or {}).get(str(nxt)) or {}).get("c")        # captain chosen on Pick Team, if any
+    picked = picked if picked in players and picked in scores else None
+    armband = picked or next((k.element for k in squad.picks if k.is_captain), None)
     caps = []
     for pid, xp in recommend.captain_options(squad, scores, nxt, 3):
         p = players[pid]
         caps.append({"id": pid, "name": p["web_name"], "team": teams[p["team"]]["short_name"], "xp": round(xp, 1),
-                     "fixtures": fx(pid), "current": any(k.element == pid and k.is_captain for k in squad.picks)})
+                     "fixtures": fx(pid), "current": pid == armband})
 
     blanks = [players[k.element]["web_name"] for k in squad.picks[:11] if not tf.get(players[k.element]["team"])]
     doubles = [players[k.element]["web_name"] for k in squad.picks if len(tf.get(players[k.element]["team"], [])) > 1]
@@ -75,7 +82,7 @@ def build(conn_data, client, team_id: int, last_ingest=None, light: bool = False
         rec = wf = steps = None
         steps = {"steps": [], "todo": 0, "headline": ""}
     else:
-        key = (team_id, nxt, squad.free_transfers, squad.bank, tuple(k.element for k in squad.picks))
+        key = (team_id, nxt, squad.free_transfers, squad.bank, tuple(k.element for k in squad.picks), squad_stamp())
         hit = _CACHE.get(key)
         if hit and (recommend.PROJ["hold"] or time.time() - hit[0] < CACHE_TTL):
             strat, wf = hit[1], hit[2]
@@ -92,10 +99,14 @@ def build(conn_data, client, team_id: int, last_ingest=None, light: bool = False
                "chip_notes": [{"label": c["label"], "verdict": c["verdict"], "best_gw": c["best_gw"]}
                               for c in strat["chips"] if c["available"]]}
 
-        cap_pick = next((k for k in squad.picks if k.is_captain), None)
-        cap_xp = scores[cap_pick.element].by_gw.get(nxt, 0) if cap_pick else 0
-        steps = build_steps(strat, alerts, caps, cap_pick and players[cap_pick.element]["web_name"], cap_xp, pflags,
-                            squad.pending_transfers, squad.free_transfers, nxt)
+        cap_xp = scores[armband].by_gw.get(nxt, 0) if armband else 0
+        try:                                                  # the Planner's answer about chips, so the pages agree
+            plan = decide.chip(decide.chip_plan(conn_data, client, team_id, nxt))
+        except Exception:
+            log.exception("chip plan unavailable")
+            plan = None
+        steps = build_steps(strat, alerts, caps, armband and players[armband]["web_name"], cap_xp, pflags,
+                            squad.pending_transfers, squad.free_transfers, nxt, picked=bool(picked), chip_plan=plan)
     live = None
     if cur >= 1 and not events[cur]["finished"]:
         try:
@@ -128,7 +139,15 @@ def _names(items, n=3):
     return ", ".join(names[:n]) + (f" +{len(names) - n} more" if len(names) > n else "")
 
 
-def build_steps(strat, alerts, caps, cap_name, cap_xp, pflags, pending, free_transfers, gw) -> dict:
+def _armband(name: str, nxt: int, picked: bool) -> str:
+    """Where the captain we compare with comes from. FPL keeps this week's changes private until the deadline."""
+    if picked:
+        return f"{name} is your captain on Pick Team."
+    return f"{name} was your GW{nxt - 1} captain; FPL hides any GW{nxt} change until the deadline, so set it on Pick Team if you changed it."
+
+
+def build_steps(strat, alerts, caps, cap_name, cap_xp, pflags, pending, free_transfers, gw, picked: bool = False,
+                chip_plan: dict | None = None) -> dict:
     """The gameweek checklist: each step has a status (todo / watch / ok) and one plain sentence."""
     steps = []
     # 1. squad health
@@ -159,31 +178,42 @@ def build_steps(strat, alerts, caps, cap_name, cap_xp, pflags, pending, free_tra
                       "moves": [{"out": m["out"], "in": m["in"], "out_name": m["out_name"], "in_name": m["in_name"], "price": m["price"]}
                                 for m in move["moves"]]})
     else:
-        steps.append({"id": "transfers", "status": "ok", "title": "Roll your transfer",
-                      "detail": f"No move is worth it this week. You keep {free_transfers} free transfer{'s' if free_transfers != 1 else ''}.",
+        thin = max((x for x in strategies if x.get("thin") and x["net"] > 0), key=lambda x: x["net"], default=None)
+        why = (f"The best hit ({thin['why']}) comes out only {thin['net']:.1f} pts ahead after the −{thin['hit']}: too close to be worth it. "
+               if thin else "")
+        steps.append({"id": "transfers", "status": "ok", "title": "Roll your transfer" if free_transfers else "No more transfers",
+                      "detail": why + (f"No move is worth it this week. You keep {free_transfers} free transfer{'s' if free_transfers != 1 else ''}."
+                                       if free_transfers else "Your next free transfer comes after this deadline." if why
+                                       else "No points hit is worth taking. Your next free transfer comes after this deadline."),
                       "cta": {"label": "Browse options", "href": "/transfers#tab=suggest"}})
     # 3. captain
     best = caps[0] if caps else None
     if best and cap_name and not best["current"] and best["xp"] - cap_xp >= 0.3:
         steps.append({"id": "captain", "status": "todo", "title": f"Captain {best['name']}",
-                      "detail": f"{cap_name} is set now; {best['name']} projects about {best['xp'] - cap_xp:.1f} higher.", "cta": None,
+                      "detail": f"{_armband(cap_name, gw, picked)} {best['name']} projects about {best['xp'] - cap_xp:.1f} higher.",
+                      "cta": {"label": "Pick team", "href": "/pick"},
                       "players": [best["id"]]})
     else:
         steps.append({"id": "captain", "status": "ok", "title": f"Captain {cap_name or '—'} is fine",
-                      "detail": "Your armband is on one of your top options.", "cta": None,
+                      "detail": f"{_armband(cap_name, gw, picked)} That is one of your top options." if cap_name else "No captain found.",
+                      "cta": None if picked else {"label": "Pick team", "href": "/pick"},
                       "players": [c["id"] for c in caps if c["current"]]})
-    # 4. chip
+    # 4. chip: the chip plan (Planner) decides when; without it, the strategy search's own view
     chip_now = ranked_top if ranked_top["kind"] == "chip" else None
-    waits = [c for c in strat["chips"] if c["available"] and str(c["verdict"]).startswith("Wait")]
-    if chip_now:
+    if chip_plan:
+        use = next((x for x in strategies if x.get("chip") == chip_plan["chip"] and x["kind"] == "chip"), None)
+        steps.append({"id": "chip", "status": "todo" if chip_plan["now"] else "ok", "title": chip_plan["title"],
+                      "detail": chip_plan["lines"][0], "cta": {"label": "Chip timing", "href": "/strategy"},
+                      "apply": use["apply"] if use and chip_plan["now"] else None})
+    elif chip_now:
         steps.append({"id": "chip", "status": "todo", "title": f"Play {chip_now['label'].replace(' now', '')}",
                       "detail": chip_now["why"], "cta": {"label": "See why", "href": "/transfers#tab=suggest"}, "apply": chip_now["apply"]})
-    elif waits:
-        w = min(waits, key=lambda c: c["best_gw"])
-        steps.append({"id": "chip", "status": "ok", "title": "No chip this week",
-                      "detail": f"Best timing: {w['label']} in GW{w['best_gw']}.", "cta": {"label": "Chip timing", "href": "/strategy"}})
     else:
-        steps.append({"id": "chip", "status": "ok", "title": "No chip this week", "detail": "Nothing is worth playing now.", "cta": None})
+        waits = [c for c in strat["chips"] if c["available"] and str(c["verdict"]).startswith("Wait")]
+        w = min(waits, key=lambda c: c["best_gw"]) if waits else None
+        steps.append({"id": "chip", "status": "ok", "title": "No chip this week",
+                      "detail": f"Best timing: {w['label']} in GW{w['best_gw']}." if w else "Nothing is worth playing now.",
+                      "cta": {"label": "Chip timing", "href": "/strategy"} if w else None})
     # 5. prices
     falls = [f for f in pflags if f["dir"] == "fall"]
     rises = [f for f in pflags if f["dir"] == "rise"]

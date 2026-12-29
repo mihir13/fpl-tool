@@ -1,14 +1,16 @@
 <link rel="stylesheet" href="/static/app.css?v={{ v }}">
 <script>window.META={{ meta()|safe }};</script>
+{% set pages = [('home','/','Home'),('pick','/pick','Pick Team'),('transfers','/transfers','Transfers'),('strategy','/strategy','Planner'),('team','/team','Points'),('players','/players','Players')] %}
 <div class="topbar">
   <a class="brand" href="/">FPL<i>·</i>Dugout</a>
   <nav>
-    <a href="/"{% if active == 'home' %} class="on"{% endif %}>Home</a>
-    <a href="/team"{% if active == 'team' %} class="on"{% endif %}>Team</a>
-    <a href="/transfers"{% if active == 'transfers' %} class="on"{% endif %}>Transfers</a>
-    <a href="/strategy"{% if active == 'strategy' %} class="on"{% endif %}>Fixtures</a>
-    <a href="/players"{% if active == 'players' %} class="on"{% endif %}>Players</a>
-  </nav>
+    {% for key, href, label in pages %}<a href="{{ href }}"{% if active == key %} class="on" aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}</nav>
   <span class="dl" id="dl"></span>
   <button class="gear" id="gear" aria-label="Settings" title="Settings">⚙</button>
 </div>
+<nav class="tabbar" aria-label="Pages">
+  {% for key, href, label in pages[:4] %}<a href="{{ href }}"{% if active == key %} class="on" aria-current="page"{% endif %}><i aria-hidden="true">{{ ['🏠','👕','🔄','🗓'][loop.index0] }}</i>{{ label }}</a>
+  {% endfor %}<details class="more{% if active in ('team','players') %} on{% endif %}"><summary><i aria-hidden="true">☰</i>More</summary><div>{% for key, href, label in pages[4:] %}<a href="{{ href }}"{% if active == key %} class="on" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</div></details>
+</nav>
+<script>document.body.dataset.page="{{ active }}";</script>

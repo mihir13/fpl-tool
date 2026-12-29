@@ -26,18 +26,21 @@ DEFCON_THRESHOLD = {2: 10, 3: 12, 4: 12}
 @dataclass
 class Params:
     half_life_rates: float = 10.0     # GWs: how fast old matches fade for per-90 rates
-    half_life_minutes: float = 4.0    # GWs: how fast old matches fade for minutes/role
+    half_life_minutes: float = 2.0    # GWs: how fast old matches fade for minutes/role; backtest GW5-16: RMSE 2.712 -> 2.701, better in 10 of 12 weeks
     goal_blend: float = 0.10          # weight on actual goals vs xG in the scoring rate
     n0_player: float = 4.0            # pseudo-90s of last-season rate
     n0_pos: float = 2.0               # pseudo-90s of position-average rate
     team_k: float = 4.0               # pseudo-games shrinking team strength to average
     team_goal_blend: float = 0.4      # weight on goals vs xG for team strength
-    cs_scale: float = 1.0             # multiplier on opponent expected goals for clean-sheet odds
+    cs_scale: float = 0.91            # multiplier on opponent expected goals (clean sheet and goals conceded); calibrated, see MODEL.md
+    pen_xg90: float = 0.05           # extra xG per 90 for the first-choice penalty taker, on top of the penalties already in their rate
     attack_ratio_power: float = 1.0   # how strongly opponent weakness scales attacking returns
     minutes_prior_weight: float = 1.0
     half_life_team: float = 8.0       # GWs: how fast old matches fade for team attack/defence strength
     opp_adjust: bool = True           # rate teams against the quality of opposition they actually faced
     player_opp_power: float = 0.0     # OFF: tested (GW+1, +3, +5 backtests), no gain; scales past goals/xG/assists by opponent ease
+    fpl_rating_weight: float = 0.5    # blend FPL's 1-5 team rating into team strength (0 = results only); backtest GW5-14: RMSE -0.5% (1 wk) to -0.8% (5 wk)
+    fpl_rating_power: float = 1.0     # >1 exaggerates the ratings' spread, <1 flattens it
     market: dict | None = None        # {(home id, away id): (home xG, away xG)} from betting odds (odds.py)
     market_weight: float = 0.0        # 0 = ignore the market, 1 = use only the market for team expected goals
 
@@ -88,6 +91,7 @@ class Context:
     def __init__(self, boot, fixtures, summaries, as_of: int, params: Params):
         self.p, self.as_of = params, as_of
         self.players = {e["id"]: e for e in boot["elements"]}
+        self.teams = boot.get("teams", [])
         self.sc = (boot.get("game_config") or {}).get("scoring") or DEFAULT_SCORING
         fx_by_id = {f["id"]: f for f in fixtures}
         self.rows: dict[int, list[dict]] = {}
@@ -154,6 +158,20 @@ class Context:
                 ma, md = sum(na.values()) / len(na), sum(nd.values()) / len(nd)
                 self.att = {t: v / ma for t, v in na.items()}
                 self.dfn = {t: v / md for t, v in nd.items()}
+        w = self.p.fpl_rating_weight
+        if w > 0:
+            self._blend_fpl_ratings(w)
+
+    def _blend_fpl_ratings(self, w: float):
+        """Pull each team's attack/defence strength towards FPL's published 1-5 overall rating (the one behind its fixture difficulty)."""
+        q = {t["id"]: ((t.get("strength_overall_home") or 0) + (t.get("strength_overall_away") or 0)) / 2 for t in self.teams}
+        if not q or not all(q.values()):
+            return
+        mq, pw = sum(q.values()) / len(q), self.p.fpl_rating_power
+        for i in self.att:
+            if i in q:
+                self.att[i] = (1 - w) * self.att[i] + w * (q[i] / mq) ** pw
+                self.dfn[i] = (1 - w) * self.dfn[i] + w * (mq / q[i]) ** pw       # a stronger team also concedes less
 
     def venue(self, home: bool) -> float:
         return self.home_fac if home else self.away_fac
@@ -212,7 +230,11 @@ class PlayerModel:
         self.p_sub = sum(w for w, r in zip(wm, rows) if 0 < r["minutes"] < 60) / (sw + a)
         played = [r["minutes"] for r in rows if r["minutes"] >= 60]
         self.m60avg = (sum(played) / len(played)) if played else pr["m60avg"]
-        self.exp_min = self.p60 * self.m60avg + self.p_sub * 20
+        # expected minutes: decayed mean of minutes actually played, so a start cut short at 55 counts as 55, not as a 20-minute cameo.
+        # The 60+/sub split only supplies the prior. Backtest GW5-16: points RMSE 2.711 -> 2.706, minutes RMSE unchanged,
+        # over-predicts minutes for regular starters who are sometimes hooked early (62 vs 51 actual).
+        prior_min = self.p60 * self.m60avg + self.p_sub * 20
+        self.exp_min = (sum(w * r["minutes"] for w, r in zip(wm, rows)) + a * prior_min) / (sw + a)
         # --- per-90 rates, decayed, shrunk to last season and position average
         wr = [_w(c.as_of, r["round"], p.half_life_rates) for r in rows]
         n90 = sum(w * r["minutes"] / 90 for w, r in zip(wr, rows))
@@ -243,6 +265,9 @@ class PlayerModel:
         xa = rate(lambda r: float(r.get("expected_assists") or 0), "xa", "expected_assists", adj=True)
         asv = rate(lambda r: float(r.get("assists") or 0), "xa", "assists", adj=True)
         self.g90 = (1 - bl) * xg + bl * gl
+        # past penalties are already inside their xG and goals, so this is deliberately much smaller than a penalty's full worth
+        if el.get("penalties_order") == 1:
+            self.g90 += p.pen_xg90
         self.a90 = (1 - bl) * xa + bl * asv
         self.bonus90 = rate(lambda r: float(r.get("bonus") or 0), "bonus", "bonus")
         self.saves90 = rate(lambda r: float(r.get("saves") or 0), "saves", "saves") if pos == 1 else 0.0

@@ -7,20 +7,6 @@
 <style>
 .layout{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
 @media(max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}.layout .todo-col{order:-1}}
-a.tile{text-decoration:none;color:inherit;display:block}a.tile:hover{filter:brightness(1.15)}
-.tiles{align-items:stretch}.tile{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:8px 12px;gap:1px}.tile .v{font-size:22px;margin-top:0}.tile .k{font-size:11px}
-.tile .ic{position:static;font-size:20px;line-height:1;margin-bottom:2px}
-.tile.amber{border-color:#8a6a00;background:linear-gradient(135deg,rgba(255,196,0,.20),rgba(255,196,0,.03))}.tile.amber .v{color:#ffc400}
-.tile.red{border-color:#a3263f;background:linear-gradient(135deg,rgba(255,92,122,.22),rgba(255,92,122,.03))}.tile.red .v{color:#ff7d92}
-.tile.blue{border-color:#2d5fa8;background:linear-gradient(135deg,rgba(77,153,255,.22),rgba(77,153,255,.03))}.tile.blue .v{color:#6db3ff}
-.tile.green{border-color:#1f7a4a;background:linear-gradient(135deg,rgba(0,255,135,.17),rgba(0,255,135,.02))}.tile.green .v{color:var(--acc)}
-.tile.chips{flex:2;border-color:var(--line)}
-@media(prefers-color-scheme:light){.tile.amber .v{color:#8a6a00}.tile.red .v{color:#c4264a}.tile.blue .v{color:#1a5fb4}}
-.chipset{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;justify-content:center}
-.cb{width:54px;height:54px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:9px;font-weight:700;color:#fff;text-align:center;line-height:1.1;padding:2px}
-.cb i{font-style:normal;font-size:17px}
-.cb.wildcard{background:#7c3aed}.cb.freehit{background:#0891b2}.cb.bboost{background:#ea580c}.cb.c3xc{background:#ca8a04}
-.cb.used{background:transparent;border:1.5px dashed var(--line);color:var(--mut);opacity:.7}.cb.used small{font-weight:500;font-size:9.5px}
 .teamcard{padding:0;overflow:hidden}
 .lh{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:14px 18px;background:linear-gradient(120deg,rgba(0,255,135,.22),rgba(27,42,107,.55) 60%,rgba(27,42,107,.15));border-bottom:1px solid var(--line)}
 .lh .lk{font-size:12px;letter-spacing:1px;font-weight:700;text-transform:uppercase;color:var(--acc)}
@@ -36,7 +22,6 @@ a.tile{text-decoration:none;color:inherit;display:block}a.tile:hover{filter:brig
 .mv{display:grid;grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr) auto;align-items:center;gap:8px;background:var(--card2);border-radius:12px;padding:8px 12px;margin-top:6px}.mv .arr{color:var(--mut);text-align:center}.mv .px{font-size:12px;color:var(--mut)}
 .swap{display:flex;align-items:center;gap:10px;background:var(--card2);border-radius:12px;padding:8px 12px;margin-top:8px}
 .swap .arr{color:var(--mut);font-size:18px}
-.rhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px}.rhead b{font-size:16px;flex:1}
 #dl{display:none}
 .score{display:flex;gap:14px;align-items:center;padding:14px 16px}
 .ring{--p:0;width:78px;height:78px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;background:conic-gradient(var(--c,var(--acc)) calc(var(--p)*1%),var(--line) 0)}
@@ -51,9 +36,9 @@ a.tile{text-decoration:none;color:inherit;display:block}a.tile:hover{filter:brig
 <script src="/static/app.js?v={{ v }}"></script>
 <div class="page">
 <div id="hero"></div>
-<div id="statsbar"></div>
 <div id="err"></div>
 <div class="layout" id="grid"></div>
+<div id="statsbar" style="margin-top:14px"></div>
 </div>
 <script>
 let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
@@ -67,11 +52,12 @@ function applySteps(gw,list){
   P.transfers=(P.transfers||[]).filter(t=>t.gw!==gw);P.chips=(P.chips||[]).filter(c=>c.gw!==gw);
   list.forEach(a=>{P.transfers.push(...a.transfers);P.chips.push(...a.chips)});
   localStorage.setItem("fpl-plan2",JSON.stringify(P));
+  return FPL.state.changed();
 }
 const face=(id,name)=>`<div class="who">${AV(id,"s")}<div><b>${esc(name)}</b></div></div>`;
 function stepCard(s,d){
   if(s.status==="ok")return `<div class="okrow"><span class="mut">✓</span><b>${esc(s.title)}</b><span class="mut">${esc(s.detail||"")}</span></div>`;
-  const act=s.apply?`<button class="btn pri" data-apply="${s.id}">Apply in Team</button>`:(s.cta?`<a class="btn" href="${s.cta.href}">${esc(s.cta.label)}</a>`:"");
+  const act=s.apply?`<button class="btn pri" data-apply="${s.id}">Add to my plan</button>`:(s.cta?`<a class="btn" href="${s.cta.href}">${esc(s.cta.label)}</a>`:"");
   let extra="";
   if(s.moves){
     const st=s.stats||{net:0,hit:0},sg=v=>(v>=0?"+":"−")+Math.abs(v).toFixed(1),ch=[];
@@ -84,50 +70,62 @@ function stepCard(s,d){
     extra=`<div class="faces">${s.players.slice(0,4).map(id=>face(id,nm(id))).join("")}</div>`}
   return `<div class="card step ${s.status}${s.status!=="ok"?" mvs":""}"><span class="pill ${s.status}">${LABEL[s.status]}</span><div><h3>${esc(s.title)}</h3>${s.detail?`<p>${esc(s.detail)}</p>`:""}${extra}</div><div>${act}</div></div>`;
 }
-function teamCard(d){
-  const L=d.live;
-  const xi=L?L.xi:d.lineup.filter(p=>p.slot<=11),bench=L?L.bench:d.lineup.filter(p=>p.slot>11).sort((a,b)=>a.slot-b.slot);
-  const gwn=L?L.gw:d.next_gw;PGW=gwn;
-  const hero=L?`<div class="lh"><div><div class="lk">GW${L.gw} · ${L.to_play?"live":"final"}${L.bonus_pending?" · provisional bonus":""}</div><div class="lp">${L.total}<small>pts</small></div></div>
-    <div class="lm"><span>${L.average?`Average <b>${L.average}</b>`:""}</span><span class="mut">${L.to_play?[L.in_play?`<b style="color:var(--acc)">${L.in_play} playing now</b>`:"",L.yet_to_play?`${L.yet_to_play} yet to play`:""].filter(Boolean).join(" · "):"All players done"}</span></div>
-    <a class="btn go" href="/team#gw=${gwn}">Full breakdown →</a></div>`:`<div class="lh"><div><div class="lk">Your team</div><div class="lm"><b style="font-size:18px">GW${gwn} projected</b></div></div><a class="btn go" href="/transfers#gw=${gwn}">Open in Transfers →</a></div>`;
-  return `<div class="card teamcard">${hero}<div class="pitchwrap">${FPL.pitch(xi,bench,L?"points":"projected")}</div></div>`;
+/* the coming gameweek exactly as Pick Team has it: planned transfers applied, your lineup or the recommended one */
+let NEXT=null,VIEW=null,LIVEP=null,asked=false;
+async function loadNext(){
+  await FPL.state.pull();
+  const q=TEAM?`?team_id=${encodeURIComponent(TEAM)}`:"";
+  let plan={};try{plan=JSON.parse(localStorage.getItem("fpl-plan2"))||{}}catch(e){}
+  const fresh=()=>fetch("/api/pitch"+q).then(r=>r.ok?r.json():null);
+  let d=null;
+  if((plan.transfers||[]).length||(plan.chips||[]).length)
+    d=await fetch("/api/pitch"+q,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(plan)}).then(r=>r.ok?r.json():null);
+  d=d||await fresh();
+  if(!d||d.mode!=="projected")return;
+  const l=FPL.lineup.restore(d),m=FPL.lineup.byId(d),mine=!FPL.lineup.same(l,FPL.lineup.recommended(d));
+  const as=i=>({...m.get(i),captain:l.c===i,vice:l.v===i});
+  NEXT={gw:d.gw,mine,chip:d.chip,pts:FPL.lineup.points(d,l),xi:l.xi.map(as),bench:l.bench.map(as)};
+  paintTeam();
 }
-function liveCard(p){
-  PGW=p.gw;
-  return `<div class="card teamcard"><div class="pitchwrap" style="padding:14px"><div class="ctl" style="display:flex;align-items:center;margin:0 0 8px"><b style="font-size:16px">Gameweek ${p.gw}</b><span style="flex:1"></span><a class="btn" href="/team#gw=${p.gw}">Full breakdown →</a></div>${FPL.pitch(p.xi,p.bench,"points")}</div></div>`;
+const paintTeam=()=>{if(D){$("teamcol").innerHTML=teamCard(D)}};
+function teamCard(d){
+  const L=d.live,on=LIVEP||L,left=LIVEP?LIVEP.live&&LIVEP.live.to_play:L&&L.to_play,view=VIEW||(on&&left?"live":"next");
+  PGW=view==="live"&&on?on.gw:d.next_gw;
+  const seg=on?`<div class="seg" style="margin:0 0 8px">${[["live",`GW${on.gw} points`],["next",`GW${d.next_gw} team`]].map(([k,t])=>`<button data-view="${k}" class="${view===k?"on":""}">${t}</button>`).join("")}</div>`:"";
+  if(view==="live"&&on){
+    if(LIVEP)return liveCard(LIVEP,seg);
+    const hero=`<div class="lh"><div><div class="lk">GW${L.gw} · ${L.to_play?"live":"final"}${L.bonus_pending?" · provisional bonus":""}</div><div class="lp">${L.total}<small>pts</small></div></div>
+    <div class="lm"><span>${L.average?`Average <b>${L.average}</b>`:""}</span><span class="mut">${L.to_play?[L.in_play?`<b style="color:var(--acc)">${L.in_play} playing now</b>`:"",L.yet_to_play?`${L.yet_to_play} yet to play`:""].filter(Boolean).join(" · "):"All players done"}</span></div>
+    <a class="btn go" href="/team#gw=${L.gw}">Full breakdown →</a></div>`;
+    return `<div class="card teamcard">${seg}${hero}<div class="pitchwrap">${FPL.pitch(L.xi,L.bench,"points")}</div></div>`}
+  const n=NEXT;
+  const hero=`<div class="lh"><div><div class="lk">GW${d.next_gw} · ${n?(n.mine?"your lineup":"recommended lineup"):"loading"}${n&&n.chip?` · ${esc((CHIPS.find(c=>c[0]===n.chip)||[])[2]||n.chip)}`:""}</div>${n?`<div class="lp">${n.pts.toFixed(1)}<small>pts projected</small></div>`:""}</div><span style="flex:1"></span><a class="btn go" href="/pick#gw=${d.next_gw}">Pick team →</a></div>`;
+  return `<div class="card teamcard">${seg}${hero}<div class="pitchwrap">${n?FPL.pitch(n.xi,n.bench,"projected"):'<p class="mut"><span class="spin"></span> Loading your team…</p>'}</div></div>`;
+}
+function liveCard(p,seg){
+  return `<div class="card teamcard"><div class="pitchwrap" style="padding:14px">${seg}<div class="ctl" style="display:flex;align-items:center;margin:0 0 8px"><b style="font-size:16px">Gameweek ${p.gw}</b><span style="flex:1"></span><a class="btn" href="/team#gw=${p.gw}">Full breakdown →</a></div>${FPL.pitch(p.xi,p.bench,"points")}</div></div>`;
 }
 function loadLive(d){
   if(!d.live)return;
   const url=`/api/pitch?gw=${d.live.gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:"");
-  const paint=p=>{if(p.mode==="live"&&$("teamcol")){$("statsbar").innerHTML=FPL.statsBar(p);$("teamcol").innerHTML=liveCard(p);$("teamcol").dataset.live=1}};
+  const paint=p=>{if(p.mode==="live"){LIVEP=p;$("statsbar").innerHTML=FPL.statsBar(p);paintTeam()}};
   FPL.swr(url,paint).catch(()=>{});
   clearInterval(window._lv);window._lv=setInterval(async()=>{if(document.hidden)return;try{const r=await fetch(url);if(r.ok)paint(await r.json())}catch(e){}},60000);
 }
 function hero(d){
-  const ms=new Date(d.deadline)-Date.now(),urgent=ms<86400e3;
-  const have=d.chips_available;
-  const chips=CHIPS.map(([k,i,n])=>have.includes(k)?`<div class="cb ${k==="3xc"?"c3xc":k}"><i>${i}</i>${n}</div>`:`<div class="cb used"><i>${i}</i>${n}<small>used</small></div>`).join("");
-  return `<div class="ph" style="margin-bottom:10px"><h1>Gameweek ${d.next_gw}</h1><span class="sub">${esc(d.manager||"")}</span></div>
-  <div class="tiles">
-   <a class="tile ${urgent?"red":"amber"}" href="/transfers#tab=suggest"><span class="ic">⏰</span><div class="k">Deadline</div><div class="v" id="cdv">–</div><div class="mut" style="font-size:12px">${new Date(d.deadline).toLocaleString([],{weekday:"long",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</div></a>
-   <a class="tile blue" href="/transfers#tab=suggest"><span class="ic">🔄</span><div class="k">Free transfers</div><div class="v">${d.free_transfers}<small> available</small></div></a>
-   <a class="tile green" href="/team"><span class="ic">💰</span><div class="k">In the bank</div><div class="v">£${d.bank.toFixed(1)}m</div>${d.value?`<div class="mut" style="font-size:12px">team value £${d.value.toFixed(1)}m</div>`:""}</a>
-   <div class="tile chips"><div class="k">Chips available</div><div class="chipset">${chips}</div></div>
-  </div>`;
+  return `<div class="ph" style="margin-bottom:10px"><h1>This week</h1><span class="sub">Gameweek ${d.next_gw}${d.manager?` · ${esc(d.manager)}`:""}</span></div>`;
 }
 function render(d){
   if(D&&D.steps.length&&!d.steps.length)return;       // a slower full payload already painted; ignore the light one
   D=d;
   $("hero").innerHTML=hero(d);
-  const tick=()=>{const el=$("cdv");if(el)el.textContent=FPL.fmtLeft(new Date(d.deadline)-Date.now())};tick();clearInterval(window._cd);window._cd=setInterval(tick,30000);
-  const todo=!d.steps.length?`<div class="stack todo-col"><div class="card rhead"><b>Review before the GW${d.next_gw} deadline</b></div><div class="card"><p class="empty" style="margin:0">Working out your review…</p></div></div>`:`<div class="stack todo-col"><div class="card rhead"><b>Review before the GW${d.next_gw} deadline</b></div>${d.steps.map(s=>stepCard(s,d)).join("")}</div>`;
-  const old=$("teamcol"),keep=old&&old.dataset.live?old.innerHTML:null;
-  $("grid").innerHTML=`<div class="stack" id="teamcol">${keep??teamCard(d)}</div>`+todo;if(keep)$("teamcol").dataset.live=1;
-  loadLive(d);
+  const todo=!d.steps.length?`<div class="stack todo-col"><div class="card"><p class="empty" style="margin:0">Working out your review…</p></div></div>`:`<div class="stack todo-col">${d.steps.map(s=>stepCard(s,d)).join("")}</div>`;
+  $("grid").innerHTML=`<div class="stack" id="teamcol">${teamCard(d)}</div>`+todo;
+  loadLive(d);if(!asked){asked=true;loadNext().catch(()=>{})}
 }
-document.addEventListener("click",e=>{const pc=e.target.closest(".pc[data-id]");if(pc)return FPL.openPlayer(Number(pc.dataset.id),{gw:PGW,team:TEAM});const b=e.target.closest("[data-apply]");if(!b)return;
-  const s=D.steps.find(x=>x.id===b.dataset.apply)||{apply:null};applySteps(D.next_gw,[s.apply]);location.href=`/transfers#gw=${D.next_gw}`});
+document.addEventListener("click",e=>{const v=e.target.closest("[data-view]");if(v){VIEW=v.dataset.view;return paintTeam()}
+  const pc=e.target.closest(".pc[data-id]");if(pc)return FPL.openPlayer(Number(pc.dataset.id),NEXT&&PGW===NEXT.gw?{data:{mode:"projected",gw:NEXT.gw,xi:NEXT.xi,bench:NEXT.bench},team:TEAM}:{gw:PGW,team:TEAM});const b=e.target.closest("[data-apply]");if(!b)return;
+  const s=D.steps.find(x=>x.id===b.dataset.apply)||{apply:null};applySteps(D.next_gw,[s.apply]).then(()=>location.href=`/transfers#gw=${D.next_gw}`)});
 const Q=TEAM?`team_id=${encodeURIComponent(TEAM)}`:"",fail=e=>{$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`};
 FPL.swr("/api/home"+(Q?"?"+Q:""),render).catch(fail);                 // current state: instant
 FPL.swr("/api/home?full=1"+(Q?"&"+Q:""),render).catch(()=>{});       // score + review checklist: fills in when ready
