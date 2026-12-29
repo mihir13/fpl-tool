@@ -121,7 +121,7 @@ def projections_at():
 def score_players(boot: dict, fixtures: list[dict], summaries: dict | None = None,
                   ready_gw: int = 0, next_gw: int | None = None, horizon: int = 5) -> dict:
     """Live projections: model v2 (see model.py) for next_gw .. next_gw+horizon-1, using every finished fixture."""
-    from . import model
+    from . import model, odds
     from .squad import gw_context
     next_gw = next_gw or gw_context(boot["events"])[1]
     gws = list(range(next_gw, min(38, next_gw + horizon - 1) + 1))
@@ -135,7 +135,7 @@ def score_players(boot: dict, fixtures: list[dict], summaries: dict | None = Non
         except Exception:
             out = None
         if out is None:
-            out = model.predict(boot, fixtures, summaries or {}, gws, as_of=next_gw, dist_gws=6)
+            out = model.predict(boot, fixtures, summaries or {}, gws, as_of=next_gw, params=odds.params(boot), dist_gws=6)
             try:
                 from datetime import datetime, timezone
                 d.mkdir(parents=True, exist_ok=True)
@@ -149,7 +149,7 @@ def score_players(boot: dict, fixtures: list[dict], summaries: dict | None = Non
     hit = _SCORES.get(key)
     if hit:
         return hit[0]
-    out = model.predict(boot, fixtures, summaries or {}, gws, as_of=next_gw)
+    out = model.predict(boot, fixtures, summaries or {}, gws, as_of=next_gw, params=odds.params(boot))
     if len(_SCORES) >= 8:
         _SCORES.pop(next(iter(_SCORES)))
     _SCORES[key] = (out, boot, fixtures, summaries)      # hold refs so ids stay unique

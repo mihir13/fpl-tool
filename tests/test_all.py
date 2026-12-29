@@ -423,7 +423,7 @@ def test_home_and_status(world):
     assert d["next_gw"] == 14 and len(d["captains"]) == 3 and len(d["fixtures"]) == 15
     assert d["recommendation"]["label"] and "apply" in d["recommendation"] and d["last"]["gw"] == 13
     assert all({"name", "status_label", "severe"} <= set(a) for a in d["alerts"])
-    for path in ("/", "/team", "/players"):
+    for path in ("/", "/team", "/pick", "/transfers", "/players"):
         r = tc.get(path, params={"team_id": 1})
         assert r.status_code == 200 and 'class="topbar"' in r.text
     assert tc.get("/api/home").status_code == 400
@@ -597,6 +597,24 @@ def test_made_api_records_and_undoes(world):
         squadmod.OVERRIDES.update(bank=None, ft=None, made=None)
 
 
+def test_state_is_shared_and_rejects_stale_saves(world):
+    from fastapi.testclient import TestClient
+    ingest.run(world["client"], world["conn"])
+    api = TestClient(create_app(client=world["client"], conn=world["conn"]))
+    assert api.get("/api/state?team_id=1").json()["rev"] == 0
+    home = api.get("/api/home?team_id=1&full=1").json()
+    other = next(p for p in home["lineup"] if p["slot"] <= 11 and not p["captain"])
+    body = {"rev": 0, "plan": {"transfers": [], "chips": []}, "lineup": {str(home["next_gw"]): {"c": other["id"]}}}
+    assert api.post("/api/state?team_id=1", json=body).json() == {"rev": 1}
+    assert api.get("/api/state?team_id=1").json()["lineup"] == body["lineup"]
+    stale = api.post("/api/state?team_id=1", json={**body, "lineup": {}})            # still claims rev 0
+    assert stale.status_code == 409 and stale.json()["detail"]["rev"] == 1
+    assert api.post("/api/state?team_id=1", json={"rev": 1, "plan": [], "lineup": {}}).status_code == 400
+    assert api.get("/api/state?team_id=2").json()["rev"] == 0
+    step = next(s for s in api.get("/api/home?team_id=1&full=1").json()["steps"] if s["id"] == "captain")
+    assert other["name"] in step["title"] + step["detail"] or step["status"] == "todo"
+
+
 def test_db_is_thread_safe(tmp_path):
     import threading
     conn = db.connect(tmp_path / "t.db")
@@ -732,10 +750,38 @@ def test_strategy_gains_equal_valuation_difference(world):
         assert s["net"] == pytest.approx(s["gain"] - s["hit"], abs=0.01)
         if s["kind"] == "transfers" and s["moves"]:
             new = (set(base) - {m["out"] for m in s["moves"]}) | {m["in"] for m in s["moves"]}
-            assert s["gain"] == pytest.approx(valuation.window_xp(players, sc, new, gws) - valuation.window_xp(players, sc, base, gws), abs=0.02)
+            fh, bb = (res.get("freehit_week") or {}).get("gw"), (res.get("bench_week") or {}).get("gw")      # the Planner's chip weeks shape the comparison
+            wv = lambda ids: sum(0.0 if g == fh else valuation.squad_xp(players, sc, ids, g, "bboost" if g == bb else None) for g in gws)
+            assert s["gain_static"] == pytest.approx(wv(new) - wv(base), abs=0.02)
+            # the real gain replays both paths, each using its own later free transfers
+            def run(ids, later):
+                total, cur = 0.0, set(ids)
+                for g in gws:
+                    for m in (x for x in later if x["gw"] == g):
+                        cur = (cur - {m["out"]}) | {m["in"]}
+                    total += 0.0 if g == fh else valuation.squad_xp(players, sc, cur, g, "bboost" if g == bb else None)
+                return total
+            assert s["gain"] == pytest.approx(run(new, s["later"]) - run(base, roll["later"]), abs=0.02)
     if res.get("rank_model"):   # rank order never contradicts points except through risk: a big points gap wins
-        gains = [s["rank_gain"] for s in res["strategies"]]
+        gains = [s["rank_gain"] for s in res["strategies"] if not s.get("thin")]
         assert gains == sorted(gains, reverse=True)
+
+
+def test_base_xp_includes_the_crowd_nudge(world, monkeypatch):
+    from fpl import strategy, tiers, valuation
+    boot, fx = world["boot"], world["fx"]
+    sq = squad.load_squad(world["client"], 1, boot)
+    base = [p.element for p in sq.picks]
+    flow = {"gw": 13, "n_eff": 100, "own": {}, "cap": {}, "d1": {i: 0.2 for i in base}, "d3": {}, "source": "sample", "d1_source": "sample"}
+    monkeypatch.setattr(tiers, "flow", lambda *a, **k: flow)
+    res = strategy.build((boot, fx, {}, 12), world["client"], 1, horizon=3, fresh=True)
+    strategy.clear_cache()      # the result cache is not keyed on the crowd signal: do not hand this one to later tests
+    players ={e["id"]: e for e in boot["elements"]}
+    plain = recommend.score_players(boot, fx, {}, 12, res["next_gw"], 38 - res["next_gw"] + 1)
+    nudged, info = tiers.crowd_adjust(boot, plain, sorted(next(iter(plain.values())).by_gw))
+    gws = list(range(res["horizon"][0], res["horizon"][1] + 1))
+    assert info and res["base_xp"] == pytest.approx(valuation.window_xp(players, nudged, base, gws), abs=0.06)
+    assert res["base_xp"] > valuation.window_xp(players, plain, base, gws) + 1
 
 
 def test_points_distribution_is_consistent(world):
@@ -911,3 +957,406 @@ def test_risk_modes_use_top_tier_holdings():
     diff = rank.risk_adjust(boot, sc, "differential", [20], ref)
     assert diff[2].by_gw[20] > diff[1].by_gw[20]                                 # differential prefers what they don't
     assert rank.risk_adjust(boot, sc, "safe", [20], {"own": {1: 0.9}, "weight": 0, "n_eff": 1, "cutoff": 1}) [1].by_gw[20] == pytest.approx(plain[1].by_gw[20])
+
+
+def test_later_free_transfers_respect_budget_and_banking(world):
+    from fpl import optimiser, rules, valuation
+    boot, fx = world["boot"], world["fx"]
+    players = {e["id"]: e for e in boot["elements"]}
+    sc = recommend.score_players(boot, fx, {}, 12, 14, 10)
+    sq = squad.load_squad(world["client"], 1, boot)
+    picks = {p.element: p.sell_price for p in sq.picks}
+    gws = [15, 16, 17]
+    squads, moves, ft_end = optimiser.free_transfers_path(players, sc, picks, sq.bank, gws, 1, ft_value=0.0)
+    assert moves
+    bank, cur, held = sq.bank, dict(picks), 1
+    for g in gws:
+        week = [m for m in moves if m["gw"] == g]
+        assert len(week) <= held                                     # never a hit
+        for m in week:
+            bank += cur.pop(m["out"]) - players[m["in"]]["now_cost"]
+            cur[m["in"]] = players[m["in"]]["now_cost"]
+        assert bank >= 0 and set(cur) == squads[g]
+        clubs = [players[e]["team"] for e in squads[g]]
+        assert max(clubs.count(t) for t in clubs) <= rules.MAX_PER_TEAM
+        held = min(held - len(week) + 1, rules.MAX_BANKED_FREE_TRANSFERS)
+    assert ft_end == held
+    assert sum(valuation.squad_xp(players, sc, squads[g], g) for g in gws) >= valuation.window_xp(players, sc, picks, gws) - 1e-6
+    _, none, banked = optimiser.free_transfers_path(players, sc, picks, sq.bank, gws, 1, ft_value=1e3)
+    assert none == [] and banked == 4                                # nothing is worth more than banking
+
+
+def test_thin_hits_are_never_advised(world, monkeypatch):
+    from fpl import home, strategy
+    monkeypatch.setattr(strategy, "HIT_MARGIN", 1e6)             # every hit is now too close
+    cd = (world["boot"], world["fx"], {}, 12)
+    monkeypatch.setitem(squad.OVERRIDES, "ft", 0)
+    res = strategy.build(cd, world["client"], 1, horizon=3, fresh=True)
+    ids = [s["id"] for s in res["strategies"]]
+    hits = [s for s in res["strategies"] if s["kind"] == "transfers" and s["hit"]]
+    assert hits and all(s["thin"] and ids.index(s["id"]) > ids.index("roll") for s in hits)
+    steps = home.build_steps(res, [], [], None, 0, [], 0, 0, res["gw"])["steps"]
+    t = next(s for s in steps if s["id"] == "transfers")
+    assert t["status"] == "ok" and t["title"] == "No more transfers"
+
+
+def test_wildcard_is_compared_with_using_free_transfers(world, monkeypatch):
+    from fpl import chips as chipmod, strategy
+    monkeypatch.setattr(chipmod, "available_chips", lambda used, gw: ["wildcard"])
+    res = strategy.build((world["boot"], world["fx"], {}, 12), world["client"], 1, horizon=3, fresh=True)
+    wc = next(s for s in res["strategies"] if s["id"] == "chip-wildcard")
+    assert "later" in wc and wc["hit"] == 0
+    timeline = next(c for c in res["chips"] if c["chip"] == "wildcard")
+    assert wc["gain"] == pytest.approx(timeline["now"], abs=0.05)      # one answer in the option and the chip table
+    planned = strategy.build((world["boot"], world["fx"], {}, 12), world["client"], 1, horizon=3, fresh=True,
+                             chips=[{"gw": res["gw"], "chip": "wildcard"}])
+    assert planned["chip_mode"] == "wildcard" and all("later" in s for s in planned["strategies"])
+
+
+def test_free_hit_is_built_around_the_eleven(world, monkeypatch):
+    from fpl import optimiser, strategy, valuation
+    boot = world["boot"]
+    players = {e["id"]: e for e in boot["elements"]}
+    sc = recommend.score_players(boot, world["fx"], {}, 12, 14, 3)
+    sq = squad.load_squad(world["client"], 1, boot)
+    picks = {p.element: p.sell_price for p in sq.picks}
+    xi = lambda: valuation.squad_xp(players, sc, optimiser.solve(players, sc, [14], picks, sq.bank)["squad"], 14)
+    lean = xi()
+    monkeypatch.setattr(optimiser, "ONE_WEEK_BENCH", 0.5)
+    assert lean >= xi() - 1e-6                                    # caring about the bench can only cost the eleven
+    monkeypatch.undo()
+    res = strategy.build((boot, world["fx"], {}, 12), world["client"], 1, horizon=3, fresh=True,
+                         chips=[{"gw": 14, "chip": "freehit"}])
+    assert res["strategies"][0]["id"] == "chip-freehit-0"
+    scores = [s["score"] for s in res["strategies"][1:]]
+    assert scores == sorted(scores, reverse=True)
+
+
+def _free_hit(world, monkeypatch, crowd=False):
+    """The Transfers button's request against the fixture data, and the direct optimiser run on the same inputs."""
+    from fpl import optimiser, strategy, tiers
+    boot = world["boot"]
+    players = {e["id"]: e for e in boot["elements"]}
+    sq = squad.load_squad(world["client"], 1, boot)
+    picks = {p.element: p.sell_price for p in sq.picks}
+    flow = {"gw": 13, "n_eff": 100, "own": {}, "cap": {}, "d1": {i: 0.2 for i in players}, "d3": {}, "source": "sample", "d1_source": "sample"}
+    monkeypatch.setattr(tiers, "flow", lambda *a, **k: flow if crowd else None)
+    monkeypatch.setitem(squad.OVERRIDES, "planned", None)
+    res = strategy.build((boot, world["fx"], {}, 12), world["client"], 1, horizon=3, fresh=True, chips=[{"gw": 14, "chip": "freehit"}])
+    strategy.clear_cache()
+    sc = recommend.score_players(boot, world["fx"], {}, 12, 14, 38 - 14 + 1)
+    sc, _ = tiers.crowd_adjust(boot, sc, sorted(next(iter(sc.values())).by_gw))
+    direct = optimiser.solve(players, sc, [14], picks, sq.bank)["squad"]
+    return players, sc, picks, sq, res, direct
+
+
+def test_top_free_hit_squad_is_the_direct_optimiser_squad(world, monkeypatch):
+    from fpl import optimiser
+    players, _, picks, sq, res, direct = _free_hit(world, monkeypatch)
+    top = res["strategies"][0]
+    assert top["id"] == "chip-freehit-0"
+    assert (set(picks) - {m["out"] for m in top["moves"]}) | {m["in"] for m in top["moves"]} == set(direct)
+    assert res["objective"] == {"gw": 14, "risk": "balanced", "bench_weight": optimiser.ONE_WEEK_BENCH,
+                                "bench_gk_weight": optimiser.ONE_WEEK_BENCH_GK, "budget": (sq.bank + sum(picks.values())) / 10}
+
+
+def test_pitch_shows_the_eleven_the_free_hit_was_picked_with(world, monkeypatch):
+    from fpl import pitch, valuation
+    players, sc, picks, _, res, direct = _free_hit(world, monkeypatch, crowd=True)
+    top = res["strategies"][0]
+    shown = pitch.build((world["boot"], world["fx"], {}, 12), world["client"], 1, 14, top["apply"]["transfers"], top["apply"]["chips"])
+    lu = valuation.lineup(players, sc, direct, 14)
+    assert {p["id"] for p in shown["xi"] + shown["bench"]} == set(direct)
+    assert shown["summary"]["xpoints"] == pytest.approx(lu["xp"], abs=0.1)
+
+
+def test_default_lineup_is_legal_and_the_bench_is_in_substitute_order():
+    from types import SimpleNamespace
+    from fpl import pitch
+    rows = lambda pos, *xps: [{"pos": pos, "xp": x, "score": SimpleNamespace(p_play=1.0)} for x in xps]
+    pool = rows(1, 4.0, 1.0) + rows(2, 6, 6, 6, 1.0, 0.5) + rows(3, 7, 7, 7, 7, 2.0) + rows(4, 5, 5, 5)
+    xi, bench = pitch.best_xi(pool)
+    count = [sum(p["pos"] == k for p in xi) for k in (1, 2, 3, 4)]
+    assert len(xi) == 11 and count[0] == 1 and 3 <= count[1] <= 5 and 2 <= count[2] <= 5 and 1 <= count[3] <= 3
+    doubtful = {"pos": 3, "xp": 1.8, "score": SimpleNamespace(p_play=0.4)}      # 4.5 if he plays: ahead of a sure 2.0
+    sure = {"pos": 2, "xp": 2.0, "score": SimpleNamespace(p_play=1.0)}
+    out = {"pos": 4, "xp": 0.0, "score": SimpleNamespace(p_play=0.0)}
+    keeper = {"pos": 1, "xp": 0.5, "score": SimpleNamespace(p_play=1.0)}
+    assert pitch.autosub_order([out, sure, keeper, doubtful]) == [keeper, doubtful, sure, out]
+
+
+def test_free_hit_is_worth_less_when_free_transfers_can_get_there(world):
+    from fpl import chipplan, optimiser, valuation
+    boot = world["boot"]
+    players = {e["id"]: e for e in boot["elements"]}
+    sc = recommend.score_players(boot, world["fx"], {}, 12, 14, 6)
+    sq = squad.load_squad(world["client"], 1, boot)
+    picks = {p.element: p.sell_price for p in sq.picks}
+    few = chipplan.freehit_value(players, sc, picks, sq.bank, 17, 14, 19, 0)
+    many = chipplan.freehit_value(players, sc, picks, sq.bank, 17, 14, 19, 5, squad=few["squad"])
+    assert few["xi_new"] == many["xi_new"] and few["week_gain"] == many["week_gain"]      # same team, same distance from today
+    assert many["ft_gap"] <= few["ft_gap"] + 0.5                                          # more transfers close more of it
+    assert few["net"] < few["week_gain"]                                                  # normal transfers are not free to ignore
+    reach = optimiser.solve(players, sc, [14], picks, sq.bank, max_changes=1)["squad"]    # a squad one transfer away
+    near = chipplan.freehit_value(players, sc, picks, sq.bank, 14, 14, 19, 1, squad=reach)
+    far = chipplan.freehit_value(players, sc, picks, sq.bank, 14, 14, 19, 1)
+    assert near["xi_new"] <= 1 and near["net"] <= far["net"] + 1e-6
+
+
+def _livefpl_pages(boot, gw):
+    els = boot["elements"]
+    held = {e["id"]: (15 / 100) for e in sorted(els, key=lambda e: -e["id"])[:100]}          # 100 players on 15% = 15 per squad
+    own = ", ".join(f"{i}: {v * 100}" for i, v in held.items())
+    rows = "".join(f"<tr><td>{e['id']}</td><td>x</td><td>{e['web_name']}</td><td>T</td><td>{12 if n == 0 else 0}00%</td><td>{100 if n == 0 else 0}%</td><td>0%</td></tr>"
+                   for n, e in enumerate(els))
+    return {"chips": f"<th>Usage in GW {gw}</th><tr><td>Free Hit</td><td>3.25%</td><td>40%</td></tr>",
+            "EO": rows, "plan": f"x = {{'Top1K': {{{own}}}, 'Top10K': {{{own}}}}}"}
+
+
+def test_livefpl_is_read_checked_and_backed_up_by_our_sample(world, tmp_path, monkeypatch):
+    from fpl import config, livefpl, tiers
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    boot = {**world["boot"], "events": [{**e, "is_current": e["id"] == 13} for e in world["boot"]["events"]]}
+    boot["elements"] = boot["elements"][:]
+    while len(boot["elements"]) < 320:                                                      # the id check wants a full game's worth
+        boot["elements"].append({**boot["elements"][0], "id": 10_000 + len(boot["elements"]), "web_name": f"p{len(boot['elements'])}"})
+    pages = _livefpl_pages(boot, 13)
+    get = lambda path: pages["plan" if path.startswith("myteam") else path]
+    assert tiers.holdings(boot) is None
+    assert livefpl.refresh(boot, get) == {"saved": 13}
+    h = tiers.holdings(boot)
+    assert h["source"] == "livefpl" and h["gw"] == 13 and abs(sum(h["own"].values()) - 15) < 1e-6 and h["chips"]["freehit"]["gw"] == 0.0325
+    assert tiers.holdings(boot, 1_000)["cap"] == {}
+    assert livefpl.refresh(boot, get)["skipped"] == "up to date"
+    assert tiers.flow(boot)["d1"] == {}                                                     # one gameweek saved: no movement yet
+    later = {**boot, "events": [{**e, "is_current": e["id"] == 14} for e in boot["events"]]}
+    assert "still shows GW13" in livefpl.refresh(later, get, force=True)["skipped"]
+    pages.update(_livefpl_pages(boot, 14))
+    pages["plan"] = "{'Top1K': {1: 50}, 'Top10K': {1: 50}}"                                 # squads that do not add up are refused whole
+    with pytest.raises(livefpl.BadPage):
+        livefpl.refresh(later, get, force=True)
+    assert tiers.holdings(boot)["gw"] == 13
+    pages.update(_livefpl_pages(boot, 14))
+    assert livefpl.refresh(later, get, force=True) == {"saved": 14}
+    assert tiers.flow(later)["d1_source"] == "livefpl"
+
+
+def test_gameweek_review_gap_adds_up_by_player():
+    from fpl import study
+    pts = {(1, 1): 10, (2, 1): 2, (3, 1): 6}
+    positions = {1: 3, 2: 4, 3: 2}
+
+    def manager(picks, chip=None, hit=0):
+        return {"gw": [{"event": 1, "event_transfers": 1, "event_transfers_cost": hit}],
+                "sq": {"1": {"p": picks, "chip": chip}}, "chips": []}
+
+    me = study.breakdown([manager([[2, 2, 1], [3, 1, 0], [1, 0, 0]])], pts, positions, [1])
+    top = study.breakdown([manager([[1, 3, 1], [2, 1, 0], [3, 0, 0]], chip="3xc", hit=4),
+                           manager([[1, 2, 1], [3, 1, 0], [2, 0, 0]])], pts, positions, [1])
+    assert me["gws"][1]["points"] == 10 and me["gws"][1]["bench"] == 10
+    t = top["gws"][1]
+    assert (t["xi"], t["captain"], t["chip"], t["hits"]) == (14, 10, 5, 2)
+    assert top["players"][1]["weeks"][1] == 1.0 and top["players"][2]["weeks"][1] == 0.5     # share who started him
+    gap = sum(x["points"] for x in me["players"].values()) - sum(x["points"] for x in top["players"].values())
+    assert gap == me["gws"][1]["points"] - t["points"] - t["hits"]
+
+
+def test_each_page_gets_one_decision_and_chip_pages_agree(world):
+    ingest.run(world["client"], world["conn"])
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    q = {"team_id": 1}
+    pitch = tc.get("/api/pitch", params=q).json()
+    xi = [p["id"] for p in pitch["xi"]]
+    cap = tc.post("/api/decision/captain", params=q, json={"gw": pitch["gw"], "xi": xi}).json()
+    assert "pick" in cap, cap
+    assert cap["pick"] in xi and cap["vice"] in xi and cap["pick"] != cap["vice"]
+    assert cap["sure"]["level"] in ("high", "mid", "low") and cap["change"]
+    xps = [o["xp"] for o in cap["options"]]
+    assert xps == sorted(xps, reverse=True)
+    shown = {p["id"]: p["xp"] for p in pitch["xi"]}                     # the box quotes the same points as the pitch under it
+    assert all(abs(o["xp"] - shown[o["id"]]) < 0.1 for o in cap["options"])
+    assert tc.post("/api/decision/captain", params=q, json={"gw": pitch["gw"], "xi": xi[:5]}).status_code == 400
+    chips = tc.get("/api/chips", params=q).json()
+    step = next(s for s in tc.get("/api/home", params={**q, "full": 1}).json()["steps"] if s["id"] == "chip")
+    assert step["title"] == chips["decision"]["title"]                  # Home and Planner give one answer
+    moves = tc.get("/api/decision/transfers", params=q).json()
+    assert moves["transfer"]["title"] and moves["transfer"]["change"]
+    assert tc.get("/api/review").json() == {} or "totals" in tc.get("/api/review").json()
+
+
+def test_transfers_allow_for_chips_still_to_come(world, monkeypatch):
+    from fpl import decide, montecarlo, optimiser, strategy, valuation
+    boot, fx = world["boot"], world["fx"]
+    players = {e["id"]: e for e in boot["elements"]}
+    cd = (boot, fx, {}, 12)
+    monkeypatch.setattr(decide, "chip_plan", lambda *a, **k: {"schedule": [{"chip": "freehit", "gw": 15}, {"chip": "bboost", "gw": 16}]})
+    monkeypatch.setitem(squad.OVERRIDES, "planned", None)
+    weeks = lambda gw, avail, chips: strategy.planned_weeks(cd, world["client"], 1, gw, avail, chips)
+    both = ["bboost", "freehit"]
+    assert weeks(14, both, []) == {"bboost": {"gw": 16, "saved": False}, "freehit": {"gw": 15, "saved": False}}
+    assert weeks(14, ["bboost"], [{"gw": 16, "chip": "3xc"}]) == {}                    # your plan has another chip that week
+    assert weeks(14, ["bboost"], [{"gw": 17, "chip": "bboost"}]) == {"bboost": {"gw": 17, "saved": True}}
+    assert weeks(16, both, []) == {}                                                   # nothing still to come
+    squad.OVERRIDES["planned"] = {"team": 1, "chips": {"freehit": 17}}
+    assert weeks(14, both, [])["freehit"] == {"gw": 17, "saved": True}
+    squad.OVERRIDES["planned"] = None
+
+    sc = recommend.score_players(boot, fx, {}, 12, 14, 10)
+    sq = squad.load_squad(world["client"], 1, boot)
+    picks = {p.element: p.sell_price for p in sq.picks}
+    gws = [15, 16, 17]
+    worth = lambda s: sum(valuation.squad_xp(players, sc, s[g], g, "bboost" if g == 16 else None) for g in gws)
+    plain, _, _ = optimiser.free_transfers_path(players, sc, picks, sq.bank, gws, 1, ft_value=0.0)
+    boosted, _, _ = optimiser.free_transfers_path(players, sc, picks, sq.bank, gws, 1, ft_value=0.0, bench_gws={16})
+    assert worth(boosted) >= worth(plain) - 0.1
+
+    res = strategy.build(cd, world["client"], 1, horizon=3, fresh=True)
+    assert res["bench_week"] == {"gw": 16, "saved": False} and res["freehit_week"] == {"gw": 15, "saved": False}
+    assert all(m["gw"] != 15 for s in res["strategies"] if s["kind"] == "transfers" for m in s.get("later", []))
+    lines = " ".join(decide.transfer(res, None, strategy.HIT_MARGIN)["lines"])
+    assert "GW15 is left out" in lines and "GW16" in lines
+
+
+def test_saved_chip_weeks_reach_the_transfer_call(world, monkeypatch):
+    monkeypatch.setitem(squad.OVERRIDES, "planned", None)
+    tc = TestClient(create_app(world["conn"], world["client"]))
+    q = {"team_id": 1}
+    rev = tc.get("/api/state", params=q).json()["rev"]
+    save = lambda r, chips: tc.post("/api/state", params=q, json={"rev": r, "plan": {"transfers": [], "chips": chips}, "lineup": {}}).json()
+    rev = save(rev, [{"gw": 17, "chip": "bboost"}])["rev"]
+    assert squad.OVERRIDES["planned"] == {"team": 1, "chips": {"bboost": 17}, "transfers": []}
+    save(rev, [])
+    assert squad.OVERRIDES["planned"] is None
+
+
+def test_transfers_in_a_triple_captain_week_are_judged_beyond_it(world, monkeypatch):
+    from fpl import chips as chipmod, strategy
+    monkeypatch.setattr(chipmod, "available_chips", lambda used, gw: ["3xc"])
+    monkeypatch.setitem(squad.OVERRIDES, "planned", None)
+    monkeypatch.setitem(squad.OVERRIDES, "ft", 1)
+    cd = (world["boot"], world["fx"], {}, 12)
+    gw = strategy.build(cd, world["client"], 1, horizon=3, fresh=True)["gw"]
+    plan = [{"gw": gw, "chip": "3xc"}]
+    res = strategy.build(cd, world["client"], 1, horizon=3, fresh=True, chips=plan)
+    assert res["chip_mode"] == "3xc" and all("later" in s for s in res["strategies"])
+    stay = next(s for s in res["strategies"] if s["id"] == "chip-3xc-0")
+    now = next(c for c in res["chips"] if c["chip"] == "3xc")["now"]
+    assert stay["gain"] == pytest.approx(now, abs=0.05) and stay["flex"] == 0      # no moves: just the extra captain score
+    moved = [s for s in res["strategies"] if s["moves"]]
+    assert moved and any(abs(s["gain"] - s["gain_static"]) > 0.05 for s in moved)  # more than that one week counts
+
+    monkeypatch.setattr(strategy, "HIT_MARGIN", 1e6)                              # every hit is now too close
+    res = strategy.build(cd, world["client"], 1, horizon=3, fresh=True, chips=plan)
+    ids = [s["id"] for s in res["strategies"]]
+    hits = [s for s in res["strategies"] if s["hit"]]
+    assert hits and all(s["thin"] and ids.index(s["id"]) > ids.index("chip-3xc-0") for s in hits)
+
+
+def test_field_captaincy_follows_the_premium_most_managers_own():
+    from types import SimpleNamespace as NS
+    from fpl import rank
+
+    def el(pid, own, cost, pos):
+        return {"id": pid, "selected_by_percent": own, "now_cost": cost, "element_type": pos}
+
+    boot = {"elements": [el(1, "70", 150, 4), el(2, "40", 70, 3), el(3, "40", 70, 2), el(4, "50", 80, 3)]}
+    scores = {1: NS(by_gw={5: 5.3}), 2: NS(by_gw={5: 5.0}), 3: NS(by_gw={5: 5.0}), 4: NS(by_gw={5: 0.0})}
+    cap = rank.captain_shares(boot, scores, 5)
+    assert abs(sum(cap.values()) - 1) < 1e-9
+    assert cap[1] > 0.7                 # the popular, expensive forward takes most armbands
+    assert cap[2] > cap[3]              # same numbers, but defenders are rarely captained
+    assert 4 not in cap                 # not expected to play
+    eo = rank.effective_ownership(boot, scores, 5)
+    assert abs(eo[1] - (rank.START_SHARE * 0.7 + cap[1])) < 1e-9
+
+
+def test_a_hit_must_beat_the_best_free_move_not_just_doing_nothing():
+    from fpl import strategy
+
+    def opt(pts, hit, kind="transfers"):
+        return {"score": pts, "hit": hit, "kind": kind}
+
+    options = [opt(0.0, 0, "roll"), opt(2.45, 0), opt(3.15, 4), opt(4.6, 4), opt(6.0, 8), opt(11.7, 0, "chip")]
+    strategy.mark_thin_hits(options)
+    assert [o.get("thin") for o in options] == [None, None, True, False, True, None]   # the chip is not a free alternative
+    only_hit = [opt(0.0, 0, "roll"), opt(1.9, 4)]
+    strategy.mark_thin_hits(only_hit)
+    assert only_hit[1]["thin"]
+
+
+def test_free_hit_comparison_stops_at_the_half_in_every_risk_mode(world):
+    """A five-week window from GW16 reaches GW20, but a Free Hit is only compared up to GW19."""
+    from fpl import rank, strategy
+    cd = (world["boot"], world["fx"], {}, 12)
+    for mode in rank.MODES:
+        for chips in ([{"gw": 16, "chip": "freehit"}], []):
+            res = strategy.build(cd, world["client"], 1, gw=16, horizon=5, risk=mode, chips=chips, fresh=True)
+            assert res["horizon"] == [16, 20] and res["strategies"]
+
+
+def test_later_transfers_you_have_planned_are_assumed(world):
+    from fpl import optimiser, strategy
+    boot, cd = world["boot"], (world["boot"], world["fx"], {}, 12)
+    players = {e["id"]: e for e in boot["elements"]}
+    base = strategy.build(cd, world["client"], 1, horizon=3, fresh=True)
+    gw = base["gw"]
+    squad = {p["element"] for p in world["client"].picks(1, gw - 1)["picks"]}
+    clubs = {}
+    for e in squad:
+        clubs[players[e]["team"]] = clubs.get(players[e]["team"], 0) + 1
+    out_, in_ = next((o, i) for o in squad for i, p in players.items()
+                     if i not in squad and p["element_type"] == players[o]["element_type"]
+                     and p["now_cost"] <= players[o]["now_cost"] - 5 and clubs.get(p["team"], 0) < 3)
+    res = strategy.build(cd, world["client"], 1, horizon=3, fresh=True, transfers=[{"gw": gw + 1, "out": out_, "in": in_}])
+    assert res["planned_later"] == [{"gw": gw + 1, "out_name": players[out_]["web_name"], "in_name": players[in_]["web_name"]}]
+    stay = next(s for s in res["strategies"] if s["id"] == "roll")
+    assert any(m.get("planned") and m["gw"] == gw + 1 and m["out"] == out_ and m["in"] == in_ for m in stay["later"])
+    # with no free transfer to spare the planned move is still made
+    scores = {e: type("S", (), {"by_gw": {1: 1.0}, "p_play": 1.0})() for e in players}
+    picks = {e: players[e]["now_cost"] for e in squad}
+    squads, moves, ft = optimiser.free_transfers_path(players, scores, picks, 0, [1], 0, 1.0, fixed={1: [(out_, in_)]})
+    assert in_ in squads[1] and out_ not in squads[1] and moves[0]["planned"] and ft == 1
+
+
+def test_planned_moves_come_from_the_saved_plan_when_the_request_has_none(monkeypatch):
+    from fpl import squad, strategy
+    monkeypatch.setitem(squad.OVERRIDES, "planned", {"team": 1, "chips": {"freehit": 16},
+                                                     "transfers": [{"gw": 16, "out": 1, "in": 2}, {"gw": 17, "out": 3, "in": 4}]})
+    assert strategy.planned_moves(1, 15, None, None) == strategy.planned_moves(1, 15, [], []) == {17: [(3, 4)]}
+    assert strategy.planned_moves(1, 17, [], []) == {} and strategy.planned_moves(2, 15, [], []) == {}
+
+
+def test_a_planned_move_never_pays_a_hit_for_an_extra_transfer(world):
+    """One free transfer, one planned move: a second, unplanned move would cost a hit and must not be made."""
+    from fpl import optimiser
+    players = {e["id"]: e for e in world["boot"]["elements"]}
+    squad = {p["element"] for p in world["client"].picks(1, 13)["picks"]}
+    ids = [i for i in players if i not in squad]
+    pos = lambda e: players[e]["element_type"]
+    pairs = [(o, i) for o in squad for i in ids if pos(o) == pos(i) and players[i]["now_cost"] <= players[o]["now_cost"]]
+    out_, in_ = pairs[0]
+    scores = {e: type("S", (), {"by_gw": {1: 1.0, 2: 1.0}, "p_play": 1.0})() for e in players}
+    for e in ids:                                   # every outsider scores far more: the solver wants to swap as many as it can
+        scores[e].by_gw = {1: 9.0, 2: 9.0}
+    picks = {e: players[e]["now_cost"] for e in squad}
+    squads, moves, ft = optimiser.free_transfers_path(players, scores, picks, 1000, [1, 2], 1, 0.0, fixed={1: [(out_, in_)]})
+    assert [m for m in moves if m["gw"] == 1] == [m for m in moves if m["gw"] == 1 and m.get("planned")] and len([m for m in moves if m["gw"] == 1]) == 1
+
+
+def test_bench_boost_is_valued_with_the_bench_your_transfers_can_build(world):
+    """A later Bench Boost week counts the bench after your free transfers upgrade it, not the bench as it stands today."""
+    from fpl import chipplan, valuation
+    players = {e["id"]: e for e in world["boot"]["elements"]}
+    squad = [p["element"] for p in world["client"].picks(1, 13)["picks"]]
+    by_pos = {}
+    for e in squad:
+        by_pos.setdefault(players[e]["element_type"], []).append(e)
+    weak = {by_pos[1][1], by_pos[2][-1], by_pos[3][-1], by_pos[4][-1]}      # second keeper and the last of each other line
+    S = lambda v: type("S", (), {"by_gw": {1: v, 2: v}, "p_play": 1.0})()
+    scores = {e: S(1.0 if e in weak else 5.0) for e in squad}
+    for e in players:
+        scores.setdefault(e, S(3.0))                       # everyone else: better than the bench, worse than the eleven
+    picks = {e: players[e]["now_cost"] for e in squad}
+    now = chipplan.bench_boost_value(players, scores, picks, 1000, 1, 1, 1)
+    later = chipplan.bench_boost_value(players, scores, picks, 1000, 2, 1, 1)
+    assert now == 4.0 and later > now

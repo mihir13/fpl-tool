@@ -7,6 +7,8 @@ projected gw > current: the current squad (plus transfers already made), best le
 """
 from __future__ import annotations
 
+import logging
+
 from . import cards as ycards, chips as chipmod, planner, prices, recommend, rules
 from .squad import gw_context, load_squad
 
@@ -57,6 +59,17 @@ def best_xi(players: list[dict]) -> tuple[list[dict], list[dict]]:
     bench_gk = [p for p in by_pos[1] if id(p) not in chosen]
     bench_out = sorted([p for p in players if id(p) not in chosen and p["pos"] != 1], key=lambda p: -p["xp"])
     return xi, bench_gk + bench_out
+
+
+def autosub_order(bench: list[dict]) -> list[dict]:
+    """Default bench priority: the reserve keeper (listed first, as on FPL), then outfield players by points if they play.
+    A substitute who does not play is simply passed over, so his chance of playing should not push him down the order
+    (formation limits aside). bench: rows with 'pos', 'xp' and 'score' (PlayerScore)."""
+    def if_plays(p):
+        q = p["score"].p_play
+        return p["xp"] / q if q > 0 else 0.0
+    gk = [p for p in bench if p["pos"] == 1]
+    return gk + sorted((p for p in bench if p["pos"] != 1), key=lambda p: (-if_plays(p), -p["xp"]))
 
 
 def lineup_xp(pool: list[dict], chip: str | None = None) -> float:
@@ -185,6 +198,12 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
 
     # projected: current squad (incl. transfers already made for next GW) + planned transfers and chips
     scores = recommend.score_players(boot, fixtures, summaries, ready_gw, nxt, 38 - nxt + 1)
+    try:    # the same top-10k nudge strategy.build applies, so the XI and captain shown are the ones the optimiser chose
+        from . import tiers      # imported here: tiers is only needed for projected weeks
+        if scores:
+            scores, _ = tiers.crowd_adjust(boot, scores, sorted(next(iter(scores.values())).by_gw))
+    except Exception:
+        logging.getLogger(__name__).exception("crowd signal unavailable")
     states, ledger = planner.simulate(squad, players, transfers or [], nxt, chips)
     chip_at = {r["gw"]: r["chip"] for r in ledger if r["chip"]}
     base_ids = [p.element for p in squad.picks]
@@ -204,6 +223,7 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
     chip = chip_at.get(gw)
     pool = pool_for(state["picks"], gw)
     xi_raw, bench_raw = best_xi(pool)
+    bench_raw = autosub_order(bench_raw)
     cap_id = max(xi_raw, key=lambda p: p["xp"])["id"] if xi_raw else None
     vice_id = next((p["id"] for p in sorted(xi_raw, key=lambda p: -p["xp"]) if p["id"] != cap_id), None)
 

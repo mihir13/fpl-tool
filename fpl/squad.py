@@ -80,7 +80,7 @@ def sell_price(now_cost: int, buy_cost: int) -> int:
 
 # manual bank (tenths) / free transfers from Settings, and transfers already confirmed on FPL for the coming gameweek
 # ("made": {"team", "gw", "transfers": [{"out", "in"}]}); FPL only publishes those after the deadline. Applies app-wide.
-OVERRIDES: dict = {"bank": None, "ft": None, "made": None}
+OVERRIDES: dict = {"bank": None, "ft": None, "made": None, "planned": None}   # planned: chip weeks and transfers saved in your plan
 
 
 def stamp() -> str:

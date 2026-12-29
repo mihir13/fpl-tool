@@ -161,6 +161,14 @@
     ${cell("Overall rank",s.overall_rank?.toLocaleString()??"–",arrow(mv(s.prev_overall_rank,s.overall_rank)))}
     ${cell("GW rank",s.rank?.toLocaleString()??"–",arrow(mv(s.prev_rank,s.rank)))}</div>`;
   }
+  // one decision per page: what to do, how sure, rank if it goes well or badly, what would change it (see fpl/decide.py)
+  const places=n=>{const a=Math.abs(n);return (n<0?"−":"+")+(a>=1e6?(a/1e6).toFixed(2)+"M":a>=1e3?Math.round(a/1e3)+"k":Math.round(a))};
+  function decision(d,{action="",extra="",open=false,id=""}={}){
+    const outs=d.outcomes&&d.outcomes.length?`<div class="outs">${d.outcomes.map(o=>`<div><small>${esc(o.label)}</small><b class="${o.places>=0?"pos":"neg"}">${places(o.places)}</b> <i>places</i></div>`).join("")}</div>`:"";
+    return `<div class="card dec"><div class="dh"><small>${esc(d.kicker)}</small><span class="sure ${d.sure.level}">${esc(d.sure.label)}</span></div><h3>${esc(d.title)}</h3>${outs}${action?`<div class="da">${action}</div>`:""}
+    <details data-dec="${id}"${open?" open":""}><summary>Why, and what would change it</summary>${d.lines.map(l=>`<p>${esc(l)}</p>`).join("")}${d.outcome_note&&outs?`<p class="mut">${esc(d.outcome_note)}</p>`:""}<p><b>What would change it:</b> ${esc(d.change)}</p>${extra}</details></div>`;
+  }
+  const deciding=kicker=>`<div class="card dec"><div class="dh"><small>${esc(kicker)}</small></div><p class="mut" style="margin:6px 0 0"><span class="spin"></span> Working it out…</p></div>`;
   // "why does he project X?" - points by source and the match inputs behind them
   const WHY={appearance:"Appearance",goals:"Goals",assists:"Assists",clean_sheet:"Clean sheet",goals_conceded:"Goals conceded",saves:"Saves",bonus:"Bonus",defensive_actions:"Defensive actions",cards:"Cards"};
   function why(e){
@@ -179,6 +187,7 @@
     const shell=document.createElement("div");shell.className="shell";page.parentNode.insertBefore(shell,page);
     const rail=document.createElement("aside");rail.id="rail";rail.className="rail";rail.setAttribute("aria-label","Your team at a glance");
     rail.innerHTML='<div id="rl-main"></div><div id="rail-gwx"></div>';
+    const line=document.createElement("div");line.id="sline";line.className="sline";line.hidden=true;page.prepend(line);
     shell.append(rail,page);document.body.classList.add("has-rail");
     const CH=[["wildcard","Wildcard"],["freehit","Free Hit"],["bboost","Bench Boost"],["3xc","Triple Captain"]];
     let H=null,R=null;
@@ -190,10 +199,12 @@
       <div class="rl-card ${urgent?"urgent":""}"><small>GW${H.next_gw} deadline</small><b id="rl-cd">${fmtLeft(ms)}</b><span class="mut">${new Date(H.deadline).toLocaleString([],{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</span></div>
       <div class="rl-grid"><div><small>Free transfers</small><b>${H.free_transfers}</b></div><div><small>In the bank</small><b>£${H.bank.toFixed(1)}m</b></div></div>
       ${H.value?`<div class="rl-line"><span class="mut">Team value</span><b>£${H.value.toFixed(1)}m</b></div>`:""}
-      <div class="rl-ch"><small>Chips</small>${CH.map(([k,n])=>`<span class="rl-pill ${H.chips_available.includes(k)?"on "+(k==="3xc"?"c3xc":k):"used"}" title="${H.chips_available.includes(k)?"Available":"Used"}">${n}</span>`).join("")}</div>`};
+      <div class="rl-ch"><small>Chips</small>${CH.map(([k,n])=>`<span class="rl-pill ${H.chips_available.includes(k)?"on "+(k==="3xc"?"c3xc":k):"used"}" title="${H.chips_available.includes(k)?"Available":"Used"}">${n}</span>`).join("")}</div>`;
+      line.hidden=false;
+      line.innerHTML=`<span class="${urgent?"urgent":""}">GW${H.next_gw} deadline <b id="sl-cd">${fmtLeft(ms)}</b></span><span class="money"><b>${H.free_transfers}</b> free transfer${H.free_transfers===1?"":"s"} · <b>£${H.bank.toFixed(1)}m</b></span>${sm&&sm.overall_rank?`<a class="rank" href="/team">Rank <b>${sm.overall_rank.toLocaleString()}</b> ${arrow(mv(sm.prev_overall_rank,sm.overall_rank))}</a>`:""}`};
     swr("/api/home",d=>{H=d;draw();
       if(d.current_gw)fetch(`/api/pitch?gw=${d.current_gw}`).then(r=>r.ok?r.json():null).then(j=>{R=j;draw()}).catch(()=>{})}).catch(()=>{});
-    setInterval(()=>{const e=document.getElementById("rl-cd");if(e&&H)e.textContent=fmtLeft(new Date(H.deadline)-Date.now())},30000);
+    setInterval(()=>{if(H)document.querySelectorAll("#rl-cd,#sl-cd").forEach(e=>e.textContent=fmtLeft(new Date(H.deadline)-Date.now()))},30000);
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",buildRail);else buildRail();
 
@@ -270,5 +281,96 @@
       if(proj)fetch(`/api/explain/${p.id}?gw=${gwn}`).then(r=>r.json()).then(e=>{const b=dlg.querySelector("#whybox");if(b)b.innerHTML=`<h4 class="pm-s">Why this projection</h4>`+why(e)}).catch(()=>{const b=dlg.querySelector("#whybox");if(b)b.remove()});
     }).catch(e=>{dlg.querySelector(".mb").innerHTML=`<p class="neg">${esc(e.message)}</p>`});
   }
-  window.FPL={openPlayer,lensSelect,setLens,why,statsBar,stats,esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr,proj,pcard,pitch,recalcBtn,FD,ticker,modalHTML};
+  window.FPL={decision,deciding,places,openPlayer,lensSelect,setLens,why,statsBar,stats,esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr,proj,pcard,pitch,recalcBtn,FD,ticker,modalHTML};
+})();
+
+/* ---------- your transfer plan and lineups, shared between your devices through the server ----------
+   The browser copy (fpl-plan2, fpl-lineup) is what pages read; fpl-sync remembers the server version it matches.
+   Newest save wins; a change made on stale data is dropped and the page reloads with the server's copy. */
+(() => {
+  const off = new URLSearchParams(location.search).has("team_id");       // looking at someone else's team: stay local
+  const get = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d } catch (e) { return d } };
+  const read = () => ({ plan: get("fpl-plan2", { transfers: [], chips: [] }), lineup: get("fpl-lineup", {}) });
+  const canon = s => JSON.stringify([s.plan.transfers || [], s.plan.chips || [], s.lineup || {}]);
+  const empty = s => canon(s) === canon({ plan: {}, lineup: {} });
+  const adopt = s => { localStorage.setItem("fpl-plan2", JSON.stringify(s.plan)); localStorage.setItem("fpl-lineup", JSON.stringify(s.lineup)); mark(s.rev, s) };
+  const mark = (rev, s) => localStorage.setItem("fpl-sync", JSON.stringify({ rev, snap: canon(s) }));
+  let chain = Promise.resolve();
+  const queued = fn => (chain = chain.then(fn).catch(() => false));        // offline: keep the local copy, retry next time
+  async function send(rev) {
+    const body = read();
+    const r = await fetch("/api/state", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rev, ...body }) });
+    if (r.ok) mark((await r.json()).rev, body);
+    else if (r.status === 409) { adopt((await r.json()).detail); location.reload() }
+  }
+  const pull = () => off ? Promise.resolve(false) : queued(async () => {
+    const r = await fetch("/api/state", { cache: "no-store" }); if (!r.ok) return false;
+    const s = await r.json(), m = get("fpl-sync", null), mine = read();
+    const unsent = s.rev === 0 ? !empty(mine) : m && m.rev === s.rev && canon(mine) !== m.snap;
+    if (unsent) { await send(s.rev); return false }
+    if (s.rev === 0) { mark(0, mine); return false }
+    const changed = canon(s) !== canon(mine); adopt(s); return changed;
+  });
+  const changed = () => off ? Promise.resolve() : queued(async () => {
+    const m = get("fpl-sync", null); if (m && canon(read()) !== m.snap) await send(m.rev);
+  });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pull().then(c => { if (c) location.reload() }) });
+  window.FPL.state = { pull, changed };
+
+  /* the lineup for an upcoming gameweek: the recommended one, or yours carried over to the current squad */
+  const POS = ["GK", "DEF", "MID", "FWD"], LIMITS = { GK: [1, 1], DEF: [3, 5], MID: [2, 5], FWD: [1, 3] };
+  const byId = d => new Map([...d.xi, ...d.bench].map(p => [p.id, p]));
+  const recommended = d => ({
+    xi: d.xi.map(p => p.id), bench: d.bench.map(p => p.id),
+    c: (d.xi.find(p => p.captain) || d.xi[0]).id, v: (d.xi.find(p => p.vice) || d.xi[1]).id
+  });
+  const legal = (ids, m) => ids.length === 11 && POS.every(k => { const n = ids.filter(i => m.get(i).pos === k).length; return n >= LIMITS[k][0] && n <= LIMITS[k][1] });
+  function restore(d) {                     // a signing takes the place of the player sold in his position
+    const rec = recommended(d), saved = get("fpl-lineup", {})[d.gw], m = byId(d);
+    if (!saved) return rec;
+    const had = [...saved.xi, ...saved.bench], fresh = [...m.keys()].filter(i => !had.includes(i)), swap = new Map();
+    for (const old of had.filter(i => !m.has(i))) {
+      const k = fresh.findIndex(i => m.get(i).pos === (saved.pos || {})[old]);
+      if (k < 0) return rec;
+      swap.set(old, fresh.splice(k, 1)[0]);
+    }
+    const to = i => swap.get(i) ?? i, l = { xi: saved.xi.map(to), bench: saved.bench.map(to), c: to(saved.c), v: to(saved.v) };
+    return l.bench.length === 4 && l.bench.every(i => m.has(i)) && legal(l.xi, m) && l.xi.includes(l.c) && l.xi.includes(l.v) && m.get(l.bench[0]).pos === "GK" ? l : rec;
+  }
+  const same = (a, b) => a.c === b.c && a.v === b.v && a.bench.join() === b.bench.join() && [...a.xi].sort().join() === [...b.xi].sort().join();
+  const points = (d, l) => {
+    const m = byId(d), xp = i => m.get(i).xp;
+    return l.xi.reduce((a, i) => a + xp(i), 0) + (d.chip === "3xc" ? 2 : 1) * xp(l.c) + (d.chip === "bboost" ? l.bench.reduce((a, i) => a + xp(i), 0) : 0);
+  };
+  /* swap two players if FPL would allow it (XI <-> bench, or two bench places); returns the new lineup or null */
+  function swapped(d, L, a, b) {
+    const m = byId(d), l = { ...L, xi: [...L.xi], bench: [...L.bench] };
+    if (a === b || (m.get(a).pos === "GK") !== (m.get(b).pos === "GK")) return null;
+    const ia = l.bench.indexOf(a), ib = l.bench.indexOf(b);
+    if (ia >= 0 && ib >= 0) { l.bench[ia] = b; l.bench[ib] = a; return l }
+    if (ia < 0 && ib < 0) return null;
+    const on = ia >= 0 ? a : b, off = ia >= 0 ? b : a;
+    l.bench[l.bench.indexOf(on)] = off; l.xi[l.xi.indexOf(off)] = on;
+    if (!legal(l.xi, m)) return null;
+    if (l.c === off) l.c = on; if (l.v === off) l.v = on;        // the armband passes to the player coming on
+    return l;
+  }
+  /* keep a gameweek's lineup (shared between devices); one that matches the recommendation is dropped, so it follows projections */
+  function store(d, L) {
+    const all = get("fpl-lineup", {}), m = byId(d);
+    if (same(L, recommended(d))) delete all[d.gw];
+    else all[d.gw] = { ...L, pos: Object.fromEntries([...m].map(([i, p]) => [i, p.pos])) };
+    for (const g of Object.keys(all)) if (Number(g) <= d.current_gw) delete all[g];
+    localStorage.setItem("fpl-lineup", JSON.stringify(all)); changed();
+  }
+  /* read or replace one gameweek's saved lineup as it is (null removes it); returns what was there */
+  function saved(g, value) {
+    const all = get("fpl-lineup", {}), was = all[g] || null;
+    if (value !== undefined) {
+      if (value) all[g] = value; else delete all[g];
+      localStorage.setItem("fpl-lineup", JSON.stringify(all)); changed();
+    }
+    return was;
+  }
+  window.FPL.lineup = { POS, byId, recommended, legal, restore, same, points, swapped, store, saved };
 })();

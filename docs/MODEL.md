@@ -19,10 +19,10 @@ Rule: `valuation.py` is the only code that selects an XI or applies the captain/
 
 | Factor | How it counts | Main inputs | Notes |
 |--------|---------------|-------------|-------|
-| Appearance | 1 pt (<60 min), 2 pts (60+) | P(60+), P(sub), recency-weighted minutes (half-life 4 GW) | availability news scales via `_missing_share` |
-| Goals | goal points by position x rate x minutes | per-90 xG blended 10% with goals; shrunk to last season (n0=4) and position average (n0=2); x opponent defensive weakness x venue | |
+| Appearance | 1 pt (<60 min), 2 pts (60+) | P(60+), P(sub), recency-weighted (half-life 2 GW); expected minutes for returns = recency-weighted mean of minutes played | availability news scales via `_missing_share` |
+| Goals | goal points by position x rate x minutes | per-90 xG blended 10% with goals; shrunk to last season (n0=4) and position average (n0=2); x opponent defensive weakness x venue | first-choice penalty taker: +0.05 xG per 90 (`pen_xg90`) |
 | Assists | 3 pts x rate x minutes | per-90 xA blended with assists; same shrinkage; x opponent weakness x venue | |
-| Clean sheet | 4 pts GK/DEF, 1 pt MID | Poisson P(0 conceded) on opponent xG = league avg x their attack x our defence x venue; x P(60+) | calibrated: predicted .247 vs actual .271 |
+| Clean sheet | 4 pts GK/DEF, 1 pt MID | Poisson P(0 conceded) on opponent xG = league avg x their attack x our defence x venue; x P(60+) | opponent xG x `cs_scale` 0.91: predicted .271 vs actual .273 (GW5-16; see Quick wins) |
 | Goals conceded | -1 per 2 goals (GK/DEF) | same opponent xG | |
 | Saves | 1 pt per 3 saves (GK) | saves/90 x opponent attack x venue | |
 | Bonus | 1-3 pts | bonus/90 (shrunk) | not opponent-adjusted |
@@ -55,6 +55,71 @@ Backtest (single-fixture players, GW5 onward; the calibration factors were fitte
 
 Raw (uncalibrated) the model understates hauls by about 1.6x and sd by 7%; `HAUL_CAL`/`SD_CAL` correct that (the haul factor fades from 1.6 to 1.0 between 3.5 and 5 projected points, because at 4.5-5.5 the full factor over-called: .23 vs .07 actual, only 59 cases). Top-end hauls are therefore the least certain number here. The mean stays within 0.02
 of the projection. Used by: rank variance (`rank.pvar`), armband options, differentials.
+
+## Quick wins (22 Dec 2026)
+Leak-free replay, GW5-16. Reproduce with `python scripts/quickwin_evidence.py` and `python scripts/backtest.py`. One part-season:
+the differences in r and RMSE below are all within noise.
+
+| | RMSE 1 GW | r 1 GW | r 3 GW | r 5 GW | RMSE 5 GW | bias | top25 |
+|---|---|---|---|---|---|---|---|
+| before | 2.706 | .382 | .507 | .550 | 7.497 | -0.102 | 4.89 |
+| after | 2.706 | .382 | .507 | .551 | 7.515 | -0.038 | 4.83 |
+
+**Clean sheets (`cs_scale` 1.0 -> 0.91).** Predicted rate .240 -> .271, actual .273 (220 team-matches); Brier .1940 -> .1929.
+It also lowers the goals-conceded deduction, which uses the same opponent xG. Alone it costs r .001 and top25 0.06.
+
+**Penalty takers (`pen_xg90` 0.05).** Only FPL's first-choice taker gets it. Takers: residual (actual - predicted) +0.57 -> +0.40,
+RMSE 3.843 -> 3.821 (224 player-weeks); all players RMSE 2.7064 -> 2.7048. Smaller than a penalty's full worth because past
+penalties are already in their xG. The sweep kept improving up to 0.12, but a team only earns about 0.10 penalty xG a game,
+so the rest is likely general under-rating of good players. Weak evidence: among players who played 60+, takers beat their
+projection by about the same as everyone else (+1.14 vs +1.02, se 0.30, before this change). Taker order is today's, not as it
+was at the time (mild hindsight). The bump does not pass to the deputy when the first choice is out.
+Corner and free-kick takers showed no extra residual: no set-piece term.
+
+**Betting market (`odds.py`, off — backtested, does not help yet).** The full ingest caches football-data.co.uk's results CSV
+(played matches) and `fixtures.csv` (coming matches) in `data/odds/`; both files' columns verified against the live site
+22 Dec 2026 (160 played matches priced; `fixtures.csv` held no Premier League rows that day — it only lists imminent matches,
+so live pricing may arrive late in a gameweek). Setting `FPL_MARKET_WEIGHT` (0-1) blends their implied expected goals into
+live projections. Backtest 22 Dec 2026 (`scripts/odds_test.py data/odds`, leak-free replay GW5-16, all 110 matches priced):
+
+| weight | RMSE | r | bias | team-goal loglik/side | CS Brier |
+|---|---|---|---|---|---|
+| 0 | 2.7058 | .3816 | -0.038 | -1.4659 | .1940 |
+| 0.25 | 2.7079 | .3799 | -0.051 | -1.4690 | .1944 |
+| 0.5 | 2.7112 | .3774 | -0.062 | -1.4744 | .1951 |
+| 0.75 | 2.7155 | .3741 | -0.073 | -1.4821 | .1962 |
+| 1.0 | 2.7211 | .3700 | -0.083 | -1.4920 | .1975 |
+
+Every weight hurts: squared error rises monotonically (w=0.25: +0.0120/player, 80% bootstrap range +0.0026 to +0.0218,
+better in only 4/12 weeks; even w=0.1 worsens team-goal loglik). The market's implied goals correlated less with actual
+goals than the model's own (r .24 vs .34 over 220 team-sides) — part-season noise or the average pre-match prices lagging
+team news; either way there is no evidence to switch it on. **Keep `FPL_MARKET_WEIGHT=0`.** Re-run the test after GW25ish
+with a bigger sample before reconsidering.
+
+**Free Hit bench (`optimiser.ONE_WEEK_BENCH` 0.01 -> 0.2 outfield, `ONE_WEEK_BENCH_GK` 0.04).** A bench player scores only when
+a starter does not play. Likely starters (60+ in 2 of the last 3) then missed: GK 3.7%, DEF 12.1%, MID 9.4%, FWD 9.5%. With ten
+outfield starters at 10%, the 1st/2nd/3rd substitute is needed with P = .65/.26/.07 (mean .33); 0.2 allows for team news known
+at the deadline. GW17 example (fresh 100.0m): XI+captain 60.24 -> 59.82, outfield bench projection 6.5 -> 9.7.
+Valuation still counts the bench as 0, so shown Free Hit gains can be slightly lower. Wildcard and multi-week squads keep
+`BENCH_WEIGHT` 0.1.
+
+**What "Show best Free Hit team" returns.** The top Free Hit option of `strategy.build` is `optimiser.solve` for that one
+gameweek (flag: the request carries `{"gw": g, "chip": "freehit"}` in `chips`). It maximises
+XI xP + captain xP + 0.2 x outfield bench xP + 0.04 x reserve keeper xP, within sale values plus bank and at most three per club,
+on the projections after the top-10k nudge (`tiers.crowd_adjust`). The response's `objective` field states the weights, budget
+and risk mode, and the Transfers page prints them. So the XI alone can be slightly below the highest XI money can buy: the
+difference pays for substitutes. The "up to N changes" squads are listed after it. Its `score` / `gain` are something else (the
+chip's worth against using free transfers, bench not counted) and rank the chip, not the squad. Outside Balanced mode players are
+re-weighted by ownership (`rank.risk_adjust`) and the squad is not the highest-points one. The Bench Boost or Free Hit weeks
+saved for other gameweeks do not change it; transfers planned for earlier weeks do (they change the squad and budget you hold).
+The pitch views use the same nudged projections; the player market list does not.
+
+**Projection refresh.** A full ingest stamps `proj_stamp`; the running app checks each minute and rebuilds its saved
+projections when the stamp changes. The half-hourly price refresh (`--prices`, and `/api/refresh`) stamps it too when a player's
+status or chance of playing differs from what the last rebuild saw (news wording alone does not count), at most once per
+`FPL_NEWS_REBUILD_MIN_MINUTES` (55); a change inside that window is picked up by a later refresh. `FPL_NEWS_REBUILD=0` turns this
+off. Cron runs log "news rebuild requested/deferred" to `data/prices.log`; the app logs each rebuild and its duration to the
+service journal.
 
 ## Layer 2: valuation
 - Best legal XI from the 15 (1 GK, 3-5 DEF, 2-5 MID, 1-3 FWD). Captain is the highest projection in the XI.
@@ -146,9 +211,82 @@ request per 1.1 s, so roughly 15 minutes for the whole job (a deeper "top 100k" 
 | Risk gammas `GAMMA` | Cannot be backtested (needs rival managers' squads). Cost check only: safe gives up ~0.7 xP, punt ~1.6 xP vs balanced. | unchanged (judgement) |
 | Level of projections | Your squads projected 51.7 vs actual 57.7; field 43.9 vs 51.3 (autosubs, bench and ownership hindsight not modelled). Both sides are low by similar amounts, so the edge is fine; absolute totals are not. | none |
 
+## Decision backtest (does following the tool beat simple alternatives?)
+`python scripts/decision_evidence.py` (about 20 minutes; needs `data/` with one team's cached picks, history and transfers).
+GW5-16 of one season, one manager's squads. Run 22 Dec 2026.
+
+**Verdict: not shown.** The tool is clearly better than picking on recent form. It is not shown to be better than captaining
+Haaland, rolling transfers over 5 weeks, or (season-long) the naive form policy. Treat every number as weak evidence.
+
+**Method.** A decision for gameweek g sees rounds before g, that week's prices (element history `value`) and no news flags; the
+bootstrap is rebuilt per week so today's injury flags and prices cannot reach the model (`tests/test_decisions.py` checks that
+rewriting GW10 onward leaves the GW10 view unchanged). Transfers are the app's own top-ranked option (`strategy._build`, 5-week
+horizon, real bank, selling prices and free transfers, hits charged). Every squad, whoever picked it, is scored the same way: XI,
+captain and bench order from that week's projections, then FPL autosubs and vice-captain on actual minutes.
+Ranges are 80% bootstrap over weeks.
+
+### Captain (mean points, not doubled; 12 weeks)
+| picker | own 15: mean / top-3 / regret | top 25 by points so far: mean / top-3 / regret |
+|---|---|---|
+| tool (top projected) | 6.67 / 5 / 5.25 | 5.58 / 3 / 6.67 |
+| highest price | 6.75 / 7 / 5.17 | 6.75 / 3 / 5.50 |
+| Haaland if available | 6.75 / 7 / 5.17 | 6.75 / 3 / 5.50 |
+| best last-5 form | 5.00 / 5 / 6.92 | 4.33 / 0 / 7.92 |
+| actual captain used | 6.25 / 5 / 5.67 | - |
+| pool average | 4.13 / - / 7.78 | 4.02 / - / 8.23 |
+
+Tool minus Haaland: -0.08 (-1.00 to +1.00) in the own squad, -1.17 (-2.00 to -0.33) in the top 25. Tool minus form: +1.67
+(+0.25 to +3.17) and +1.25 (-0.42 to +2.83). The tool picked Haaland in 9 (own) and 8 (top 25) of 12 weeks; the gap is the few
+weeks it moved off him.
+
+### Transfers, one decision at a time (from the real squad at each deadline, then both squads held still)
+| horizon | decisions | tool - roll | tool - form | form - roll |
+|---|---|---|---|---|
+| 1 GW | 12 | +2.42 (+1.25 to +3.58), won 9 lost 1 | +2.75 (+1.00 to +4.50) | -0.33 (-1.75 to +1.08) |
+| 3 GW | 10 | +3.30 (+1.00 to +5.40), won 8 lost 2 | +5.80 (+2.09 to +9.60) | -2.50 (-5.70 to +0.60) |
+| 5 GW | 8 | -0.88 (-5.12 to +3.38), won 4 lost 4 | +9.62 (+1.62 to +17.25) | -10.50 (-16.75 to -4.38) |
+
+Form = sell and buy for the biggest rise in mean points over the last 5 weeks, one free transfer a week. The tool never took a hit.
+
+### Transfers, following one policy every week to GW16 (total points)
+| from | roll | naive form | tool | real squads, same XI rule | real score |
+|---|---|---|---|---|---|
+| GW5 | 701 | 707 | 683 | 687 | 697 |
+| GW7 | 534 | 574 | 630 | 552 | 572 |
+| GW9 | 447 | 471 | 458 | 444 | 466 |
+| GW11 | 329 | 357 | 346 | 337 | 355 |
+
+The tool beat rolling from 3 of 4 starts, naive form from 1 of 4, and the real squads (same XI rule) from 3 of 4. The GW7 start
+supplies most of its margin. The four runs overlap, so they are not four samples. "Real score" includes a Triple Captain worth
+13 at GW16; the replays play no chips.
+
+### Chips (descriptive only: one decision per chip)
+Window treated as closing at GW16 (the app looks to GW19). "Rule" = play in the week with the highest projection left, which is
+what the Planner's schedule does for one chip, without its field-ownership correction.
+
+| chip | mean gain over 12 weeks | best week | rule's week |
+|---|---|---|---|
+| Bench Boost | 11.4 | 23 (GW12) | 20 (GW13) |
+| Triple Captain | 6.7 | 13 (GW7) | 13 (GW7) |
+
+Do not read the rule's result as skill: projected and actual weekly gain barely correlate (r +0.06 and +0.16), and projections
+are nearly flat without doubles (bench 10.2 to 13.7 against actual 3 to 23). A looser rule (play once now >= 0.85 x the best
+later week) played both in GW5 for 5 and 6. Wildcard and Free Hit were not tested.
+
+### Limitations
+- One season, one manager, 12 weeks; a single haul moves any mean here. The same swap often recurs in consecutive weeks of the
+  per-decision table, and the 3 and 5 GW windows overlap, so the ranges are too narrow.
+- **In-sample parameters:** model settings (half-lives, `cs_scale`, `pen_xg90`, FPL rating weight) were chosen on these same weeks,
+  which flatters the tool.
+- Mild hindsight: team strength ratings, penalty order, players' clubs and fixture dates are today's.
+- Not the whole live tool: no injury news (which would help it), no top-10k crowd nudge, rank re-ordering, chips or saved plan.
+- Scoring holds squads still after one move in the per-decision table, although the app plans later free transfers.
+
+Recheck after GW25 or so. Until then there is no case here for changing the live model.
+
 ## Known gaps (build order)
 1. (done: distributions and haul probability) Next: Monte Carlo rank distribution from these.
 2. (done: risk modes, Monte Carlo) Next: tune gamma against what actually moves rank.
 3. (done: chip planner) Next: DGW/BGW appear around GW20+, recheck then; calibrate EVENT_BOOST and SURGE against past DGW weeks.
-4. Price-change value, free-transfer value, press-conference/team news, penalty takers.
+4. Price-change value, free-transfer value, press-conference/team news. Re-backtest the betting-market weight on a bigger sample (see Quick wins: it hurt at GW5-16).
 5. Forecast edge is overstated (about +12/GW vs ~+7 historically): shrink toward history.
