@@ -1,7 +1,9 @@
 /* "Enter my FPL team": type or paste the names once, check them, and the app uses the side you really set on FPL.
    FPL.enterTeam({gw, xi, bench, chip, chips, team, done}) opens it, filled with the team the app has now. */
 FPL.enterTeam = o => {
-  const esc = FPL.esc, q = o.team ? `?team_id=${encodeURIComponent(o.team)}` : "", CH = { "": "No chip", wildcard: "Wildcard", freehit: "Free Hit", bboost: "Bench Boost", "3xc": "Triple Captain" };
+  const esc = FPL.esc,
+    q = o.team ? `?team_id=${encodeURIComponent(o.team)}` : "",
+    CH = { "": "No chip", wildcard: "Wildcard", freehit: "Free Hit", bboost: "Bench Boost", "3xc": "Triple Captain" };
   let d = document.getElementById("mydlg");
   if (!d) { d = document.createElement("dialog"); d.id = "mydlg"; d.className = "modal wide"; document.body.appendChild(d) }
   const line = p => `${p.name} (${p.team})${p.captain ? " (C)" : p.vice ? " (V)" : ""}`;
@@ -22,7 +24,8 @@ FPL.enterTeam = o => {
         <label class="mut" for="my-text" style="font-size:12px">Your 15 players</label><textarea id="my-text" rows="17" spellcheck="false" autocapitalize="words">${esc(text)}</textarea>`;
       foot = `<button class="btn pri" data-my="read" ${busy ? "disabled" : ""}>${busy ? "Checking…" : "Check names"}</button>`;
     } else {
-      const xi = rows.slice(0, 11).filter(r => r.id), pick = (k, val) => `<label>${k === "c" ? "Captain" : "Vice-captain"}<select data-my-sel="${k}"><option value="">Choose</option>${xi.map(r => `<option value="${r.id}" ${r.id === val ? "selected" : ""}>${esc(chosen(r).name)}</option>`).join("")}</select></label>`;
+      const xi = rows.slice(0, 11).filter(r => r.id),
+        pick = (k, val) => `<label>${k === "c" ? "Captain" : "Vice-captain"}<select data-my-sel="${k}"><option value="">Choose</option>${xi.map(r => `<option value="${r.id}" ${r.id === val ? "selected" : ""}>${esc(chosen(r).name)}</option>`).join("")}</select></label>`;
       const item = (r, i) => { const p = r.id && chosen(r);
         return `<div class="my-r ${!r.id ? "bad" : r.sure ? "" : "ask"}">${p ? FPL.av(p.id, "s") : ""}<span>${p ? `<b>${esc(p.name)}</b><small class="mut">${esc(p.team)} · ${p.pos} · £${p.price.toFixed(1)}m${r.sure ? "" : ` · you typed “${esc(r.raw)}”`}</small>` : `<b>${esc(r.raw)}</b><small>Not found. Go back and correct the name.</small>`}</span>${r.options.length > 1 && !r.sure ? `<select data-my-row="${i}" aria-label="Which ${esc(r.raw)}?">${r.options.map(x => `<option value="${x.id}" ${x.id === r.id ? "selected" : ""}>${esc(x.name)} (${esc(x.team)} ${x.pos})</option>`).join("")}</select>` : ""}</div>` };
       const ask = rows.filter(r => r.id && !r.sure).length, bad = problem();
@@ -55,7 +58,13 @@ FPL.enterTeam = o => {
   };
   d.onchange = e => {
     const r = e.target.dataset.myRow, s = e.target.dataset.mySel; err = "";
-    if (r != null) { const old = rows[r].id; rows[r].id = Number(e.target.value); rows[r].sure = true; if (c === old) c = rows[r].id; if (v === old) v = rows[r].id }
+    if (r != null) {
+      const old = rows[r].id;
+      rows[r].id = Number(e.target.value);
+      rows[r].sure = true;
+      if (c === old) c = rows[r].id;
+      if (v === old) v = rows[r].id
+    }
     else if (s === "chip") chip = e.target.value; else if (s === "c") c = Number(e.target.value) || null; else if (s === "v") v = Number(e.target.value) || null; else return;
     draw();
   };

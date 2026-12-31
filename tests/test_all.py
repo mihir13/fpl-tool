@@ -864,7 +864,8 @@ def test_made_api_records_and_undoes(world):
         assert [(m["out"], m["in"]) for m in r.json()["moves"]] == [(move["out"], move["in"])]
         assert move["in"] in {p.element for p in squadmod.load_squad(world["client"], 1, boot).picks}
         assert api.post("/api/made?team_id=1", json={"gw": sq.next_gw, "transfers": [move]}).status_code == 400   # already done
-        assert api.post("/api/made?team_id=1", json={"clear": True}).json()["moves"] == []
+        undo = api.post("/api/made?team_id=1", json={"clear": True}).json()
+        assert undo["moves"] == [] and undo["undone"] == [move]                      # so the page can put it back in your plan
         assert move["out"] in {p.element for p in squadmod.load_squad(world["client"], 1, boot).picks}
     finally:
         squadmod.OVERRIDES.update(bank=None, ft=None, made=None)
@@ -1831,6 +1832,17 @@ def test_a_player_losing_minutes_is_one_to_watch(world):
     row = {p["id"]: p for p in r["players"]}
     assert r["missing"] == 13 and row[ids[3]]["last_min"] == 20 and "20 minutes" in row[ids[3]]["reason"]
     assert row[ids[3]]["verdict"] in ("watch", "bench") and all(p["verdict"] != "watch" for i, p in row.items() if i != ids[3])
+
+
+def test_short_minutes_are_checked_for_everyone_whose_points_count(world):
+    from fpl import home
+    boot, fx = world["boot"], world["fx"]
+    ids = fd.pick_squad(boot)
+    world["sess"].routes["event/13/live/"] = {"elements": [{"id": i, "stats": {"minutes": 20 if i == ids[-1] else 90}} for i in ids]}
+    players = {e["id"]: e for e in boot["elements"]}
+    over = [{**f, "finished": True} for f in fx if f["event"] == 13]
+    look = lambda who: [p["id"] for p in home._watch(world["client"], players, over, who, [], 13)["short"]]
+    assert look(ids[:-1]) == [] and look(ids) == [ids[-1]]                    # Bench Boost passes all fifteen, any other week the eleven
 
 
 def test_comparing_two_players_gives_one_plain_answer(world):

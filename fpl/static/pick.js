@@ -39,7 +39,10 @@ function armband(id, key) {
   L[key] = id; sel = null; save(); draw();
 }
 
-const fixtures = p => (p.fixtures || []).map(f => { const [c, t] = FDR[f.fdr] || FDR[3]; return `<i style="background:${c};color:${t}">${esc(f.opp)} ${f.home ? "H" : "A"}</i>` }).join("") || '<i style="background:#444;color:#ddd">BLANK</i>';
+const fixtures = p => (p.fixtures || []).map(f => {
+  const [c, t] = FDR[f.fdr] || FDR[3];
+  return `<i style="background:${c};color:${t}">${esc(f.opp)} ${f.home ? "H" : "A"}</i>`
+}).join("") || '<i style="background:#444;color:#ddd">BLANK</i>';
 function card(id) {
   const p = byId().get(id), cls = sel == null ? "" : sel === id ? "on" : swapped(sel, id) ? "can" : "dim";
   const arm = L.c === id ? `<span class="arm c">${data.chip === "3xc" ? "3×" : "C"}</span>` : L.v === id ? '<span class="arm">V</span>' : "";
@@ -53,7 +56,7 @@ function bar() {
   }
   if (sim) return `<div class="txmsg"><span><b>Simulating ${CHIPS[sim.chip]}</b></span><small class="mut">Nothing is saved, and your real team is unchanged.</small></div><button class="btn" data-exit>Exit</button><button class="btn pri" data-keep>Keep in my plan</button>`;
   const custom = !same(L, recommended());
-  return `<div class="txmsg">${custom ? "<span>Your lineup is saved</span>" : '<span class="pos">✓ Recommended lineup</span>'}<small class="mut">Tap a player to captain or substitute them. Set the same team on FPL.</small></div><a class="btn" href="https://fantasy.premierleague.com/my-team" target="_blank" rel="noopener">Open FPL ↗</a>${custom ? '<button class="btn pri" data-rec>Use recommended</button>' : ""}`;
+  return `<div class="txmsg">${custom ? "<span>Your lineup is saved</span>" : '<span class="pos">✓ Recommended lineup</span>'}<small class="mut">Tap a player to captain or swap them. Then set the same team on FPL.</small></div><a class="btn" href="https://fantasy.premierleague.com/my-team" target="_blank" rel="noopener">Open FPL ↗</a>${data.gw === data.current_gw + 1 && !new URLSearchParams(location.search).has("team_id") ? '<button class="btn" data-myteam>My FPL team is different</button>' : ""}${custom ? '<button class="btn pri" data-rec>Use recommended</button>' : ""}`;
 }
 /* the captain decision for this eleven: fetched once, redrawn from the cache */
 const capKey = () => `${data.gw}|${data.chip || ""}|${[...L.xi].sort((a, b) => a - b).join(",")}`;
@@ -61,10 +64,19 @@ function captainBox(caps, m) {
   const k = capKey(), d = CAP[k];
   if (d === undefined) {
     CAP[k] = null;
-    post("/api/decision/captain", { gw: data.gw, xi: L.xi, captain: L.c, chip: data.chip || null }).then(j => { CAP[k] = j; if (k === capKey()) draw() }).catch(e => { CAP[k] = { error: e.message }; if (k === capKey()) draw() });
+    post("/api/decision/captain", { gw: data.gw, xi: L.xi, captain: L.c, chip: data.chip || null }).then(j => {
+      CAP[k] = j;
+      if (k === capKey()) draw()
+    }).catch(e => {
+      CAP[k] = { error: e.message };
+      if (k === capKey()) draw()
+    });
   }
   const odds = d && d.options ? Object.fromEntries(d.options.map(o => [o.id, o])) : {};
-  const rows = caps.map(i => { const p = m.get(i), o = odds[i]; return `<div class="capr"><span class="who">${FPL.av(i, "s")}<span><b>${esc(p.name)}</b><small class="mut">${o ? `${Math.round(o.haul * 100)}% score 10+${o.if_blank != null ? ` · blank ${FPL.places(o.if_blank)}` : ""}${o.top10k != null ? ` · top 10k ${o.top10k}%` : ""}` : ""}</small><span class="txc"><span class="fx" style="justify-content:flex-start">${fixtures(p)}</span></span></span></span><b class="m">${p.xp.toFixed(1)}</b>${L.c === i ? '<span class="tag good">Captain</span>' : `<button class="btn sm" data-cap="${i}">Set</button>`}</div>` }).join("");
+  const rows = caps.map(i => {
+    const p = m.get(i), o = odds[i];
+    return `<div class="capr"><span class="who">${FPL.av(i, "s")}<span><b>${esc(p.name)}</b><small class="mut">${o ? `${Math.round(o.haul * 100)}% score 10+${o.if_blank != null ? ` · blank ${FPL.places(o.if_blank)}` : ""}${o.top10k != null ? ` · top 10k ${o.top10k}%` : ""}` : ""}</small><span class="txc"><span class="fx" style="justify-content:flex-start">${fixtures(p)}</span></span></span></span><b class="m">${p.xp.toFixed(1)}</b>${L.c === i ? '<span class="tag good">Captain</span>' : `<button class="btn sm" data-cap="${i}">Set</button>`}</div>`
+  }).join("");
   const list = `<div style="margin-top:8px"><b>Compare captains</b>${rows}</div>`;
   if (d === null || d === undefined) return FPL.deciding(`Captain · GW${data.gw}`);
   if (d.error) return `<div class="card"><b>Captain options</b><p class="mut" style="margin:4px 0">${esc(d.error)}</p>${rows}</div>`;
@@ -75,25 +87,23 @@ function draw() {
   const m = byId(), rec = recommended(), total = points(L), diff = Math.round((total - points(rec)) * 10) / 10;
   const li = (k, v, c) => `<div class="li ${c || ""}"><small>${k}</small><b>${v}</b></div>`;
   const pl = (sim ? sim.base.data : data).plan, saved = savedChip(data.gw);
-  const chips = ["bboost", "3xc"].map(c => {
-    const on = data.chip === c, ok = on || (!REBUILD(saved) && (P.chips.some(x => x.chip === c) || pl.chips_avail.includes(c)));
-    return `<button class="btn sm ${on ? "pri" : ""}" data-chip="${c}" ${ok && !busy ? "" : "disabled"} title="${ok ? CHIPINFO[c] : REBUILD(saved) ? "One chip per gameweek" : "Not available: already used"}" style="${ok ? "" : "opacity:.35"}">${CHIPS[c]}</button>`;
-  }).join("");
-  let note = "";
+  const usable = c => data.chip === c || (!REBUILD(saved) && (P.chips.some(x => x.chip === c) || pl.chips_avail.includes(c)));
+  const chips = ["bboost", "3xc"].filter(usable).map(c => `<button class="btn sm ${data.chip === c ? "pri" : ""}" data-chip="${c}" ${busy ? "disabled" : ""} title="${CHIPINFO[c]}">${CHIPS[c]}</button>`).join("");
+  let note = "", chipLine = "";
   if (busy) note = `<div class="take"><span class="spin"></span> Trying ${CHIPS[busy]} in GW${data.gw}…</div>`;
   else if (sim) {
     const d = Math.round((points(L) - sim.base.points) * 10) / 10;
     note = `<div class="take"><b>Simulation: ${CHIPS[sim.chip]} in GW${data.gw}.</b> <b class="${d >= 0 ? "pos" : "neg"}">${sgn(d)} pts</b> against ${saved ? "your saved plan" : "no chip"}.</div>`;
-  } else if (saved) note = `<div class="take" style="display:flex;gap:10px;align-items:center"><span><b>${CHIPS[saved]}</b> is in your plan for this gameweek.</span><button class="btn sm" data-unchip style="margin-left:auto">Remove${REBUILD(saved) ? " it and its transfers" : ""}</button></div>`;
+  } else if (saved) chipLine = `<button class="lnk" data-unchip>Remove${REBUILD(saved) ? ` ${CHIPS[saved]} and its transfers` : ""}</button>`;
   const form = POS.slice(1).map(k => L.xi.filter(i => m.get(i).pos === k).length).join("-");
   const caps = [...L.xi].sort((a, b) => m.get(b).xp - m.get(a).xp).slice(0, 5);
   const inn = rec.xi.filter(i => !L.xi.includes(i)), out = L.xi.filter(i => !rec.xi.includes(i)), name = i => esc(m.get(i).name);
   const advice = [inn.length ? `Start <b>${inn.map(name).join(", ")}</b> instead of ${out.map(name).join(", ")}` : "", ""].filter(Boolean);
-  $("lineup").innerHTML = `${warn}<div class="ledger txl three">${li("Projected points", `${total.toFixed(1)}${diff && !sim ? ` <span class="${diff > 0 ? "pos" : "neg"}" style="font-size:12px">${sgn(diff)}</span>` : ""}`, "g")}${li("Captain", name(L.c))}${li("Formation", form)}</div>
-  <div class="txchips"><span class="mut">Try a chip</span>${chips}<a class="mut" href="/transfers#gw=${data.gw}" style="color:var(--acc);margin-left:auto">Wildcard, Free Hit and transfers →</a>${data.gw === data.current_gw + 1 && !new URLSearchParams(location.search).has("team_id") ? '<button class="lnk" data-myteam>Enter my FPL team</button>' : ""}</div>${note}
+  $("lineup").innerHTML = `${warn}<div class="ledger">${li("Projected", `${total.toFixed(1)}${diff && !sim ? ` <span class="${diff > 0 ? "pos" : "neg"}" style="font-size:12px">${sgn(diff)}</span>` : ""}`, "g")}${li("Captain", name(L.c))}${li("Formation", form)}</div>
+  <div class="txchips">${chips ? `<span class="mut">Chip</span>${chips}` : ""}${chipLine}<span class="sp"></span><a class="btn go" href="/transfers#gw=${data.gw}">Transfers ›</a></div>${note}
   <div class="lugrid"><div class="lu"><div class="pitchbox txpitch">${POS.map(k => `<div class="txrow">${L.xi.filter(i => m.get(i).pos === k).map(card).join("")}</div>`).join("")}
     <div class="lubench"><div class="txrow">${L.bench.map((i, n) => `<div><span class="lbl">${n ? `Sub ${n} · ${m.get(i).pos}` : "Sub GK"}</span>${card(i)}</div>`).join("")}</div></div></div>
-    <div class="actbar">${bar()}</div></div>
+    <div class="actbar ${sel != null || sim ? "on" : ""}">${bar()}</div></div>
   <div class="stack side">${captainBox(caps, m)}${advice.length ? `<div class="card"><b>The app would change</b>${advice.map(a => `<p style="margin:6px 0 0">${a}</p>`).join("")}</div>` : ""}</div></div>`;
 }
 
@@ -110,7 +120,18 @@ async function simulate(chip) {
   } catch (e) { if (mine === seq) $("err").innerHTML = `<div class="card err">Could not simulate ${CHIPS[chip]}: ${esc(e.message)}</div>` }
   if (mine === seq) { busy = null; draw(); drawStrip(data, true, LEDGER) }
 }
-function exitSim() { seq++; busy = null; if (sim) { data = sim.base.data; L = sim.base.L; sim = null } sel = null; draw(); drawStrip(data, true, LEDGER) }
+function exitSim() {
+  seq++;
+  busy = null;
+  if (sim) {
+    data = sim.base.data;
+    L = sim.base.L;
+    sim = null
+  }
+  sel = null;
+  draw();
+  drawStrip(data, true, LEDGER)
+}
 /* take a chip out of the plan; a Wildcard or Free Hit takes its transfers with it (without it they would cost points) */
 function dropChip(match) {
   for (const x of P.chips.filter(match)) if (REBUILD(x.chip)) P.transfers = P.transfers.filter(t => t.gw !== x.gw);
@@ -139,14 +160,22 @@ async function load(g) {
     data = d; sel = null; L = restoreFor(d); history.replaceState(null, "", `#gw=${d.gw}`);
     if (d.plan) LEDGER = Object.fromEntries(d.plan.ledger.map(r => [r.gw, r]));
     drawStrip(d, true, LEDGER); draw();
-  } catch (e) { $("err").innerHTML = `<div class="card err">${esc(e.message)}</div>` }
+  } catch (e) { if (!data) $("lineup").innerHTML = ""; $("err").innerHTML = `<div class="card err">${esc(e.message)}</div>` }
   finally { document.body.style.cursor = "" }
 }
 wireStrip(load, () => data, d => d.current_gw + 1);
 document.addEventListener("toggle", e => { if (e.target.dataset && e.target.dataset.dec === "cap") capOpen = e.target.open }, true);
 document.addEventListener("click", e => {
   const hit = a => e.target.closest(`[data-${a}]`); let b;
-  if ((b = hit("pk"))) { const id = Number(b.dataset.pk), l = sel == null ? null : swapped(sel, id); if (l) { L = l; sel = null; save() } else sel = sel === id ? null : id; return draw() }
+  if ((b = hit("pk"))) {
+    const id = Number(b.dataset.pk), l = sel == null ? null : swapped(sel, id);
+    if (l) {
+      L = l;
+      sel = null;
+      save()
+    } else sel = sel === id ? null : id;
+    return draw()
+  }
   if ((b = hit("cap"))) return armband(Number(b.dataset.cap), "c");
   if ((b = hit("vice"))) return armband(Number(b.dataset.vice), "v");
   if ((b = hit("prof"))) return FPL.openPlayer(Number(b.dataset.prof), { data, team: TEAM });

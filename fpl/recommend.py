@@ -73,6 +73,50 @@ def reset_projections() -> None:
         pass
 
 
+def _project(boot, fixtures, summaries, gws, next_gw):
+    from . import model
+    return model.predict(boot, fixtures, summaries or {}, gws, as_of=next_gw, dist_gws=6)
+
+
+def project_aside() -> list[str]:
+    """Work out the projections every page asks for from the latest data and leave them in data/proj/next, for adopt() to swap in.
+    Run as its own process (python -m fpl.recommend): it takes many seconds of pure calculation, which would hold up every page."""
+    import pickle
+    from . import db, service
+    from .squad import gw_context
+    boot, fixtures, summaries, _ready = service.load_ingested(db.connect())
+    nxt = gw_context(boot["events"])[1]
+    folder = _disk(0)[0] / "next"
+    folder.mkdir(parents=True, exist_ok=True)
+    for f in folder.iterdir():                      # left over from a run that was stopped
+        f.unlink()
+    made = {}
+    for last in sorted({min(38, nxt + 4), 38}):
+        gws = list(range(nxt, last + 1))
+        made[_disk((tuple(gws), nxt))[1].name] = pickle.dumps(_project(boot, fixtures, summaries, gws, nxt))
+    for name, body in made.items():
+        (folder / name).write_bytes(body)
+    return list(made)
+
+
+def adopt() -> bool:
+    """Swap in what project_aside() left. Pages keep answering from the old figures until this moment."""
+    d = _disk(0)[0]
+    new = sorted((d / "next").glob("*.pkl"))
+    if not new:
+        return False
+    names = {f.name for f in new}
+    for f in new:
+        f.replace(d / f.name)
+    for f in d.glob("*.pkl"):
+        if f.name not in names:
+            f.unlink()
+    PROJ["data"].clear()
+    PROJ["at"] = None
+    _SCORES.clear()
+    return True
+
+
 def projections_at():
     """ISO time the saved projections were calculated (None if not yet)."""
     if PROJ["at"]:
@@ -105,7 +149,7 @@ def score_players(boot: dict, fixtures: list[dict], summaries: dict | None = Non
         except Exception:
             out = None
         if out is None:
-            out = model.predict(boot, fixtures, summaries or {}, gws, as_of=next_gw, dist_gws=6)
+            out = _project(boot, fixtures, summaries, gws, next_gw)
             try:
                 from datetime import datetime, timezone
                 d.mkdir(parents=True, exist_ok=True)
@@ -124,3 +168,7 @@ def score_players(boot: dict, fixtures: list[dict], summaries: dict | None = Non
         _SCORES.pop(next(iter(_SCORES)))
     _SCORES[key] = (out, boot, fixtures, summaries)      # hold refs so ids stay unique
     return out
+
+
+if __name__ == "__main__":
+    print("projected", len(project_aside()), "sets")

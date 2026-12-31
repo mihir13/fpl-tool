@@ -1,14 +1,31 @@
 // Shared bits for every page: service worker + live deadline countdown in the top bar. Exposes window.FPL only.
 (function(){
+  // "You are looking at saved data": shown when the app cannot be reached, gone as soon as it answers again
+  let staleAt=null;
+  function stale(on,at){
+    let el=document.getElementById("stale");
+    if(!on){staleAt=null;if(el)el.remove();return}
+    staleAt=at||staleAt;
+    if(!el){el=document.createElement("div");el.id="stale";el.setAttribute("role","status");document.querySelector(".topbar")?.after(el)}
+    const t=staleAt&&new Date(staleAt);
+    el.textContent=`Can't reach the app. Showing saved data${t&&!isNaN(t)?` from ${t.toLocaleString([],{weekday:"short",hour:"2-digit",minute:"2-digit"})}`:""}, which may be out of date.`;
+  }
   // Retry transient server hiccups (5xx except 503 "no data yet", or a dropped connection) on read-only API calls.
   const _fetch=window.fetch.bind(window);
   window.fetch=async function(input,init){
     const url=typeof input==="string"?input:(input&&input.url)||"",m=((init&&init.method)||"GET").toUpperCase();
-    const safe=url.startsWith("/api/")&&(m==="GET"||/^\/api\/(pitch|strategies|candidates)/.test(url));
+    const safe=url.startsWith("/api/")&&(m==="GET"||/^\/api\/(pitch|strategies)/.test(url));
     for(let i=0;;i++){
-      try{const r=await _fetch(input,init);
+      try{
+        const r=await _fetch(input,init);
+        if(safe){const saved=r.headers.get("x-saved");stale(!!saved,saved)}
         if(!safe||i>=2||r.status<500||r.status===503)return r;
-      }catch(e){if(!safe||i>=2)throw e}
+      }catch(e){
+        if(!safe||i>=2){
+          if(safe)stale(true);
+          throw e instanceof TypeError?new Error("Can't reach the app. Check your connection and try again."):e;
+        }
+      }
       await new Promise(res=>setTimeout(res,400*(i+1)));
     }
   };
@@ -51,18 +68,28 @@
       <div class="row"><button class="btn" id="s-refresh">Refresh prices &amp; news</button></div>
       <h3 style="font-size:14px;margin:16px 0 4px" id="alerts">Phone alerts</h3><div id="s-alerts"><p class="mut" style="margin:0">Loading…</p></div>`);
       alertBox(d.querySelector("#s-alerts"));
-      const save=async(b,f)=>{const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bank:b,ft:f})});
-        const x=await r.json().catch(()=>({}));if(r.ok){location.reload()}else d.querySelector("#s-msg").textContent=x.detail||"Failed"};
+      const save=async(b,f)=>{
+        const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bank:b,ft:f})});
+        const x=await r.json().catch(()=>({}));
+        if(r.ok){location.reload()}else d.querySelector("#s-msg").textContent=x.detail||"Failed"
+      };
       d.querySelector("#s-save").onclick=()=>save(d.querySelector("#s-bank").value,d.querySelector("#s-ft").value);
       d.querySelector("#s-clear").onclick=()=>save(null,null);
-      d.querySelector("#s-refresh").onclick=async e=>{e.target.textContent="Refreshing…";await fetch("/api/refresh",{method:"POST"});location.reload()};
+      d.querySelector("#s-refresh").onclick=async e=>{
+        e.target.textContent="Refreshing…";
+        await fetch("/api/refresh",{method:"POST"});
+        location.reload()
+      };
     }).catch(()=>{d.innerHTML=modalHTML("Settings",'<p class="neg">Could not load settings.</p>')});
   }
   // phone alerts: sent by the server through ntfy, only once you switch them on
   async function alertBox(el,body,said){
     let j;
-    try{const r=await fetch("/api/alerts",body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});j=await r.json();
-      if(!r.ok){said=j.detail||"That did not work";j=await(await fetch("/api/alerts")).json()}}
+    try{
+      const r=await fetch("/api/alerts",body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});
+      j=await r.json();
+      if(!r.ok){said=j.detail||"That did not work";j=await(await fetch("/api/alerts")).json()}
+    }
     catch(e){el.innerHTML='<p class="neg" style="margin:0">Could not reach the app.</p>';return}
     const topic=j.url?j.url.split("/").pop():"";
     el.innerHTML=(j.on?`<ol class="al-s"><li>Install the free <b>ntfy</b> app on your phone (App Store or Google Play).</li><li>In it, add a subscription to this channel:<div class="al-t"><code>${esc(topic)}</code><button class="btn sm" data-al="copy">Copy</button></div></li><li>Send a test to check it arrives.</li></ol>
@@ -101,20 +128,14 @@
     try{localStorage.setItem("fpl-t:"+url,String(Date.now()));if(sj!==oldS)localStorage.setItem(key,sj)}catch(e){}
     if(sj!==oldS)render(j,false);
   }
-  // projections are saved, not recomputed on every request: show when they were made and let the user rebuild them
   const ago=iso=>{if(!iso)return "not calculated yet";const m=Math.round((Date.now()-new Date(iso))/6e4);
     return m<2?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" d ago"};
-  function proj(el){
-    if(typeof el==="string")el=document.getElementById(el);if(!el)return;
-    fetch("/api/projections").then(r=>r.json()).then(s=>{
-      el.innerHTML=`Projections updated ${ago(s.at)}${s.stale?' · <b style="color:var(--warn)">newer data available</b>':""} <button class="btn" data-recalc style="padding:2px 10px;margin-left:6px">Recalculate</button>`}).catch(()=>{});
-  }
   document.addEventListener("click",async e=>{const b=e.target.closest("[data-recalc]");if(!b)return;
     b.disabled=true;b.textContent="Calculating…";
     try{await fetch("/api/projections/refresh",{method:"POST"})}catch(x){}
     Object.keys(localStorage).filter(k=>k.startsWith("fpl-c:")).forEach(k=>localStorage.removeItem(k));location.reload()});
   // ---- player card + pitch (shared by Home and Team) ----
-  const FD={1:["#375523","#fff"],2:["#00fc7a","#000"],3:["#e7e7e7","#000"],4:["#ff1751","#fff"],5:["#80072d","#fff"]};
+  const FD={1:["#375523","#fff"],2:["#00fc7a","#000"],3:["#e7e7e7","#000"],4:["#d3113f","#fff"],5:["#80072d","#fff"]};
   const rep=(n,e)=>n?(n>3?`<span>${e}×${n}</span>`:e.repeat(n)):"";
   // mode "points": current/past GW, points in a navy strip under the name (0 until a player has points)
   // mode "projected": opponent strip, then projected points
@@ -124,14 +145,17 @@
     const flag=p.flag||(p.status&&(p.status!=="a"||(p.chance!=null&&p.chance<100))?(p.chance===0||["i","s","u"].includes(p.status)?"red":"amber"):null);
     let bottom;
     if(mode==="projected"){
-      const fx=(p.fixtures||[]).map(f=>{const[c,t]=FD[f.fdr]||FD[3];return `<span style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})</span>`}).join("")||`<span style="background:#444;color:#ddd">BLANK</span>`;
+      const fx=(p.fixtures||[]).map(f=>{
+        const[c,t]=FD[f.fdr]||FD[3];
+        return `<span style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})</span>`
+      }).join("")||`<span style="background:#444;color:#ddd">BLANK</span>`;
       bottom=`<div class="fxs">${fx}</div><div class="s last">${p.xp!=null?Number(p.xp).toFixed(1):"–"}</div>`;
     }else{
       const v=p.starter===false?(p.pts||0):(p.total!=null?p.total:(p.pts||0));
       bottom=`<div class="s last ${v>=9?"hi":""}">${v}</div>`;
     }
     const ic=mode==="projected"?"":`<div class="ic">${rep(st.goals_scored,"⚽")}${rep(st.assists,"👟")}</div>`;
-    return `<${tagO} class="pc ${p.new?"new":""}" title="${esc(p.name)}">${p.captain?'<div class="c">C</div>':p.vice?'<div class="c v">V</div>':""}${flag?`<div class="w ${flag==="red"?"r":""}">!</div>`:""}${p.yc>0&&p.yc_to_ban!=null&&p.yc_to_ban<=2?`<div class="yb ${p.yc_to_ban===1?"r":""}" title="${p.yc} yellow cards: ${p.yc_to_ban===1?"one more":p.yc_to_ban+" more"} means a ban">🟨${p.yc}</div>`:""}${p.sub?`<div class="sb ${p.sub}">${p.sub==="in"?"▲":"▼"}</div>`:""}${ic}${av(p.id,"l")}<div class="n">${esc(p.name)}${o.after?o.after(p):""}</div>${bottom}</${tagC}>`;
+    return `<${tagO} class="pc ${p.new?"new":""}" title="${esc(p.name)}">${p.captain?'<div class="c">C</div>':p.vice?'<div class="c v">V</div>':""}${flag?`<div class="w ${flag==="red"?"r":""}">!</div>`:""}${p.yc>0&&p.yc_to_ban!=null&&p.yc_to_ban<=2?`<div class="yb ${p.yc_to_ban===1?"r":""}" title="${p.yc} yellow cards: ${p.yc_to_ban===1?"one more":p.yc_to_ban+" more"} means a ban">${p.yc}</div>`:""}${p.sub?`<div class="sb ${p.sub}">${p.sub==="in"?"▲":"▼"}</div>`:""}${ic}${av(p.id,"l")}<div class="n">${esc(p.name)}${o.after?o.after(p):""}</div>${bottom}</${tagC}>`;
   }
   function pitch(xi,bench,mode,o){
     const row=k=>`<div class="row">${xi.filter(p=>p.pos===k).map(p=>pcard(p,mode,o)).join("")}</div>`;
@@ -150,7 +174,11 @@
   function ticker(TK,o){
     o=o||{};let rows=TK.rows.slice();
     if(o.mine)rows=rows.filter(r=>r.mine);if(o.sort)rows.sort((a,b)=>((o.model?a.mavg:a.avg)??9)-((o.model?b.mavg:b.avg)??9));
-    const R=f=>o.model&&f.mdr?f.mdr:f.fdr,cell=c=>c.length?`<div class="dbl">${c.map(f=>{const[bg,t]=FD[R(f)]||FD[3];return `<span class="c" style="background:${bg};color:${t}" title="${o.model&&f.xgf!=null?"Expected goals "+f.xgf+" for, "+f.xga+" against":"FPL rating "+f.fdr}">${esc(f.opp)} ${f.home?"(H)":"(A)"}</span>`}).join("")}</div>`:`<span class="c" style="background:#444;color:#ddd">–</span>`;
+    const R=f=>o.model&&f.mdr?f.mdr:f.fdr,
+      cell=c=>c.length?`<div class="dbl">${c.map(f=>{
+        const[bg,t]=FD[R(f)]||FD[3];
+        return `<span class="c" style="background:${bg};color:${t}" title="${o.model&&f.xgf!=null?"Expected goals "+f.xgf+" for, "+f.xga+" against":"FPL rating "+f.fdr}">${esc(f.opp)} ${f.home?"(H)":"(A)"}</span>`
+      }).join("")}</div>`:`<span class="c" style="background:#444;color:#ddd">–</span>`;
     return `<div class="tk"><table><tr><th style="text-align:left">Club</th>${TK.gws.map(g=>`<th data-gw="${g.gw}" class="${g.gw===o.sel?"selc":""}">GW${g.gw}</th>`).join("")}<th>Avg</th></tr>`+
       rows.map(r=>`<tr class="${r.mine?"mine":""}"><td class="t">${esc(r.short)}${r.mine?` <span class="mut">×${r.mine}</span>`:""}</td>${r.cells.map(c=>`<td>${cell(c)}</td>`).join("")}<td class="mut">${(o.model?r.mavg:r.avg)??"–"}</td></tr>`).join("")+`</table></div>`;
   }
@@ -158,26 +186,12 @@
   function stats(d){
     const s=d.summary,avg=d.average||null,low=avg!=null&&s.points<avg,live=d.mode==="live",L=d.live||{};
     const mv=(a,b)=>a&&b?a-b:0,arrow=m=>m?` <span class="arrow ${m>0?"up":"down"}">${m>0?"▲":"▼"} ${Math.abs(m).toLocaleString()}</span>`:"";
-    const orank=mv(s.prev_overall_rank,s.overall_rank),grank=mv(s.prev_rank,s.rank);
+    const orank=mv(s.prev_overall_rank,s.overall_rank);
     const bar=live?`<div class="livebar"><span class="lv">LIVE</span>${L.in_play?`<b style="color:var(--acc)">${L.in_play} playing now</b>`:""}${L.yet_to_play?`<span class="mut">${L.yet_to_play} yet to play</span>`:""}${!L.to_play?'<span class="mut">All matches done</span>':""}${L.bonus_pending?'<span class="mut">provisional bonus</span>':""}</div>`:"";
-    return `${bar}<div class="hs">
-    <div class="big main ${low?"low":""}"><span class="k">Points${live?" so far":""}</span><b>${s.points}</b>${avg!=null?`<small>${s.points>=avg?"+":""}${s.points-avg} vs average</small>`:""}</div>
-    <div class="big avg"><span class="k">Average</span><b>${avg??"–"}</b></div>
-    <div class="big hi"><span class="k">Highest</span><b>${d.highest??"–"}</b></div>
-    <div class="big"><span class="k">Overall rank${d.provisional?" (provisional)":""}</span><b style="font-size:26px">${s.overall_rank?.toLocaleString()??"–"}</b>${arrow(orank)}</div></div>
-  <div class="sec2"><div class="card"><h3>Points</h3><div class="kv2"><span class="mut">GW rank</span><b>${s.rank?.toLocaleString()??"–"}${arrow(grank)}</b><span class="mut">Total points</span><b>${s.total_points}</b><span class="mut">Bench points</span><b>${s.bench_points}</b></div></div>
-  <div class="card"><h3>Squad</h3><div class="kv2"><span class="mut">Transfers used</span><b>${s.transfers}${s.hit?` <span class="neg">(−${s.hit})</span>`:""}</b><span class="mut">In the bank</span><b>£${s.bank.toFixed(1)}m</b><span class="mut">Squad value</span><b>£${s.value.toFixed(1)}m</b></div></div></div>`;
-  }
-  // compact full-width version of the stats (Home)
-  function statsBar(d){
-    const s=d.summary,avg=d.average||null,low=avg!=null&&s.points<avg,live=d.mode==="live",L=d.live||{};
-    const mv=(a,b)=>a&&b?a-b:0,arrow=m=>m?` <span class="arrow ${m>0?"up":"down"}">${m>0?"▲":"▼"} ${Math.abs(m).toLocaleString()}</span>`:"";
-    const cell=(k,v,x)=>`<div class="sc"><span class="k">${k}</span><b>${v}</b>${x?`<small>${x}</small>`:""}</div>`;
-    const pills=live?`<div class="pills">${L.in_play?`<span class="pill on">${L.in_play} playing now</span>`:""}${L.yet_to_play?`<span class="pill">${L.yet_to_play} yet to play</span>`:""}${!L.to_play?'<span class="pill">All matches done</span>':""}</div>`:"";
-    return `<div class="card sbar"><div class="sc main ${low?"low":""}"><div class="mh2"><span class="k">Gameweek ${d.gw}</span>${live?'<span class="lv">LIVE</span>':'<span class="k">Final</span>'}</div><div class="pts"><b>${s.points}<i>pts</i></b>${avg!=null?`<small>${s.points>=avg?"+":""}${s.points-avg} vs average</small>`:""}</div>${pills}</div>
-    ${cell("Average",avg??"–")}${cell("Highest",d.highest??"–")}
-    ${cell("Overall rank"+(d.provisional?" (provisional)":""),s.overall_rank?.toLocaleString()??"–",arrow(mv(s.prev_overall_rank,s.overall_rank)))}
-    ${cell("GW rank",s.rank?.toLocaleString()??"–",arrow(mv(s.prev_rank,s.rank)))}</div>`;
+    const fact=(k,v)=>`<div><small>${k}</small><b>${v}</b></div>`;
+    return `${bar}<div class="card score1 ${low?"low":""}"><div class="p"><small>GW${d.gw} points${live?" so far":""}</small><b>${s.points}</b>${avg!=null?`<small>${Math.abs(s.points-avg)} ${low?"below":"above"} average</small>`:""}</div>
+    ${fact("Average",avg??"–")}${fact("Highest",d.highest??"–")}<div><small>Overall rank${d.provisional?" (provisional)":""}</small><b>${s.overall_rank?.toLocaleString()??"–"}${arrow(orank)}</b></div></div>
+    <div class="card facts">${fact("GW rank",s.rank?.toLocaleString()??"–")}${fact("Total points",s.total_points)}${fact("Left on bench",s.bench_points)}${fact("Transfers",`${s.transfers}${s.hit?` <span class="neg">−${s.hit}</span>`:""}`)}${fact("Bank",`£${s.bank.toFixed(1)}m`)}${fact("Squad value",`£${s.value.toFixed(1)}m`)}</div>`;
   }
   // one decision per page: what to do, how sure, rank if it goes well or badly, what would change it (see fpl/decide.py)
   const places=n=>{const a=Math.abs(n);return (n<0?"−":"+")+(a>=1e6?(a/1e6).toFixed(2)+"M":a>=1e3?Math.round(a/1e3)+"k":Math.round(a))};
@@ -191,10 +205,32 @@
   const WHY={appearance:"Appearance",goals:"Goals",assists:"Assists",clean_sheet:"Clean sheet",goals_conceded:"Goals conceded",saves:"Saves",bonus:"Bonus",defensive_actions:"Defensive actions",cards:"Cards"};
   function why(e){
     if(!e.fixtures.length)return `<p class="mut">No fixture this gameweek.</p>`;
-    return e.fixtures.map(f=>{const rows=Object.entries(f.points).filter(([k,v])=>Math.abs(v)>=0.05).sort((a,b)=>b[1]-a[1]),mx=Math.max(...rows.map(r=>Math.abs(r[1])),0.1),i=f.inputs;
+    return e.fixtures.map(f=>{
+      const rows=Object.entries(f.points).filter(([k,v])=>Math.abs(v)>=0.05).sort((a,b)=>b[1]-a[1]),mx=Math.max(...rows.map(r=>Math.abs(r[1])),0.1),i=f.inputs;
       return `<div class="why"><div class="wh"><b>${esc(e.name)} ${f.home?"vs":"at"} ${esc(f.opp)}</b><span><b>${f.total.toFixed(1)}</b> xP</span></div>
       ${rows.map(([k,v])=>`<div class="wr"><span>${WHY[k]||k}</span><span class="wb"><i class="${v<0?"neg":""}" style="width:${Math.abs(v)/mx*100}%"></i></span><b>${v>0?"+":""}${v.toFixed(2)}</b></div>`).join("")}
-      <p class="mut" style="margin:8px 0 0;font-size:12px">Starts ${Math.round(i.p_start*100)}% (~${i.exp_minutes} min)${i.available<1?` · ${Math.round(i.available*100)}% fit`:""} · expected goals: ${i.team_xg} for, ${i.opp_xg} against → <b>${Math.round(i.p_clean_sheet*100)}%</b> clean sheet. Opponent attack ${i.opp_attack}× league average${i.opp_missing>.05?`, ${Math.round(i.opp_missing*100)}% of their minutes unavailable`:""}; own defence ${i.own_defence}× (lower is tighter).</p></div>`}).join("")+(e.news?`<p style="color:var(--warn)">${esc(e.news)}</p>`:"")}
+      <p class="mut" style="margin:8px 0 0;font-size:12px">Starts ${Math.round(i.p_start*100)}% (~${i.exp_minutes} min)${i.available<1?` · ${Math.round(i.available*100)}% fit`:""} · expected goals: ${i.team_xg} for, ${i.opp_xg} against → <b>${Math.round(i.p_clean_sheet*100)}%</b> clean sheet. Opponent attack ${i.opp_attack}× league average${i.opp_missing>.05?`, ${Math.round(i.opp_missing*100)}% of their minutes unavailable`:""}; own defence ${i.own_defence}× (lower is tighter).</p></div>`
+    }).join("")+(e.news?`<p style="color:var(--warn)">${esc(e.news)}</p>`:"")}
+
+  // tabs and switches say what they are and which one is chosen, wherever a page draws them
+  const say=(el,k,v)=>{if(el.getAttribute(k)!==v)el.setAttribute(k,v)};
+  function roles(){
+    document.querySelectorAll(".tabs,.ptabs").forEach(box=>{
+      say(box,"role","tablist");
+      box.querySelectorAll("button").forEach(b=>{
+        say(b,"role","tab");
+        say(b,"aria-selected",String(b.classList.contains("on")))
+      })
+    });
+    document.querySelectorAll(".seg button").forEach(b=>say(b,"aria-pressed",String(b.classList.contains("on"))));
+  }
+  let due=0;
+  new MutationObserver(()=>{
+    if(!due)due=setTimeout(()=>{
+      due=0;
+      roles()
+    })
+  }).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["class"]});
 
   // ---- persistent context rail (wide screens): who you are, where you stand, what is available ----
   function buildRail(){
@@ -207,19 +243,26 @@
     const CH=[["wildcard","Wildcard"],["freehit","Free Hit"],["bboost","Bench Boost"],["3xc","Triple Captain"]];
     let H=null,R=null;
     const draw=()=>{if(!H)return;
-      const ms=new Date(H.deadline)-Date.now(),urgent=ms<86400e3,sm=R&&R.summary,mv=(a,b)=>a&&b?a-b:0;
-      const arrow=m=>m?`<span class="arrow ${m>0?"up":"down"}">${m>0?"▲":"▼"} ${Math.abs(m).toLocaleString()}</span>`:"";
-      document.getElementById("rl-main").innerHTML=`<div class="rl-who"><b>${esc(H.manager||"My team")}</b></div>
-      <div class="rl-card"><small>Overall rank</small><b>${sm&&sm.overall_rank?sm.overall_rank.toLocaleString():"–"}</b>${sm?arrow(mv(sm.prev_overall_rank,sm.overall_rank)):""}${sm&&R.gw?`<span class="mut">after GW${R.gw}${R.provisional?" (provisional)":""}</span>`:""}</div>
-      <div class="rl-card ${urgent?"urgent":""}"><small>GW${H.next_gw} deadline</small><b id="rl-cd">${fmtLeft(ms)}</b><span class="mut">${new Date(H.deadline).toLocaleString([],{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</span></div>
-      <div class="rl-grid"><div><small>Free transfers</small><b>${H.free_transfers}</b></div><div><small>In the bank</small><b>£${H.bank.toFixed(1)}m</b></div></div>
-      ${H.value?`<div class="rl-line"><span class="mut">Team value</span><b>£${H.value.toFixed(1)}m</b></div>`:""}
-      <div class="rl-ch"><small>Chips</small>${CH.map(([k,n])=>`<span class="rl-pill ${H.chips_available.includes(k)?"on "+(k==="3xc"?"c3xc":k):"used"}" title="${H.chips_available.includes(k)?"Available":"Used"}">${n}</span>`).join("")}</div>`;
+      const ms=new Date(H.deadline)-Date.now(),urgent=ms<86400e3?"urgent":"",sm=R&&R.summary,
+        up=sm&&sm.prev_overall_rank&&sm.overall_rank?sm.prev_overall_rank-sm.overall_rank:0;
+      const arrow=up?`<span class="arrow ${up>0?"up":"down"}">${up>0?"▲":"▼"} ${Math.abs(up).toLocaleString()}</span>`:"";
+      const day=o=>new Date(H.deadline).toLocaleString([],{weekday:"short",hour:"2-digit",minute:"2-digit",...o}),
+        rank=sm&&sm.overall_rank?sm.overall_rank.toLocaleString():"–";
+      document.getElementById("rl-main").innerHTML=`<div class="rl">
+      <div><small>${esc(H.manager||"My team")}</small><b>${rank}</b> ${arrow}<span class="mut" style="display:block">Overall rank${sm&&R.gw?` after GW${R.gw}${R.provisional?", provisional":""}`:""}</span></div>
+      <div class="${urgent}"><small>GW${H.next_gw} deadline</small><b data-left>${fmtLeft(ms)}</b><span class="mut" style="display:block">${day({day:"numeric",month:"short"})}</span></div>
+      <div class="rl-grid"><div><small>Free transfers</small><b>${H.free_transfers}</b></div><div><small>Bank</small><b>£${H.bank.toFixed(1)}m</b></div>${H.value?`<div><small>Value</small><b>£${H.value.toFixed(1)}m</b></div>`:""}</div>
+      <div class="rl-ch"><small>Chips</small>${CH.map(([k,n])=>{
+        const on=H.chips_available.includes(k);
+        return `<span class="${on?"":"used"}">${n}<em>${on?"Available":"Used"}</em></span>`
+      }).join("")}</div></div>`;
       line.hidden=false;
-      line.innerHTML=`<span class="${urgent?"urgent":""}">GW${H.next_gw} deadline <b id="sl-cd">${fmtLeft(ms)}</b> <span class="mut">${new Date(H.deadline).toLocaleString([],{weekday:"short",hour:"2-digit",minute:"2-digit"})}</span></span><span class="money"><b>${H.free_transfers}</b> free transfer${H.free_transfers===1?"":"s"} · <b>£${H.bank.toFixed(1)}m</b> <span class="mut">on FPL now</span></span>${sm&&sm.overall_rank?`<a class="rank" href="/team">Rank <b>${sm.overall_rank.toLocaleString()}</b> ${arrow(mv(sm.prev_overall_rank,sm.overall_rank))}${R.provisional?' <span class="mut">provisional</span>':""}</a>`:""}`};
+      line.innerHTML=`<div class="${urgent}"><small>GW${H.next_gw} deadline</small><b data-left>${fmtLeft(ms)}</b><i>${day()}</i></div>
+      <div><small>Free transfers</small><b>${H.free_transfers}</b><i>£${H.bank.toFixed(1)}m bank</i></div>
+      <a class="rk" href="/team"><small>Overall rank</small><b>${rank}</b><i>${arrow||"&nbsp;"}</i></a>`};
     swr("/api/home",d=>{H=d;draw();
       if(d.current_gw)fetch(`/api/pitch?gw=${d.current_gw}`).then(r=>r.ok?r.json():null).then(j=>{R=j;draw()}).catch(()=>{})}).catch(()=>{});
-    setInterval(()=>{if(H)document.querySelectorAll("#rl-cd,#sl-cd").forEach(e=>e.textContent=fmtLeft(new Date(H.deadline)-Date.now()))},30000);
+    setInterval(()=>{if(H)document.querySelectorAll("[data-left]").forEach(e=>e.textContent=fmtLeft(new Date(H.deadline)-Date.now()))},30000);
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",buildRail);else buildRail();
 
@@ -232,14 +275,22 @@
   const ptsCls=v=>v>=9?"hi":v>=5?"mid":v<=2?"lo":"";
   function openPlayer(id,ctx){
     ctx=ctx||{};
-    let dlg=document.getElementById("dlg");if(!dlg){dlg=document.createElement("dialog");dlg.id="dlg";dlg.className="modal wide";document.body.appendChild(dlg)}
+    let dlg=document.getElementById("dlg");if(!dlg){
+      dlg=document.createElement("dialog");
+      dlg.id="dlg";
+      dlg.className="modal wide";
+      document.body.appendChild(dlg)
+    }
     dlg.className="modal wide pm";
     dlg.innerHTML=`<div class="mh"><div class="t"><h3>Loading…</h3></div><form method="dialog"><button class="x" aria-label="Close">✕</button></form></div><div class="mb"><p class="mut"><span class="spin"></span> Loading player…</p></div>`;
     if(!dlg.open)dlg.showModal();
     const find=d=>[...(d.xi||[]),...(d.bench||[]),...(ctx.extra||[])].find(x=>x.id===id);
     const base=ctx.data?Promise.resolve(ctx.data):pitchFor(ctx.gw,ctx.team);
     Promise.all([base,fetch(`/api/player/${id}`).then(r=>r.ok?r.json():null).catch(()=>null)]).then(([d,x])=>{
-      const p=find(d)||(ctx.data&&find(ctx.data));if(!p){dlg.querySelector(".mb").innerHTML='<p class="mut">Player not found in this squad.</p>';return}
+      const p=find(d)||(ctx.data&&find(ctx.data));if(!p){
+        dlg.querySelector(".mb").innerHTML='<p class="mut">Player not found in this squad.</p>';
+        return
+      }
       const proj=d.mode==="projected",gwn=d.gw,out=ctx.onOut&&proj&&p.starter!==undefined;
       const flag=p.status&&p.status!=="a"&&p.chance!=null?`${p.chance}% chance`:p.status&&p.status!=="a"?"Doubt":"";
       const tile=(k,v,sub,c)=>`<div class="pm-t ${c||""}"><small>${k}</small><b>${v}</b>${sub?`<span>${sub}</span>`:""}</div>`;
@@ -247,8 +298,15 @@
         tile(`GW${gwn} points`,p.starter===false?(p.pts||0):(p.total!=null?p.total:(p.pts||0)),p.minutes!=null?p.minutes+" min":"",(p.total||p.pts||0)>=9?"acc":"");
       const sea=x&&x.season,pr=x&&x.price;
       const fx=(x&&x.next&&x.next.length?x.next.filter(f=>proj?f.gw>=gwn:f.gw>gwn).slice(0,6):null);
-      const fxHTML=fx?fx.map(f=>{const[c,t]=FD[f.fdr]||FD[3];return `<span class="pm-fx" style="background:${c};color:${t}"><small>GW${f.gw}</small>${esc(f.opp)} (${f.home?"H":"A"})</span>`}).join(""):(p.fixtures||[]).map(f=>{const[c,t]=FD[f.fdr]||FD[3];return `<span class="pm-fx" style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})${f.score?" "+esc(f.score):""}</span>`}).join("");
-      const DCT={DEF:10,MID:12,FWD:12},SL={goals_scored:["⚽","Goals"],assists:["👟","Assists"],clean_sheets:["🧤","Clean sheet"],bonus:["⭐","Bonus"],saves:["🥅","Saves"],yellow_cards:["🟨","Yellow card"],red_cards:["🟥","Red card"],own_goals:["🥅","Own goal"],penalties_missed:["❌","Penalty missed"],penalties_saved:["🧤","Penalty saved"]};
+      const fxHTML=fx?fx.map(f=>{
+        const[c,t]=FD[f.fdr]||FD[3];
+        return `<span class="pm-fx" style="background:${c};color:${t}"><small>GW${f.gw}</small>${esc(f.opp)} (${f.home?"H":"A"})</span>`
+      }).join(""):(p.fixtures||[]).map(f=>{
+        const[c,t]=FD[f.fdr]||FD[3];
+        return `<span class="pm-fx" style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})${f.score?" "+esc(f.score):""}</span>`
+      }).join("");
+      const DCT={DEF:10,MID:12,FWD:12},
+        SL={goals_scored:["⚽","Goals"],assists:["👟","Assists"],clean_sheets:["🧤","Clean sheet"],bonus:["⭐","Bonus"],saves:["🥅","Saves"],yellow_cards:["🟨","Yellow card"],red_cards:["🟥","Red card"],own_goals:["🥅","Own goal"],penalties_missed:["❌","Penalty missed"],penalties_saved:["🧤","Penalty saved"]};
       const chips=Object.entries(p.stats||{}).filter(([k])=>SL[k]).map(([k,v])=>`<span class="pm-chip"><i>${SL[k][0]}</i>${SL[k][1]}${["clean_sheets"].includes(k)?"":` <b>${v}</b>`}</span>`);
       const dc=(p.stats||{}).defensive_contribution,th=DCT[p.pos];
       if(dc&&th)chips.push(`<span class="pm-chip ${dc>=th?"hit":""}" title="Tackles, interceptions, clearances and blocks${p.pos==="DEF"?"":" (plus recoveries)"} in the match. Reach ${th} to earn 2 points."><i>🛡</i>Defensive actions <b>${dc}/${th}</b>${dc>=th?" · +2 pts":""}</span>`);
@@ -293,10 +351,16 @@
       </div>
       <div class="pm-f">${out?`<button class="btn pri" id="pm-out">Transfer out…</button>`:""}<a class="btn" href="/players#compare=${p.id},">Compare</a><a class="btn pri" href="/player/${p.id}${ctx.team?`?team_id=${encodeURIComponent(ctx.team)}`:""}">Full profile →</a></div>`;
       if(out)dlg.querySelector("#pm-out").onclick=()=>{dlg.close();ctx.onOut(id)};
-      if(proj)fetch(`/api/explain/${p.id}?gw=${gwn}`).then(r=>r.json()).then(e=>{const b=dlg.querySelector("#whybox");if(b)b.innerHTML=`<h4 class="pm-s">Why this projection</h4>`+why(e)}).catch(()=>{const b=dlg.querySelector("#whybox");if(b)b.remove()});
+      if(proj)fetch(`/api/explain/${p.id}?gw=${gwn}`).then(r=>r.json()).then(e=>{
+        const b=dlg.querySelector("#whybox");
+        if(b)b.innerHTML=`<h4 class="pm-s">Why this projection</h4>`+why(e)
+      }).catch(()=>{
+        const b=dlg.querySelector("#whybox");
+        if(b)b.remove()
+      });
     }).catch(e=>{dlg.querySelector(".mb").innerHTML=`<p class="neg">${esc(e.message)}</p>`});
   }
-  window.FPL={decision,deciding,places,openPlayer,why,statsBar,stats,esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr,proj,pcard,pitch,recalcBtn,FD,ticker,modalHTML};
+  window.FPL={decision,deciding,places,openPlayer,why,stats,esc,fmtLeft,av,badgeOf,badgeShort,shirt,swr,pcard,pitch,recalcBtn,FD,ticker,modalHTML};
 })();
 
 /* ---------- your transfer plan and lineups, shared between your devices through the server ----------
@@ -308,7 +372,11 @@
   const read = () => ({ plan: get("fpl-plan2", { transfers: [], chips: [] }), lineup: get("fpl-lineup", {}) });
   const canon = s => JSON.stringify([s.plan.transfers || [], s.plan.chips || [], s.lineup || {}]);
   const empty = s => canon(s) === canon({ plan: {}, lineup: {} });
-  const adopt = s => { localStorage.setItem("fpl-plan2", JSON.stringify(s.plan)); localStorage.setItem("fpl-lineup", JSON.stringify(s.lineup)); mark(s.rev, s) };
+  const adopt = s => {
+    localStorage.setItem("fpl-plan2", JSON.stringify(s.plan));
+    localStorage.setItem("fpl-lineup", JSON.stringify(s.lineup));
+    mark(s.rev, s)
+  };
   const mark = (rev, s) => localStorage.setItem("fpl-sync", JSON.stringify({ rev, snap: canon(s) }));
   let chain = Promise.resolve();
   const queued = fn => (chain = chain.then(fn).catch(() => false));        // offline: keep the local copy, retry next time
@@ -341,7 +409,10 @@
     xi: d.xi.map(p => p.id), bench: d.bench.map(p => p.id),
     c: (d.xi.find(p => p.captain) || d.xi[0]).id, v: (d.xi.find(p => p.vice) || d.xi[1]).id
   });
-  const legal = (ids, m) => ids.length === 11 && POS.every(k => { const n = ids.filter(i => m.get(i).pos === k).length; return n >= LIMITS[k][0] && n <= LIMITS[k][1] });
+  const legal = (ids, m) => ids.length === 11 && POS.every(k => {
+    const n = ids.filter(i => m.get(i).pos === k).length;
+    return n >= LIMITS[k][0] && n <= LIMITS[k][1]
+  });
   function restore(d) {                     // a signing takes the place of the player sold in his position
     const rec = recommended(d), saved = get("fpl-lineup", {})[d.gw], m = byId(d);
     if (!saved) return rec;

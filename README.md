@@ -256,7 +256,9 @@ FPL's rule for the Premier League: reach **5** yellow cards by your club's 19th 
 `deploy/deploy.sh` copies the project to a Linux box over SSH, sets up a Python environment, and installs:
 
 - a **systemd service** that keeps the app running, and
-- **cron jobs**: a full data refresh at 06:30 UK time every day, and a light price refresh every 30 minutes.
+- **cron jobs**: a full data refresh at 06:30 UK time every day, a light price refresh every 30 minutes, and a backup at 03:45.
+
+New results and changes in player fitness rebuild the projections on their own, within a few minutes. **Recalculate** is only there if you do not want to wait.
 
 ```bash
 FPL_HOST=user@your-server ./deploy/deploy.sh
@@ -266,9 +268,19 @@ Optional `FPL_DIR` (default `/mnt/fpl-tool`) and `FPL_PORT` (default `8012`). Pu
 
 The app is meant to stay **private**: run it on your home network or behind something like Tailscale. It has no login, so do not expose it to the public internet.
 
+### Backups
+
+`fpl/backup.py` keeps a small nightly copy of what cannot be downloaded again (your saved plans and settings, the price and injury logs, each day's player list and the forecasts) in `/var/backups/fpl-tool`, newest 14. Every deploy also brings the newest one to `data/backups/` on your own computer, because a copy on the same drive does not survive that drive. To put one back:
+
+```bash
+python -m fpl.backup --restore fpl-YYYY-MM-DD.tar.gz
+```
+
+Then run `python -m fpl.ingest` to fetch match histories again. The same job drops daily copies of match histories that a newer one replaces, so the database stays the same size.
+
 ### Install it on your phone
 
-Open the site in your phone's browser and choose *Add to Home Screen*. It is a progressive web app, so it opens full-screen, and previously loaded pages still work offline.
+Open the site in your phone's browser and choose *Add to Home Screen*. It is a progressive web app, so it opens full-screen, and previously loaded pages still work offline, with a yellow bar saying that what you see is saved and may be old.
 
 ---
 
@@ -276,7 +288,10 @@ Open the site in your phone's browser and choose *Add to Home Screen*. It is a p
 
 ```
 fpl/
-  app.py          web server: pages and JSON endpoints
+  app.py          puts the web server together
+  web.py          what every address needs: database, saved plan, clear errors, keeping answers fresh
+  routes/         the addresses, by topic: pages, team, advice, market (players, prices, fixtures), system
+  backup.py       nightly copy and restore
   ingest.py       downloads FPL data (daily job and price job)
   client.py       polite, cached FPL API client
   db.py           SQLite storage
@@ -297,7 +312,8 @@ fpl/
   prices.py, news.py     price changes and injury news
   rules.py        season rules (free transfers, chip windows)
   templates/      home, team, pick, transfers, players, player, strategy
-  static/         app.js/css; gw.js/css (gameweek pages); pick.js; transfers.js, suggest.js, history.js; service worker
+  static/         app.css (colours, text sizes and shared parts) and app.js; gw.js/css (gameweek pages); one script per page
+                  (home, points, pick, transfers, players, player, chips); service worker
 scripts/          demo, backtest, rival sampler, fixture capture
 tests/            offline test suite
 deploy/           home-server deploy script
@@ -321,7 +337,8 @@ Read it with care: managers are near the top partly because things went their wa
 ## Tests and the backtest
 
 ```bash
-pytest                       # offline, uses synthetic data, around 10 seconds
+pytest                       # offline, on made-up data; several minutes
+pytest tests/test_screens.py # opens every page in Chrome at phone and desktop width: stuck loading, "undefined", anything cut off
 python scripts/backtest.py   # replays past gameweeks using only what was known at each deadline
 python scripts/chip_wait.py  # tests how much a "better chip week later" really delivers (needs the top-10k sample)
 ```

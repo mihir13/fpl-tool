@@ -9,7 +9,7 @@
  ('players','/players','Players','Players','<circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/>'),
  ('strategy','/strategy','Chips & fixtures','Chips','<rect x="4" y="5.500" width="16" height="15" rx="2"/><path d="M4 10.500h16M8.500 3.500v4M15.500 3.500v4"/>')] %}
 <div class="topbar">
-  <a class="brand" href="/">FPL<i>·</i>Dugout</a>
+  <a class="brand" href="/"><img src="/static/icon.svg" alt="">FPL Dugout</a>
   <nav>
     {% for key, href, label, short, icon in pages %}<a href="{{ href }}"{% if active == key %} class="on" aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}</nav>

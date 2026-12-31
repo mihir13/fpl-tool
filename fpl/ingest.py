@@ -7,9 +7,12 @@ Run daily and again shortly before each deadline.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import logging
+from datetime import datetime, timezone
 
-from . import db, livefpl, news, prices
+from . import config, db, livefpl, news, prices
 from .client import FPLClient, FPLError
 
 log = logging.getLogger(__name__)
@@ -60,6 +63,8 @@ def run_prices(client: FPLClient, conn) -> dict:
     db.put_snapshot(conn, "bootstrap", boot)
     db.set_meta(conn, "ready_gw", ready_gw(boot["events"]))
     result = {"price_changes": changed}
+    if rebuild := news_rebuild(conn, prev, boot):
+        result["rebuild"] = rebuild
     db.set_meta(conn, "last_price_ingest", result)
     return result
 
@@ -73,6 +78,45 @@ def top_managers(conn) -> dict:
         result = {"failed": str(e)}
     log.info("top managers: %s", result)
     return result
+
+
+def request_projections(conn) -> None:
+    """Tell the running app there is new data: it rebuilds its saved projections when this stamp changes."""
+    boot = db.latest_snapshot(conn, "bootstrap")
+    if boot:                  # the flags that rebuild will see
+        db.set_meta(conn, "proj_flags", flags_signature(boot))
+    db.set_meta(conn, "proj_stamp", datetime.now(timezone.utc).isoformat())
+
+
+def flags_signature(boot: dict) -> str:
+    """Fingerprint of what projections read from the news flags (status, chance of playing). News wording is ignored."""
+    flags = []
+    for e in boot["elements"]:
+        status, chance = e.get("status", "a"), e.get("chance_of_playing_next_round")
+        flags.append((e["id"], status, 100 if chance is None and status == "a" else chance))
+    return hashlib.sha1(json.dumps(sorted(flags)).encode()).hexdigest()
+
+
+def news_rebuild(conn, prev: dict | None, boot: dict) -> str | None:
+    """After a price refresh: request a rebuild if flags differ from what the last one saw. Returns "requested",
+    "deferred" (too soon after the previous news rebuild; a later refresh picks it up) or None (nothing to do)."""
+    if not config.NEWS_REBUILD:
+        return None
+    seen = db.get_meta(conn, "proj_flags")
+    if seen is None:
+        seen = flags_signature(prev or boot)
+        db.set_meta(conn, "proj_flags", seen)
+    if flags_signature(boot) == seen:
+        return None
+    now = datetime.now(timezone.utc)
+    last = db.get_meta(conn, "news_rebuild_at")
+    if last and (now - datetime.fromisoformat(last)).total_seconds() < config.NEWS_REBUILD_MIN_MINUTES * 60:
+        log.info("news rebuild deferred: flags changed, previous news rebuild was at %s", last)
+        return "deferred"
+    request_projections(conn)
+    db.set_meta(conn, "news_rebuild_at", now.isoformat())
+    log.info("news rebuild requested: player flags changed")
+    return "requested"
 
 
 def main():
@@ -94,6 +138,8 @@ def main():
     else:
         print(run(FPLClient(), conn, summaries=not a.no_summaries, force=a.force))
     top_managers(conn)
+    if not a.prices:          # last, so the rebuild sees everything this run fetched
+        request_projections(conn)
 
 
 if __name__ == "__main__":

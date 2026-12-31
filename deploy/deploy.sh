@@ -34,14 +34,18 @@ TimeoutStopSec=6
 WantedBy=multi-user.target
 UNIT
 # daily full ingest 06:30 UK; every 30 min a one-request price refresh (logs price changes, keeps prices current);
-# 07:00 saves the next gameweek's forecast and, once a gameweek is final, reviews you against the top 10k
+# 03:45 keeps a small copy of your plans, settings and logs in /var/backups/fpl-tool; 07:00 saves the next gameweek's forecast and, once a gameweek is final, reviews you against the top 10k
 cat > /etc/cron.d/fpl-tool <<CRON
 CRON_TZ=Europe/London
 30 6 * * * root cd $DIR && set -a && . ./.env && set +a && .venv/bin/python -m fpl.ingest >> data/ingest.log 2>&1
 */30 * * * * root cd $DIR && set -a && . ./.env && set +a && .venv/bin/python -m fpl.ingest --prices >> data/prices.log 2>&1
 0 7 * * * root cd $DIR && set -a && . ./.env && set +a && flock -n data/study.lock .venv/bin/python -m fpl.study >> data/study.log 2>&1
+45 3 * * * root cd $DIR && set -a && . ./.env && set +a && .venv/bin/python -m fpl.backup --to /var/backups/fpl-tool >> data/backup.log 2>&1
 CRON
 systemctl daemon-reload && systemctl enable --now fpl-tool && systemctl restart fpl-tool
 .venv/bin/python -m fpl.ingest --no-summaries || echo "initial ingest failed - check network"
 REMOTE
+# a copy kept on the same drive does not survive that drive: bring the newest one here too (data/ is never committed)
+ssh "$HOST" "cd $DIR && set -a && . ./.env && set +a && .venv/bin/python -m fpl.backup --to /var/backups/fpl-tool"
+mkdir -p -m 700 data/backups && rsync -a "$HOST:/var/backups/fpl-tool/fpl-*.tar.gz" data/backups/
 echo "Deployed: http://<host>:$PORT/"

@@ -30,24 +30,38 @@ async function boot(){
 }
 /* gameweek strip and title: future=false shows played gameweeks, true the upcoming ones */
 function drawStrip(d,future,ledger,livepts){
-  const tag=d.mode==="projected"?'<span class="tag proj">Projected</span>':d.mode==="live"?'<span class="tag live">Live</span>':d.provisional?'<span class="tag">Provisional</span>':"";
-  $("title").innerHTML=`Gameweek ${d.gw}${tag}${d.chip?`<span class="tag chip">${esc(CHIPS[d.chip]||d.chip)}</span>`:""}`;
+  const tag=d.mode==="live"?'<span class="tag live">Live</span>':d.provisional?'<span class="tag">Provisional</span>':"";
+  $("title").textContent="GW"+d.gw;$("gwtags").innerHTML=tag+(d.chip?`<span class="tag chip">${esc(CHIPS[d.chip]||d.chip)}</span>`:"");
   const LO=future?d.current_gw+1:1,HI=future?38:d.current_gw;
   $("prev").disabled=d.gw<=LO;$("next").disabled=d.gw>=HI;
-  $("strip").innerHTML=d.gws.filter(g=>future?g.gw>d.current_gw:g.gw<=d.current_gw).map(g=>{const fut=g.gw>d.current_gw,L=fut?ledger[g.gw]:null,tr=P.transfers.filter(t=>t.gw===g.gw).length,ch=P.chips.find(c=>c.gw===g.gw);
+  $("strip").innerHTML=d.gws.filter(g=>future?g.gw>d.current_gw:g.gw<=d.current_gw).map(g=>{
+    const fut=g.gw>d.current_gw,L=fut?ledger[g.gw]:null,tr=P.transfers.filter(t=>t.gw===g.gw).length,ch=P.chips.find(c=>c.gw===g.gw);
     const mk=!fut?`<span class="mk">${g.current?"LIVE":""}</span>`:ch?`<span class="mk ch">${esc(CHIPS[ch.chip])}</span>`:L&&L.hit?`<span class="mk hit">${tr} tr · −${L.hit}</span>`:tr?`<span class="mk ch">${tr} tr</span>`:`<span class="mk">${L&&hasPlan()?L.ft_before+" FT":""}</span>`;
     const cmp=!fut&&!g.current&&g.points!=null&&g.average?(g.points>=g.average?"up":"dn"):"";
-    return `<button class="gwb ${cmp} ${g.gw===d.gw?"sel":""} ${g.current?"cur":""} ${fut?"fut":""}" data-gw="${g.gw}" title="${g.points!=null?`Scored ${g.points}${g.average?` (average ${g.average})`:""} · `:""}Deadline ${fmtDate(g.deadline,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}"><small>GW${g.gw}</small><b>${(g.current&&livepts&&livepts.gw===g.gw?livepts.points:g.points)??(fut?fmtDate(g.deadline,{day:"numeric",month:"short"}):"·")}</b>${mk}</button>`}).join("");
+    return `<button class="gwb ${cmp} ${g.gw===d.gw?"sel":""} ${g.current?"cur":""} ${fut?"fut":""}" data-gw="${g.gw}" title="${g.points!=null?`Scored ${g.points}${g.average?` (average ${g.average})`:""} · `:""}Deadline ${fmtDate(g.deadline,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}"><small>GW${g.gw}</small><b>${(g.current&&livepts&&livepts.gw===g.gw?livepts.points:g.points)??(fut?fmtDate(g.deadline,{day:"numeric",month:"short"}):"·")}</b>${mk}</button>`
+  }).join("");
   $("now").hidden=d.gw===(future?d.current_gw+1:d.current_gw);
   centreStrip();
 }
-function centreStrip(){const sel=document.querySelector(".gwb.sel");if(sel)$("strip").scrollTo({left:sel.offsetLeft-$("strip").clientWidth/2+sel.offsetWidth/2,behavior:"smooth"})}
+function centreStrip(){
+  const sel=document.querySelector(".gwb.sel");
+  if(sel)$("strip").scrollTo({left:sel.offsetLeft-$("strip").clientWidth/2+sel.offsetWidth/2,behavior:"smooth"})
+}
 function wireStrip(go,getData,home){
   $("sl").onclick=()=>$("strip").scrollBy({left:-300,behavior:"smooth"});$("sr").onclick=()=>$("strip").scrollBy({left:300,behavior:"smooth"});
-  $("allgw").onclick=()=>{const open=$("stripw").classList.toggle("open");$("allgw").setAttribute("aria-expanded",open);$("allgw").textContent=open?"All ▴":"All ▾";centreStrip()};
+  $("allgw").onclick=()=>{
+    const open=$("stripw").classList.toggle("open");
+    $("allgw").setAttribute("aria-expanded",open);
+    $("allgw").textContent=open?"All ▴":"All ▾";
+    centreStrip()
+  };
   $("now").onclick=()=>go(home(getData()));$("prev").onclick=()=>go(getData().gw-1);$("next").onclick=()=>go(getData().gw+1);
   $("strip").onclick=e=>{const b=e.target.closest(".gwb");if(b)go(Number(b.dataset.gw))};
-  document.addEventListener("keydown",e=>{const d=getData();if(!d||document.querySelector("dialog[open]")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)||$("gwbar").style.display==="none")return;
-    if(e.key==="ArrowLeft"&&!$("prev").disabled)go(d.gw-1);if(e.key==="ArrowRight"&&!$("next").disabled)go(d.gw+1)});
+  document.addEventListener("keydown",e=>{
+    const d=getData();
+    if(!d||document.querySelector("dialog[open]")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)||$("gwbar").style.display==="none")return;
+    if(e.key==="ArrowLeft"&&!$("prev").disabled)go(d.gw-1);
+    if(e.key==="ArrowRight"&&!$("next").disabled)go(d.gw+1)
+  });
 }
 const hashGw=()=>Number((location.hash.match(/gw=(\d+)/)||[])[1])||null;

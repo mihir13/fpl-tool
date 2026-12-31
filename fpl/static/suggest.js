@@ -29,8 +29,13 @@ const tierSource=t=>t.source==="livefpl"?`GW${t.gw} squads from <a href="https:/
   :`LiveFPL figures not available, so this is our backup: ${t.n} sampled squads in GW${t.gw} (effective ${t.n_eff}); read each percentage as ±${t.stderr} points.`;
 function loadTier(){
   if(TR[TIER]!==undefined)return;TR[TIER]="loading";
-  fetch(`/api/tiers?tier=${TIER}&gw=${data.gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:"")).then(async r=>{const j=await r.json().catch(()=>({}));
-    TR[TIER]=r.ok?{...j,label:{1000:"top 1k",10000:"top 10k"}[TIER]}:{error:j.detail||"Not available yet."};refreshInsights()}).catch(()=>{TR[TIER]={error:"Not available yet."}})}
+  fetch(`/api/tiers?tier=${TIER}&gw=${data.gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:"")).then(async r=>{
+    const j=await r.json().catch(()=>({}));
+    TR[TIER]=r.ok?{...j,label:{1000:"top 1k",10000:"top 10k"}[TIER]}:{error:j.detail||"Not available yet."};
+    refreshInsights()
+  }).catch(()=>{
+    TR[TIER]={error:"Not available yet."}
+  })}
 function rankCard(){
   const r=RK&&RK.d;if(!r)return RK&&RK.loading?'<div class="card"><span class="spin"></span> Reading the field…</div>':"";
   const f=r.field,w=r.recent,rk=(r.now&&r.now.rank)||f.your_rank,none='<p class="mut" style="margin:2px 0">None</p>';
@@ -58,7 +63,7 @@ function adviceTag(s,d){
 function optCard(s,d){
   const net=s.pts_score!=null?s.pts_score:s.score;
   return `<div class="card opt"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start">
-    <div><b>${s.rank}. ${esc(s.label)}</b> ${adviceTag(s,d)}${s.chip?`<span class="tag chip">${esc(CHIPS[s.chip])}</span>`:""}${s.hit?`<span class="tag" style="background:#7a2a3a;color:#fff">−${s.hit} hit</span>`:""}${s.thin?'<span class="tag" title="Less than 2 points per hit ahead of what you could do for less: inside the noise of the projections">Too close for a hit</span>':""}${s.top10k?`<span class="tag t10 ${s.top10k.tag.startsWith("With")?"w":s.top10k.tag.startsWith("Against")?"a":""}" title="Average top-10k ownership of the players you bring in minus the ones you sell: ${s.top10k.hold>=0?"+":""}${s.top10k.hold} points">${esc(s.top10k.tag)}</span>`:""}</div>
+    <div><b>${s.rank}. ${esc(s.label)}</b> ${adviceTag(s,d)}${s.chip?`<span class="tag chip">${esc(CHIPS[s.chip])}</span>`:""}${s.hit?`<span class="tag bad">−${s.hit} hit</span>`:""}${s.thin?'<span class="tag" title="Less than 2 points per hit ahead of what you could do for less: inside the noise of the projections">Too close for a hit</span>':""}${s.top10k?`<span class="tag t10 ${s.top10k.tag.startsWith("With")?"w":s.top10k.tag.startsWith("Against")?"a":""}" title="Average top-10k ownership of the players you bring in minus the ones you sell: ${s.top10k.hold>=0?"+":""}${s.top10k.hold} points">${esc(s.top10k.tag)}</span>`:""}</div>
     <div style="text-align:right;white-space:nowrap">${s.rank_gain!=null?`<div class="${s.thin?"mut":s.rank_gain>=0?"pos":"neg"}" style="font-size:${s.thin?13:17}px;font-weight:700">${kfmt(s.rank_gain)} places${s.thin?" on paper":""}</div>`:`<div class="${net>=0?"pos":"neg"}" style="font-size:17px;font-weight:700">${sgn(net)} pts</div>`}</div></div>
     ${s.moves.length?s.moves.map(m=>`<div class="optmv"><span class="who">${FPL.av(m.out,"s")}<span>${esc(m.out_name)}</span></span><span class="arr">→</span><span class="who">${FPL.av(m.in,"s")}<b>${esc(m.in_name)}</b></span><span class="mut">${money(m.price)}</span></div>${m.in_top!=null?`<div class="t10l">Top 10k hold ${esc(m.in_name)} ${m.in_top}%${fl1(m.in_flow)} · ${esc(m.out_name)} ${m.out_top}%${fl1(m.out_flow)}</div>`:""}`).join(""):`<div class="mut" style="font-size:13px">${esc(s.why)}</div>`}
     ${s.fh?`<div style="font-size:12px;margin-top:4px">${fhLine(s.fh)}</div>`:""}
@@ -80,7 +85,10 @@ const ring=n=>`<div class="ring" style="--p:${n};--c:${n>=80?"var(--acc)":n>=60?
 let SC=null;
 function renderScore(){
   const el=$("score");if(!el)return;
-  if(!SC){el.innerHTML=`<div class="card score"><div class="ring skel"><i>…</i></div><div style="flex:1;min-width:0"><b>Team score</b><div class="mut" style="font-size:13px">Comparing your squad with the best one your budget allows…</div></div></div>`;return}
+  if(!SC){
+    el.innerHTML=`<div class="card score"><div class="ring skel"><i>…</i></div><div style="flex:1;min-width:0"><b>Team score</b><div class="mut" style="font-size:13px">Comparing your squad with the best one your budget allows…</div></div></div>`;
+    return
+  }
   const x=SC.before,delta=SC.after.total-x.total;
   el.innerHTML=`<div class="card score">${ring(x.total)}<div style="flex:1;min-width:0"><b>Team score ${x.total}/100</b>${SC.changed?` <span class="tag good">${SC.after.total} with your plan (${delta>=0?"+":""}${delta})</span>`:""}
    <div class="mut" style="font-size:13px">${x.xp_next} pts projected vs ${SC.ideal_xp} for the best possible team</div></div>
@@ -91,4 +99,7 @@ async function loadScore(){
   SC=c;renderScore();                                 // last known score shows immediately
   try{const r=await post("/api/workflow",{gw:g,transfers:P.transfers,chips:P.chips});
     if(g===data.gw&&k===JSON.stringify(P)){SC=r;renderScore()}
-    try{Object.keys(localStorage).filter(x=>x.startsWith("fpl-sc:")&&x!==ck).slice(20).forEach(x=>localStorage.removeItem(x));localStorage.setItem(ck,JSON.stringify(r))}catch(e){}}catch(e){}}
+    try{
+      Object.keys(localStorage).filter(x=>x.startsWith("fpl-sc:")&&x!==ck).slice(20).forEach(x=>localStorage.removeItem(x));
+      localStorage.setItem(ck,JSON.stringify(r))
+    }catch(e){}}catch(e){}}

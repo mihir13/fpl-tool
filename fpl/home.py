@@ -158,7 +158,8 @@ def build(conn_data, client, team_id: int, last_ingest=None, light: bool = False
                        for k in squad.picks],
             "workflow": wf, "steps": steps["steps"], "headline": steps["headline"], "todo": steps["todo"], "live": live,
             "transfer": call and {k: call[k] for k in ("title", "sure", "verdict", "lines")},
-            "when": timing.when(boot, games, [] if chip == "freehit" else want, fielded, spare, nxt), "watch": _watch(client, players, games, xi, alerts, cur),
+            "when": timing.when(boot, games, [] if chip == "freehit" else want, fielded, spare, nxt), 
+            "watch": _watch(client, players, games, sorted(fielded) if chip == "bboost" else [p["id"] for p in xi], alerts, cur),
             "ready_gw": ready_gw, "last_ingest": last_ingest, "checks": myteam.checks(saved, nxt)}
 
 
@@ -180,9 +181,10 @@ def planned(plan: dict | None, gw: int, squad, players: dict) -> tuple[list[dict
     return moves, chip if chip in CHIP_NAMES else None
 
 
-def _watch(client, players: dict, fixtures: list[dict], xi: list[dict], alerts: list[dict], cur: int) -> dict:
-    """What an injury flag does not say about your eleven: who barely played last week, and who is one booking from a ban."""
-    flagged, ids = {a["id"] for a in alerts}, [p["id"] for p in xi]
+def _watch(client, players: dict, fixtures: list[dict], ids: list[int], alerts: list[dict], cur: int) -> dict:
+    """What an injury flag does not say about the players whose points count (your eleven, or all fifteen with Bench Boost):
+    who barely played last week, and who is one booking from a ban."""
+    flagged = {a["id"] for a in alerts}
     short = []
     try:
         mine = {players[i]["team"] for i in ids}

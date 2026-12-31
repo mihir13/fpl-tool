@@ -8,12 +8,11 @@
 </head><body>
 {% set active = 'pick' %}{% include '_topbar.html' %}
 <script src="/static/app.js?v={{ v }}"></script>
-<div class="page">
-<div class="ph"><h1>Pick Team</h1><span class="sub" id="mgr"></span></div>
-{% include '_gwstrip.html' %}
+<main class="page">
+{% set heading = "Pick Team" %}{% include '_gwstrip.html' %}
 <div id="err"></div>
-<div id="lineup"></div>
-</div>
+<div id="lineup"><div class="card"><p class="mut" style="margin:0"><span class="spin"></span> Loading your team…</p></div></div>
+</main>
 <dialog id="dlg" class="modal"></dialog>
 <script>let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";</script>
 <script src="/static/gw.js?v={{ v }}"></script>

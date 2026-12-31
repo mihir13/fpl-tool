@@ -5,16 +5,17 @@
 <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
 <link rel="icon" href="/static/icon.svg">
 <style>
-.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
-.bar input,.bar select{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
-.bar input[type=search]{width:190px}
 .tbl th[data-k]{cursor:pointer;user-select:none}.tbl th.s{color:var(--fg)}
-tr.mine td:first-child{border-left:3px solid var(--acc)}
-.pp{display:inline-flex;gap:2px}.pb{border:1px solid var(--line);border-radius:99px;padding:4px 12px;margin:0}.pp .tab.pb.on{background:var(--acc);color:#000;border-color:var(--acc)}
+tr.mine .nm b{color:var(--acc)}
 .mv{white-space:nowrap;font-variant-numeric:tabular-nums}.it.due{display:flex;align-items:center;gap:10px}.it.due .mv{margin-left:auto}td .due{display:flex;justify-content:flex-end;align-items:center;gap:16px}.far{display:flex;align-items:center;width:190px;white-space:nowrap}@media(max-width:640px){td .due{flex-direction:column;align-items:flex-end;gap:3px}.far{width:auto;font-size:12px}}
-.narrow{display:none}@media(max-width:640px){.wide{display:none}.narrow{display:block;font-weight:400;line-height:1.2}#t td,#t th{padding-left:5px;padding-right:5px}}
-.vd{border-radius:99px;padding:3px 11px;font-size:12px;font-weight:700;white-space:nowrap;border:1px solid var(--line);color:var(--fg)}.vd.sell{background:var(--bad);border-color:var(--bad);color:#fff}.vd.upgrade{background:var(--warn);border-color:var(--warn);color:#000}.vd.watch{border-color:var(--warn)}.vd.keep{border-color:#1f7a4a}.vd.bench{color:var(--mut)}
-.wk{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin-top:8px}.wk>div{border-radius:7px;overflow:hidden;text-align:center;font-size:11px;background:var(--card2);min-width:0}.wk .o{display:block;padding:2px 1px;font-weight:650;white-space:nowrap;overflow:hidden}.wk .x{display:block;padding:3px 0;font-size:13px;font-weight:700}.wk .off{opacity:.38}.wk small{display:block;color:var(--mut);padding-top:3px;font-size:10px}
+.filt{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-bottom:14px}.filt input[type=search],.filt select,.filt input[type=number]{font:inherit;background:var(--card2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.filt input[type=search]{width:230px}.filt input[type=number]{width:64px;padding:8px}.morebox{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;font-size:13.5px;color:var(--mut)}.count{flex:1 1 200px;display:flex;gap:12px;align-items:center;font-size:13px;color:var(--mut)}.count .sp{flex:1}.count .lnk{padding:0}#cnt,.count .lnk{white-space:nowrap}#more{display:none}
+.listcard{padding:4px 16px}.wn{color:var(--warn)}.fxn .fdr{font-size:11px;min-width:0;padding:0 5px}
+.narrow{display:none!important}
+@media(max-width:640px){.wide{display:none}.narrow{display:block!important;font-weight:400;line-height:1.35}.narrow.fxn{margin-top:3px;white-space:nowrap}#rc .mut{display:none}.listcard{padding:0 12px}.listcard .tbl td,.listcard .tbl th{padding:9px 4px}.listcard .tbl td:first-child{padding-left:0;white-space:normal}
+  .filt{gap:10px}.filt input[type=search]{flex:1;width:auto;min-width:0;font-size:16px}#more{display:block}.pp{flex:1 0 100%}.pp button{flex:1;padding:7px 0}.morebox{display:none;flex:0 0 100%}.filt.open .morebox{display:flex}}
+.vd{border-radius:99px;padding:3px 11px;font-size:12px;font-weight:700;white-space:nowrap;border:1px solid var(--line);color:var(--fg)}.vd.sell{background:var(--bad-soft);border-color:var(--bad-line);color:var(--bad)}.vd.upgrade{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}.vd.watch{border-color:var(--warn-line)}.vd.keep{border-color:var(--acc-line);color:var(--acc)}.vd.bench{color:var(--mut)}
+.wk{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin-top:8px}.wk>div{border-radius:7px;overflow:hidden;text-align:center;font-size:11px;background:var(--card2);min-width:0}.wk .o{display:block;padding:2px 1px;font-weight:650;white-space:nowrap;overflow:hidden}.wk .x{display:block;padding:3px 0;font-size:13px;font-weight:700}.wk .off{opacity:.38}.wk small{display:block;color:var(--mut);padding-top:3px;font-size:11px}
 .ks{padding:12px 0;border-top:1px solid var(--line)}.ks:first-of-type{border-top:0}.ks .t{display:flex;justify-content:space-between;gap:10px;align-items:center}.ks p{margin:6px 0 0;font-size:13.5px;color:var(--mut);line-height:1.45}
 .pth{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px;align-items:baseline}.pth:first-of-type{border-top:0}
 .cin{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cin input{font:inherit;width:100%;box-sizing:border-box;min-height:44px;background:var(--card2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 12px}.cin label{font-size:12px;color:var(--mut)}
@@ -27,152 +28,26 @@ tr.mine td:first-child{border-left:3px solid var(--acc)}
 </style></head><body>
 {% set active = 'players' %}{% include '_topbar.html' %}
 <script src="/static/app.js?v={{ v }}"></script>
-<div class="page">
+<main class="page">
 <div class="ph"><h1>Players</h1><span class="sub" id="sub"></span></div>
 <div class="tabs" id="tabs"><button class="tab on" data-tab="all">All</button><button class="tab" data-tab="mine">My 15</button><button class="tab" data-tab="compare">Compare</button><button class="tab" data-tab="prices">Prices</button><button class="tab" data-tab="injuries">Injuries</button></div>
 <div id="err"></div>
 <div id="v-all">
-<div class="bar">
-<input type="search" id="q" placeholder="Search name">
-<span class="pp" id="pp"><button class="tab pb" data-p="">All</button><button class="tab pb" data-p="GK">GK</button><button class="tab pb" data-p="DEF">DEF</button><button class="tab pb" data-p="MID">MID</button><button class="tab pb" data-p="FWD">FWD</button></span>
+<div class="filt" id="filt">
+<input type="search" id="q" placeholder="Search players" aria-label="Search players"><button class="btn" id="more" aria-expanded="false" aria-controls="morebox">Filters</button>
+<span class="seg pp" id="pp"><button class="pb" data-p="">All</button><button class="pb" data-p="GK">GK</button><button class="pb" data-p="DEF">DEF</button><button class="pb" data-p="MID">MID</button><button class="pb" data-p="FWD">FWD</button></span>
 <select id="pos" hidden><option value="">All positions</option><option>GK</option><option>DEF</option><option>MID</option><option>FWD</option></select>
-<select id="team"><option value="">All clubs</option></select>
-<label class="mut">Max £ <input type="number" id="maxp" step="0.5" min="3.5" max="15" style="width:70px"></label>
-<label class="mut"><input type="checkbox" id="mine"> my squad</label>
-<label class="mut"><input type="checkbox" id="fit"> hide injured</label>
-<span class="mut" id="cnt"></span><span id="rc" hidden></span><button class="btn" id="clr" hidden>Clear filters</button></div>
-<div class="card" style="overflow-x:auto"><table class="tbl" id="t"></table></div><div class="pager" id="pg"></div></div>
+<div class="morebox" id="morebox"><select id="team" aria-label="Club"><option value="">All clubs</option></select>
+<label>Max £ <input type="number" id="maxp" step="0.5" min="3.5" max="15"></label>
+<label><input type="checkbox" id="mine"> My squad</label>
+<label><input type="checkbox" id="fit"> Hide injured</label></div>
+<div class="count"><span id="cnt"></span><button class="lnk" id="clr" hidden>Clear filters</button><span class="sp"></span><span id="rc"></span></div></div>
+<div class="card listcard"><table class="tbl" id="t"></table></div><div class="pager" id="pg"></div></div>
 <div id="v-mine" hidden></div>
 <div id="v-compare" hidden></div>
 <div id="v-prices" hidden></div>
 <div id="v-injuries" hidden></div>
-</div>
+</main>
 <dialog class="modal" id="dlg"></dialog>
-<script>
-let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
-const $=id=>document.getElementById(id),esc=FPL.esc,Q=TEAM?`team_id=${encodeURIComponent(TEAM)}`:"";
-const FDR={1:["#375523","#fff"],2:["#00fc7a","#000"],3:["#e7e7e7","#000"],4:["#ff1751","#fff"],5:["#80072d","#fff"]};
-const when=t=>new Date(t).toLocaleString([],{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
-const fxs=l=>l.map(f=>{const[c,t]=FDR[f[2]]||FDR[3];return `<span class="fdr" style="background:${c};color:${t}">${esc(f[0])} ${f[1]?"H":"A"}</span>`}).join("")||`<span class="fdr fdr0">–</span>`;
-const SEV=p=>["i","s","u"].includes(p.status)||p.chance===0;
-let PAGE=0,ALL=null,PR=null,NW=null,sort="xp5",dir=-1,TAB=(location.hash.slice(1))||"all";
-const TABS=["all","mine","compare","prices","injuries"];
-const byId=id=>ALL&&ALL.players.find(p=>p.id===id);
-
-/* ---------- All players ---------- */
-const COLS=[["name","Player"],["team","Club"],["pos","Pos"],["price","£",1],["xp1","xP next",1],["xp5","xP 5 GW",1],["form","Form",1],["selected","Own %",1],["yc","🟨",1],["fix","Next fixtures"],["news",""]];
-const SK="fpl-players-f";
-function saveF(){localStorage.setItem(SK,JSON.stringify({pos:$("pos").value,team:$("team").value,maxp:$("maxp").value,mine:$("mine").checked,fit:$("fit").checked,sort,dir}))}
-function loadF(){try{const f=JSON.parse(localStorage.getItem(SK)||"{}");if(f.pos!=null)$("pos").value=f.pos;if(f.team&&ALL.teams.includes(f.team))$("team").value=f.team;if(f.maxp)$("maxp").value=f.maxp;$("mine").checked=!!f.mine;$("fit").checked=!!f.fit;if(f.sort){sort=f.sort;dir=f.dir||-1}}catch(e){}}
-function renderAll(resetPage=true){
-  document.querySelectorAll("#pp .pb").forEach(b=>b.classList.toggle("on",b.dataset.p===$("pos").value));saveF();
-  const q=$("q").value.toLowerCase(),pos=$("pos").value,tm=$("team").value,mp=Number($("maxp").value)||99,mine=$("mine").checked,fit=$("fit").checked;
-  let rows=ALL.players.filter(p=>(!q||p.name.toLowerCase().includes(q))&&(!pos||p.pos===pos)&&(!tm||p.team===tm)&&p.price<=mp&&(!mine||p.mine)&&(!fit||!SEV(p)));
-  rows.sort((a,b)=>{const x=a[sort],y=b[sort];return (typeof x==="string"?x.localeCompare(y):x-y)*dir});
-  $("rc").hidden=false;if(!$("rc").innerHTML)$("rc").innerHTML=FPL.recalcBtn();$("clr").hidden=!(q||pos||tm||$("maxp").value||mine||fit);
-  const PS=100,pages=Math.max(1,Math.ceil(rows.length/PS));if(resetPage)PAGE=0;PAGE=Math.min(PAGE,pages-1);
-  $("cnt").textContent=`${rows.length} players`;
-  $("pg").innerHTML=pages>1?`<button data-pg="-1" ${PAGE?"":"disabled"}>‹ Prev</button><span class="mut">Page ${PAGE+1} of ${pages} · ${PAGE*PS+1}–${Math.min(rows.length,(PAGE+1)*PS)}</span><button data-pg="1" ${PAGE<pages-1?"":"disabled"}>Next ›</button>`:"";
-  $("t").innerHTML=`<tr>${COLS.map(([k,l,n])=>`<th data-k="${k}" class="${k===sort?"s":""} ${n?"num":""} ${k==="team"||k==="pos"?"wide":""}">${l}${k===sort?(dir<0?" ▼":" ▲"):""}</th>`).join("")}</tr>`+
-   rows.slice(PAGE*PS,(PAGE+1)*PS).map(p=>`<tr class="row ${p.mine?"mine":""}" data-id="${p.id}"><td><span class="who">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b><small class="mut narrow">${esc(p.team)} · ${p.pos}</small></span>${p.flag?`<span class="${p.flag==="rise"?"pos":"neg"}" style="font-size:11px">${p.flag==="rise"?"▲":"▼"}</span>`:""}</span></td><td class="wide">${FPL.badgeOf(p.id)} ${esc(p.team)}</td><td class="wide">${p.pos}</td>
-    <td class="num">${p.price.toFixed(1)}</td><td class="num"><b>${p.xp1.toFixed(1)}</b></td><td class="num"><b>${p.xp5.toFixed(1)}</b></td><td class="num">${p.form}</td><td class="num">${p.selected}</td><td class="num">${p.yc?`<span class="ycb ${p.yc_to_ban===1?"r":p.yc_to_ban===2?"a":""}" title="${p.yc} yellow cards${p.yc_to_ban!=null?`; ${p.yc_to_ban} more for a ban (${p.yc_target} by his club's ${p.yc_target===5?"19th":p.yc_target===10?"32nd":"last"} league match)`:""}">${p.yc}</span>`:""}</td><td>${fxs(p.fixtures)}</td>
-    <td>${p.status!=="a"||p.news?`<span class="pill ${SEV(p)?"todo":"watch"}" style="${SEV(p)?"background:var(--bad);color:#fff":""}" title="${esc(p.news)}">${p.chance!=null?p.chance+"%":p.status==="a"?"!":p.status}</span>`:""}</td></tr>`).join("");
-}
-
-/* ---------- Prices ---------- */
-const eta=r=>r.eta===0?"next window":r.eta===1?"in 2 windows":"in 3 windows";
-// today's price and the one he is heading for: £5.5m → £5.4m
-const moveTo=r=>`<span class="mv">£${r.price.toFixed(1)}m${r.expected!=null?` <span class="mut">→</span> <b class="${r.expected>r.price?"pos":"neg"}">£${r.expected.toFixed(1)}m</b>`:""}</span>`;
-function prTable(rows,none){
-  if(!rows.length)return `<p class="empty" style="margin:0">${none}</p>`;
-  return `<table class="tbl">${rows.map(r=>`<tr class="row" data-id="${r.id}"><td><span class="who">${FPL.av(r.id,"s")}<span><b>${esc(r.name)}</b> <span class="mut">${esc(r.team)} ${r.pos}</span></span></span></td><td><span class="due">${moveTo(r)}<span class="far"><span class="prog"><i class="${r.pct>=0?"up":"dn"}" style="width:${Math.min(Math.abs(r.pct),100)}%"></i></span><span class="mut">${eta(r)}</span></span></span></td></tr>`).join("")}</table>`}
-function renderPrices(){
-  const d=PR,mv=d.squad.filter(r=>r.dir);
-  const nw=d.next_window?new Date(d.next_window):null;
-  $("v-prices").innerHTML=`<p class="mut" style="margin:0 0 12px">${nw?`Next price change: <b style="color:var(--fg)">${nw.toLocaleString("en-GB",{timeZone:"Europe/London",weekday:"short",hour:"2-digit",minute:"2-digit"})}</b>. `:""}A player moves when he reaches ±100% of FPL's own progress bar.</p>
-  <div class="card" style="margin-bottom:14px"><h2>In your squad</h2>${mv.length?mv.map(r=>`<div class="it due" data-id="${r.id}"><span class="who">${FPL.av(r.id,"s")}<span><b>${esc(r.name)}</b> ${r.dir==="rise"?'<span class="pos">▲ rising</span>':'<span class="neg">▼ falling</span>'} <span class="mut">${eta(r)}</span></span></span>${moveTo(r)}</div>`).join(""):`<p class="empty" style="margin:0">None of your players are due to change.</p>`}</div>
-  <div class="two"><div class="card"><h2 class="pos">▲ Likely to rise</h2>${prTable(d.risers.slice(0,15),"Nothing close.")}</div><div class="card"><h2 class="neg">▼ Likely to fall</h2>${prTable(d.fallers.slice(0,15),"Nothing close.")}</div></div>
-  <div class="card" style="margin-top:14px"><h2>Recent changes</h2>${d.log.length?`<table class="tbl">${d.log.slice(0,20).map(c=>`<tr class="row" data-id="${c.id}"><td class="mut">${when(c.ts)}</td><td>${esc(c.name)} <span class="mut">${esc(c.team)}</span></td><td class="num ${c.new>c.old?"pos":"neg"}">${c.old.toFixed(1)} → ${c.new.toFixed(1)}</td></tr>`).join("")}</table>`:`<p class="empty" style="margin:0">Nothing logged yet. Changes appear here after the next price window.</p>`}</div>`;
-}
-
-/* ---------- Injuries ---------- */
-const cls={red:"todo",amber:"watch",green:"ok"};
-const pl=p=>`<span class="pill ${cls[p.severity]}" style="${p.severity==="red"?"background:var(--bad);color:#fff":""}">${esc(p.status_label)}${p.chance!=null&&p.chance>0?" "+p.chance+"%":""}</span>`;
-function renderInjuries(){
-  const d=NW,mine=d.current.filter(p=>p.mine),others=d.current.filter(p=>!p.mine);
-  $("v-injuries").innerHTML=`<div class="two"><div class="stack"><div class="card"><h2>Your players</h2>${mine.length?mine.map(p=>`<div class="it mine" data-id="${p.id}"><span class="who">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b> <span class="mut">${esc(p.team)}</span> ${pl(p)}<div class="mut">${esc(p.news)}</div></span></span></div>`).join(""):`<p class="empty" style="margin:0">All fit.</p>`}</div>
-   <div class="card"><h2>Other popular players <span class="mut" style="font-weight:400">owned by 3%+</span></h2>${others.map(p=>`<div class="it" data-id="${p.id}"><span class="who">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b> <span class="mut">${esc(p.team)} · ${p.owned}%</span> ${pl(p)}<div class="mut">${esc(p.news)}</div></span></span></div>`).join("")||`<p class="empty" style="margin:0">None.</p>`}</div></div>
-   <div class="card"><h2>Recent changes</h2>${d.log.map(p=>`<div class="it ${p.mine?"mine":""}" data-id="${p.id}"><span class="who">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b> <span class="mut">${esc(p.team)} · ${when(p.ts)}</span> ${pl(p)}<div class="mut">${esc(p.news)}</div></span></span></div>`).join("")||`<p class="empty" style="margin:0">Nothing logged yet. Status changes are recorded every 30 minutes from now on.</p>`}</div></div>`;
-}
-
-/* ---------- My 15: keep or sell, and the weeks ahead without a chip ---------- */
-const VD={sell:"Sell",upgrade:"Upgrade if you can",watch:"Watch",keep:"Keep",bench:"Bench cover"};
-const cellOf=(w,dim)=>{const f=w.fixtures[0],[c,t]=f?FDR[f.fdr]||FDR[3]:["#444","#ddd"];return `<div class="${dim?"off":""}"><small>GW${w.gw}</small><span class="o" style="background:${c};color:${t}">${w.fixtures.map(x=>esc(x.opp)+(x.home?" H":" A")).join("+")||"–"}</span><span class="x">${w.xp.toFixed(1)}</span></div>`};
-const gap18=d=>d.missing?`<p class="mut" style="margin:0 0 12px;font-size:13px">GW${d.missing} is not in these projections yet: FPL has not made it final. Minutes and recent points do include it.</p>`:"";
-let MY=null,CP={a:null,b:null},CR={};
-function renderMine(){
-  const d=MY,n=k=>d.players.filter(p=>p.verdict===k).length,mv=d.path.flatMap(p=>p.moves),extra=d.moves_total-d.hold_total,g=d.gws;
-  const sum=n("sell")?`${n("sell")} worth selling`:n("upgrade")?`${n("upgrade")} worth upgrading when you have a transfer to spare`:"Nobody needs to go";
-  $("v-mine").innerHTML=`${gap18(d)}<div class="two"><div class="card"><h2>Keep or sell</h2><p class="mut" style="margin:0 0 6px;font-size:13px"><b style="color:var(--fg)">${sum}.</b> Judged by what the best player you could afford would add to your eleven from GW${g[1]} on${d.planned?`, after your ${d.planned} planned transfer${d.planned>1?"s":""}`:""}. Faded weeks are ones they would spend on your bench.</p>
-   ${d.players.map(p=>`<div class="ks"><div class="t"><a class="who" href="/player/${p.id}" style="color:inherit;text-decoration:none">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b> <span class="mut">${esc(p.team)} · ${p.pos}${p.new?" · new":""}</span></span></a><span class="vd ${p.verdict}">${VD[p.verdict]}</span></div>
-     <p>${esc(p.reason)}</p><div class="wk">${p.weeks.map(w=>cellOf(w,!w.start)).join("")}</div>${p.best?`<button class="btn sm" data-cmp="${p.id},${p.best.id}" style="margin-top:8px">Compare with ${esc(p.best.name)}</button>`:""}</div>`).join("")}</div>
-   <div class="card ahead" style="align-self:start"><h2>The weeks ahead without a chip</h2><p class="mut" style="margin:0 0 6px;font-size:13px">${mv.length?`Using only free transfers, these moves add about <b style="color:var(--fg)">${extra.toFixed(1)} points</b> over GW${g[1]}–${g[g.length-1]}.${extra<2?" That is very little, so your squad holds up: save transfers for injuries.":""}`:"Your squad holds up: no free transfer is clearly worth making in these weeks. Save them for injuries."}</p>
-   ${d.path.map((p,i)=>`<div class="pth"><b>GW${p.gw}</b><span>${i===0?(d.chip?`<span class="mut">Your plan, with ${d.chip==="bboost"?"Bench Boost":d.chip==="3xc"?"Triple Captain":d.chip==="freehit"?"Free Hit":"Wildcard"}</span>`:'<span class="mut">Your plan</span>'):p.moves.length?p.moves.map(m=>`${esc(m.out_name)} → <b>${esc(m.in_name)}</b> <span class="mut">+${m.gain.toFixed(1)}${m.planned?", planned":""}</span>`).join("<br>"):`<span class="mut">No move · ${p.free} free transfer${p.free===1?"":"s"}</span>`}</span><b>${(i===0?p.hold:p.with_moves).toFixed(1)}</b></div>`).join("")}
-   <p class="mut" style="margin:10px 0 0;font-size:12px">Projected points for your best eleven and captain. Anything past the first few weeks is a rough guide: form and injuries will change it.</p></div></div>`}
-
-/* ---------- Compare: this one or that one ---------- */
-const optOf=p=>`${p.name} (${p.team} ${p.pos})`;
-const find=v=>{const s=v.trim().toLowerCase();if(!s||!ALL)return null;const x=ALL.players.find(p=>optOf(p).toLowerCase()===s);if(x)return x;const m=ALL.players.filter(p=>p.name.toLowerCase()===s);return m.length===1?m[0]:null};
-async function renderCompare(){
-  if(!ALL){$("v-compare").innerHTML='<p class="mut"><span class="spin"></span> Loading players…</p>';return}
-  if(!$("ca")){$("v-compare").innerHTML=`<div class="card"><div class="cin"><label>First player<input id="ca" list="plist" autocomplete="off" placeholder="Type a name"></label><label>Second player<input id="cb" list="plist" autocomplete="off" placeholder="Type a name"></label></div><datalist id="plist">${ALL.players.slice().sort((a,b)=>b.xp5-a.xp5).map(p=>`<option value="${esc(optOf(p))}">`).join("")}</datalist></div><div id="cres" style="margin-top:14px"></div>`;
-    ["a","b"].forEach(k=>{$("c"+k).onchange=e=>{const p=find(e.target.value);CP[k]=p?p.id:null;if(!p&&e.target.value)$("cres").innerHTML='<p class="mut">No player by that name. Pick one from the list.</p>';else renderCompare()};$("c"+k).onfocus=e=>e.target.select()})}
-  ["a","b"].forEach(k=>{const p=CP[k]&&byId(CP[k]);$("c"+k).value=p?optOf(p):""});
-  history.replaceState(null,"","#compare"+(CP.a||CP.b?`=${CP.a||""},${CP.b||""}`:""));
-  if(!CP.a||!CP.b){$("cres").innerHTML=`<p class="mut">Choose two players to see who is the better pick over the next six gameweeks.</p>`;return}
-  const key=CP.a+","+CP.b;
-  if(!CR[key]){$("cres").innerHTML='<p class="mut"><span class="spin"></span> Comparing…</p>';try{CR[key]=await get(`/api/compare?a=${CP.a}&b=${CP.b}${Q?"&"+Q:""}`)}catch(e){$("cres").innerHTML=`<div class="card err">${esc(e.message)}</div>`;return}}
-  if(key!==CP.a+","+CP.b)return;
-  const d=CR[key],A=d.a,B=d.b,row=(l,x,y,o={})=>{const hi=o.low?(x<y?1:x>y?2:0):(x>y?1:x<y?2:0),f=o.f||(v=>v==null?"–":v);return `<tr><td>${l}</td><td class="${!o.plain&&hi===1?"w":""}">${f(x)}</td><td class="${!o.plain&&hi===2?"w":""}">${f(y)}</td></tr>`},one=v=>v==null?"–":v.toFixed(1);
-  $("cres").innerHTML=`${gap18(d)}<div class="card dec"><div class="dh"><small>${esc(A.name)} or ${esc(B.name)} · GW${d.gws[0]}–${d.gws[d.gws.length-1]}</small><span class="sure ${d.sure.level}">${esc(d.sure.label)}</span></div><h3>${esc(d.title)}</h3>${d.lines.map(l=>`<p style="margin:6px 0 0;font-size:14px;color:var(--mut)">${esc(l)}</p>`).join("")}</div>
-  <div class="card" style="margin-top:14px"><table class="cmp"><tr><th></th>${[A,B].map(p=>`<th><a href="/player/${p.id}" style="color:inherit;text-decoration:none">${FPL.av(p.id,"m")}<br>${esc(p.name)}</a><br><small class="mut">${esc(p.team)} · ${p.pos}</small></th>`).join("")}</tr>
-  ${row(`Projected, GW${d.gws[0]}–${d.gws[d.gws.length-1]}`,A.total,B.total,{f:one})}${row("Price",A.price,B.price,{low:1,f:v=>"£"+v.toFixed(1)+"m"})}${row("Last 6, average",A.avg,B.avg,{f:one})}${row("Last 6, 80+ minutes",A.full,B.full)}
-  ${row("Season points",A.points,B.points)}${row("Goals + assists",A.goals+A.assists,B.goals+B.assists)}${row("Expected per 90",A.xgi90,B.xgi90,{f:v=>v==null?"–":v.toFixed(2)})}${["GK","DEF"].includes(A.pos)||["GK","DEF"].includes(B.pos)?row("Clean sheets",A.clean_sheets,B.clean_sheets)+row(`Clean sheet chance, GW${d.gws[0]}`,A.clean_sheet,B.clean_sheet,{f:v=>v==null?"–":v+"%"}):""}
-  ${row("Yellow cards",A.yc,B.yc,{low:1})}${row("Owned by",A.owned,B.owned,{plain:1,f:v=>v+"%"})}</table>
-  ${[A,B].map(p=>`<div style="margin-top:14px"><b>${esc(p.name)}</b> <span class="mut" style="font-size:13px">last ${p.recent.length}: ${p.recent.map(r=>r.pts).join(", ")}</span><div class="wk">${p.weeks.map(w=>cellOf(w)).join("")}</div></div>`).join("")}</div>`}
-
-/* ---------- wiring ---------- */
-document.addEventListener('keydown',e=>{if(e.key==='/'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();$('q').focus()}});
-async function get(u){const r=await fetch(u);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);return j}
-async function show(t){
-  const cm=/^compare=(\d*),?(\d*)/.exec(t);if(cm){CP={a:Number(cm[1])||null,b:Number(cm[2])||null};t="compare"}
-  TAB=TABS.includes(t)?t:"all";history.replaceState(null,"","#"+(cm?cm[0]:TAB));
-  document.querySelectorAll("#tabs .tab").forEach(b=>b.classList.toggle("on",b.dataset.tab===TAB));
-  TABS.forEach(k=>$("v-"+k).hidden=k!==TAB);
-  $("err").innerHTML="";
-  try{
-    if(TAB==="mine"){if(!MY){$("v-mine").innerHTML='<p class="mut"><span class="spin"></span> Looking at your fifteen…</p>';MY=await get("/api/outlook?"+Q)}renderMine()}
-    if(TAB==="compare")await renderCompare();
-    if(TAB==="prices"){if(!PR)PR=await get("/api/prices?"+Q);renderPrices()}
-    if(TAB==="injuries"){if(!NW)NW=await get("/api/news?"+Q);renderInjuries()}
-  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
-}
-document.addEventListener("click",e=>{
-  const tb=e.target.closest("#tabs .tab");if(tb)return show(tb.dataset.tab==="compare"&&(CP.a||CP.b)?`compare=${CP.a||""},${CP.b||""}`:tb.dataset.tab);
-  const cb=e.target.closest("[data-cmp]");if(cb){show("compare="+cb.dataset.cmp);return scrollTo({top:0})}
-  const th=e.target.closest("th[data-k]");if(th&&ALL){const k=th.dataset.k;if(k==="fix"||k==="news")return;if(k===sort)dir=-dir;else{sort=k;dir=["name","team","pos"].includes(k)?1:-1}return renderAll()}
-  const pg=e.target.closest("#pg button");if(pg&&ALL){PAGE+=Number(pg.dataset.pg);renderAll(false);window.scrollTo({top:0});return}
-  const r=e.target.closest("tr.row,.it[data-id]");if(r)location.href="/player/"+r.dataset.id;
-});
-document.addEventListener("click",e=>{if(e.target.id==="clr"&&ALL){["q","pos","team","maxp"].forEach(i=>$(i).value="");$("mine").checked=$("fit").checked=false;renderAll();return}const b=e.target.closest("#pp .pb");if(b&&ALL){$("pos").value=b.dataset.p;renderAll()}});
-["q","pos","team","maxp","mine","fit"].forEach(i=>$(i).oninput=$(i).onchange=()=>ALL&&renderAll());
-let _first=true;
-function initAll(j){
-  ALL=j;$("sub").textContent=`projections for GW${ALL.horizon[0]}–${ALL.horizon[1]}`;
-  if(_first){$("team").innerHTML+=ALL.teams.map(t=>`<option>${esc(t)}</option>`).join("");loadF();{const qq=new URLSearchParams(location.search).get("q");if(qq){$("q").value=qq;$("pos").value="";$("team").value="";$("mine").checked=false;$("fit").checked=false;$("maxp").value=""}}}
-  _first=false;renderAll(false);if(TAB==="compare")renderCompare();
-}
-show(TAB);addEventListener("hashchange",()=>show(location.hash.slice(1)||"all"));
-FPL.swr("/api/players?"+Q,initAll).catch(e=>{$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`});
-
-</script></body></html>
+<script>let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";</script>
+<script src="/static/players.js?v={{ v }}"></script></body></html>
