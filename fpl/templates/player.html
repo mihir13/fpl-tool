@@ -116,7 +116,7 @@ function render(p){
   ${[...p.log].reverse().map(g=>`<tr><td>${g.gw}</td><td>${g.opp.map(esc).join(" + ")}</td><td class="num p ${ptc(g.pts)}">${g.pts}</td><td class="num">${g.min}</td><td class="num">${g.g||""}</td><td class="num">${g.a||""}</td><td class="num">${g.cs||""}</td><td class="num">${g.gc||""}</td><td class="num">${g.bonus||""}</td><td class="num">${g.bps}</td><td class="num">${g.xg?f2(g.xg):""}</td><td class="num">${g.xa?f2(g.xa):""}</td><td class="num">${g.dc||""}</td><td class="num">${g.yc?"🟨":""}${g.rc?"🟥":""}</td><td class="num">£${f1(g.cost)}</td></tr>`).join("")}</table></div></div>`;
   document.getElementById("addplan").onclick=async()=>{
     localStorage.setItem("fpl-pick",JSON.stringify({id:p.id,pos:p.pos,name:p.name}));
-    location.href=`/transfers#gw=${p.next_gw}&tab=suggest`};
+    location.href=`/transfers#gw=${p.next_gw}`};
   fetch(`/api/explain/${p.id}?gw=${p.next_gw}`).then(r=>r.ok?r.json():null).then(e=>{const b=document.getElementById("whybox");if(b&&e)b.innerHTML=`<h4 class="pm-s">Why GW${p.next_gw} projects ${f1(pj.xp1||0)}</h4>`+FPL.why(e)}).catch(()=>{});
   priceChart(p.id);
 }

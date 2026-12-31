@@ -11,8 +11,11 @@ Scoring values are read from the game's own config (bootstrap `game_config.scori
 """
 from __future__ import annotations
 
+import copy
 import math
+import re
 from dataclasses import dataclass, field
+from datetime import date
 
 DEFAULT_SCORING = {
     "long_play": 2, "short_play": 1, "goals_conceded": {"DEF": -1, "FWD": 0, "GKP": -1, "MID": 0},
@@ -26,7 +29,7 @@ DEFCON_THRESHOLD = {2: 10, 3: 12, 4: 12}
 @dataclass
 class Params:
     half_life_rates: float = 10.0     # GWs: how fast old matches fade for per-90 rates
-    half_life_minutes: float = 4.0    # GWs: how fast old matches fade for minutes/role
+    half_life_minutes: float = 2.0    # GWs: how fast old matches fade for minutes/role; backtest GW5-16: RMSE 2.712 -> 2.701, better in 10 of 12 weeks
     goal_blend: float = 0.10          # weight on actual goals vs xG in the scoring rate
     n0_player: float = 4.0            # pseudo-90s of last-season rate
     n0_pos: float = 2.0               # pseudo-90s of position-average rate
@@ -38,6 +41,8 @@ class Params:
     half_life_team: float = 8.0       # GWs: how fast old matches fade for team attack/defence strength
     opp_adjust: bool = True           # rate teams against the quality of opposition they actually faced
     player_opp_power: float = 0.0     # OFF: tested (GW+1, +3, +5 backtests), no gain; scales past goals/xG/assists by opponent ease
+    fpl_rating_weight: float = 0.5    # blend FPL's 1-5 team rating into team strength (0 = results only); backtest GW5-14: RMSE -0.5% (1 wk) to -0.8% (5 wk)
+    fpl_rating_power: float = 1.0     # >1 exaggerates the ratings' spread, <1 flattens it
     market: dict | None = None        # {(home id, away id): (home xG, away xG)} from betting odds (odds.py)
     market_weight: float = 0.0        # 0 = ignore the market, 1 = use only the market for team expected goals
 
@@ -56,6 +61,27 @@ class PlayerScore:
 
 def _w(as_of: int, r: int, half_life: float) -> float:
     return 0.5 ** (max(as_of - 1 - r, 0) / half_life)
+
+
+def banned_rounds(rows: list[dict]) -> set[int]:
+    """Gameweeks that say nothing about a player's place in the team: matches missed through a ban, and the one cut short by the red card.
+
+    Read from his cards, since FPL keeps no record of past bans: 5 yellows by GW19 cost one match, 10 by GW32 two, 15 three. A red
+    card costs one to three, so up to three straight blanks after it count."""
+    out: set[int] = set()
+    yellows = 0
+    rows = sorted(rows, key=lambda r: r["round"])
+    for i, r in enumerate(rows):
+        before, yellows = yellows, yellows + (r.get("yellow_cards") or 0)
+        red = bool(r.get("red_cards"))
+        length = 3 if red else next((n for at, last, n in ((5, 19, 1), (10, 32, 2), (15, 38, 3)) if before < at <= yellows and r["round"] <= last), 0)
+        if red and r["minutes"] < 60:
+            out.add(r["round"])
+        for x in rows[i + 1:i + 1 + length]:
+            if x["minutes"]:
+                break
+            out.add(x["round"])
+    return out
 
 
 def _pois_cs_and_gc(lam: float) -> tuple[float, float]:
@@ -88,6 +114,7 @@ class Context:
     def __init__(self, boot, fixtures, summaries, as_of: int, params: Params):
         self.p, self.as_of = params, as_of
         self.players = {e["id"]: e for e in boot["elements"]}
+        self.teams = boot.get("teams", [])
         self.sc = (boot.get("game_config") or {}).get("scoring") or DEFAULT_SCORING
         fx_by_id = {f["id"]: f for f in fixtures}
         self.rows: dict[int, list[dict]] = {}
@@ -154,6 +181,20 @@ class Context:
                 ma, md = sum(na.values()) / len(na), sum(nd.values()) / len(nd)
                 self.att = {t: v / ma for t, v in na.items()}
                 self.dfn = {t: v / md for t, v in nd.items()}
+        w = self.p.fpl_rating_weight
+        if w > 0:
+            self._blend_fpl_ratings(w)
+
+    def _blend_fpl_ratings(self, w: float):
+        """Pull each team's attack/defence strength towards FPL's published 1-5 overall rating (the one behind its fixture difficulty)."""
+        q = {t["id"]: ((t.get("strength_overall_home") or 0) + (t.get("strength_overall_away") or 0)) / 2 for t in self.teams}
+        if not q or not all(q.values()):
+            return
+        mq, pw = sum(q.values()) / len(q), self.p.fpl_rating_power
+        for i in self.att:
+            if i in q:
+                self.att[i] = (1 - w) * self.att[i] + w * (q[i] / mq) ** pw
+                self.dfn[i] = (1 - w) * self.dfn[i] + w * (mq / q[i]) ** pw       # a stronger team also concedes less
 
     def venue(self, home: bool) -> float:
         return self.home_fac if home else self.away_fac
@@ -202,7 +243,9 @@ class PlayerModel:
         pr = c.pri(pos)
         last = next((s for s in reversed(c.past.get(pid, [])) if s.get("minutes", 0) >= 900), None)
         # --- minutes / role
-        wm = [_w(c.as_of, r["round"], p.half_life_minutes) for r in rows]
+        # a ban says nothing about his place, so those matches are skipped and older ones move up to fill the gap
+        off = banned_rounds(rows)
+        wm = [0.0 if r["round"] in off else _w(c.as_of - sum(o > r["round"] for o in off), r["round"], p.half_life_minutes) for r in rows]
         sw = sum(wm)
         a = p.minutes_prior_weight
         prior60 = pr["p60"] if not last else min(0.95, max(0.1, 0.5 * last["minutes"] / 3000 + 0.5 * pr["p60"]))
@@ -212,7 +255,11 @@ class PlayerModel:
         self.p_sub = sum(w for w, r in zip(wm, rows) if 0 < r["minutes"] < 60) / (sw + a)
         played = [r["minutes"] for r in rows if r["minutes"] >= 60]
         self.m60avg = (sum(played) / len(played)) if played else pr["m60avg"]
-        self.exp_min = self.p60 * self.m60avg + self.p_sub * 20
+        # expected minutes: decayed mean of minutes actually played, so a start cut short at 55 counts as 55, not as a 20-minute cameo.
+        # The 60+/sub split only supplies the prior. Backtest GW5-16: points RMSE 2.711 -> 2.706, minutes RMSE unchanged,
+        # over-predicts minutes for regular starters who are sometimes hooked early (62 vs 51 actual).
+        prior_min = self.p60 * self.m60avg + self.p_sub * 20
+        self.exp_min = (sum(w * r["minutes"] for w, r in zip(wm, rows)) + a * prior_min) / (sw + a)
         # --- per-90 rates, decayed, shrunk to last season and position average
         wr = [_w(c.as_of, r["round"], p.half_life_rates) for r in rows]
         n90 = sum(w * r["minutes"] / 90 for w, r in zip(wr, rows))
@@ -296,13 +343,108 @@ class PlayerModel:
         return sum(v for n, v in self.fixture_components(ctx, pos, team, opp, home, k).items() if n != "_inputs")
 
 
-def availability_factors(el: dict, k: int) -> tuple[float, str]:
-    """Chance a player is available in the k-th GW ahead (k=0 is the next GW), from FPL news flags."""
+def stand_in_keepers(ctx: Context) -> dict[int, float]:
+    """{backup keeper id: chance they start the next gameweek because the usual keeper is flagged out}.
+
+    Past minutes say a backup never plays, which is wrong the week the first choice is suspended or injured.
+    "Usual" = most minutes over the last three gameweeks; the stand-in is the fit team-mate who has played most."""
+    keepers: dict[int, list[dict]] = {}
+    for e in ctx.players.values():
+        if e["element_type"] == 1:
+            keepers.setdefault(e["team"], []).append(e)
+
+    def recent(e):
+        return sum(r["minutes"] for r in ctx.rows.get(e["id"], []) if r["round"] >= ctx.as_of - 3)
+
+    out = {}
+    for squad in keepers.values():
+        first = max(squad, key=recent)
+        missing = 1.0 - availability_factors(first, 0)[0]
+        fit = [e for e in squad if e is not first and availability_factors(e, 0)[0] >= 1.0]
+        if recent(first) and missing > 0 and fit:
+            best = max(fit, key=lambda e: (recent(e), e.get("minutes") or 0, e.get("now_cost") or 0))
+            out[best["id"]] = missing
+    return out
+
+
+def as_stand_in(pm: "PlayerModel", share: float) -> "PlayerModel":
+    """A copy of `pm` for the week they are expected to deputise."""
+    q = copy.copy(pm)
+    q.p60 = max(pm.p60, share * 0.95 + (1 - share) * pm.p60)
+    q.p_sub = pm.p_sub * (1 - share)
+    q.exp_min = share * 90 + (1 - share) * pm.exp_min
+    return q
+
+
+COVER_CAP = 1.12        # the most a player's own minutes grow because team-mates are out
+
+
+def cover(ctx: Context) -> dict[int, "PlayerModel"]:
+    """{player id: model} for outfield players expected to play more next gameweek because team-mates are flagged out.
+
+    Ten outfield places are always filled (900 minutes), but past minutes still give the absent players' time to nobody.
+    GW14-17, with the flags saved before each deadline: clubs added up to 827 minutes against 894 played, and sharing out the
+    gap cut the squared error in all four weeks, mostly for players projected 1-4 points. No gain two gameweeks ahead."""
+    clubs: dict[int, list[tuple[PlayerModel, float, int]]] = {}
+    for pid, e in ctx.players.items():
+        if e["element_type"] != 1 and pid in ctx.rows:
+            clubs.setdefault(e["team"], []).append((PlayerModel(ctx, pid), availability_factors(e, 0)[0], pid))
+    out = {}
+    for squad in clubs.values():
+        if all(av >= 1 for _, av, _ in squad):
+            continue
+        short = 900 / max(sum(pm.exp_min * av for pm, av, _ in squad), 1)
+        for pm, av, pid in squad:
+            f = min(short, COVER_CAP, 90 / max(pm.exp_min, 1), 1 / max(pm.p60 + pm.p_sub, 0.01))
+            if av > 0 and f > 1:
+                q = copy.copy(pm)
+                q.p60, q.p_sub, q.exp_min = pm.p60 * f, pm.p_sub * f, pm.exp_min * f
+                out[pid] = q
+    return out
+
+
+def next_models(ctx: Context) -> dict[int, "PlayerModel"]:
+    """Players whose role next gameweek differs from their recent one because of team news: deputy keepers and cover for absentees."""
+    return {**cover(ctx), **{pid: as_stand_in(PlayerModel(ctx, pid), share) for pid, share in stand_in_keepers(ctx).items()}}
+
+
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def ban_ends(el: dict, near: date) -> date | None:
+    """The day a suspended player can play again, from FPL's "Suspended until 2 Jan" (no year given: the one closest to `near`)."""
+    m = re.search(r"until (\d{1,2}) ([A-Za-z]{3})", el.get("news") or "") if el.get("status") == "s" else None
+    if not m or m[2].lower() not in _MONTHS:
+        return None
+    try:
+        return min((date(y, _MONTHS.index(m[2].lower()) + 1, int(m[1])) for y in (near.year - 1, near.year, near.year + 1)),
+                   key=lambda d: abs((d - near).days))
+    except ValueError:
+        return None
+
+
+def kickoff_days(fixtures: list[dict], gws) -> dict[tuple[int, int], date]:
+    """{(team, gameweek): day of that team's first match in it}."""
+    out: dict[tuple[int, int], date] = {}
+    for f in fixtures:
+        if f.get("event") in gws and f.get("kickoff_time"):
+            day = date.fromisoformat(f["kickoff_time"][:10])
+            for t in (f["team_h"], f["team_a"]):
+                out[t, f["event"]] = min(day, out.get((t, f["event"]), day))
+    return out
+
+
+def availability_factors(el: dict, k: int, day: date | None = None) -> tuple[float, str]:
+    """Chance a player is available in the k-th GW ahead (k=0 is the next GW), from FPL news flags. `day`: when his team plays.
+
+    A ban with a date is certain either way: out before it, free from that day on (GW14-17: none of 10 played before, 9 of 10 on it)."""
     chance = el.get("chance_of_playing_next_round")
     status = el.get("status", "a")
     news = el.get("news") or ""
     if status == "u" or status == "n":
         return 0.0, news or "unavailable"
+    if k > 0 and day and (back := ban_ends(el, day)):
+        return (1.0 if day >= back else 0.0), news
     if chance is not None:
         c = chance / 100
         return (c if k == 0 else min(1.0, c + (1 - c) * min(1.0, 0.34 * k))), news
@@ -318,7 +460,9 @@ def explain(boot, fixtures, summaries, as_of: int, pid: int, gw: int, params: Pa
     teams = {t["id"]: t["short_name"] for t in boot["teams"]}
     pm = PlayerModel(ctx, pid)
     k = max(gw - as_of, 0)
-    av, note = availability_factors(el, k)
+    av, note = availability_factors(el, k, kickoff_days(fixtures, {gw}).get((el["team"], gw)))
+    if gw == as_of:
+        pm = next_models(ctx).get(pid, pm)
     out = []
     for f in fixtures:
         if f.get("event") != gw or el["team"] not in (f["team_h"], f["team_a"]):
@@ -349,18 +493,25 @@ def predict(boot: dict, fixtures: list[dict], summaries: dict, gws: list[int], a
         if g in fx_by_gw:
             fx_by_gw[g].setdefault(f["team_h"], []).append((f["team_a"], True))
             fx_by_gw[g].setdefault(f["team_a"], []).append((f["team_h"], False))
+    changed = next_models(ctx) if use_news and as_of in gws else {}
+    days = kickoff_days(fixtures, set(gws)) if use_news else {}
     out: dict[int, PlayerScore] = {}
     for pid, el in ctx.players.items():
         if only is not None and pid not in only:
             continue
-        pm = PlayerModel(ctx, pid)
+        usual = PlayerModel(ctx, pid)
         by_gw, p_first, note, haul, sdev = {}, 1.0, "", {}, {}
+        start = usual.p60
         for k, g in enumerate(gws):
+            pm = usual
+            if g == as_of and pid in changed:
+                pm = changed[pid]
+                start = pm.p60
             fl = fx_by_gw[g].get(el["team"], [])
             pts = sum(pm.fixture_points(ctx, el["element_type"], el["team"], opp, home, k) for opp, home in fl)
             av = 1.0
             if use_news:
-                av, nt = availability_factors(el, k)
+                av, nt = availability_factors(el, k, days.get((el["team"], g)))
                 pts *= av
                 if k == 0:
                     p_first, note = av, nt
@@ -375,5 +526,5 @@ def predict(boot: dict, fixtures: list[dict], summaries: dict, gws: list[int], a
                 haul[g], sdev[g] = round(sm["haul"], 4), round(sm["sd"], 2)
         tot = round(sum(by_gw.values()), 3)
         ngames = sum(1 for g in gws if fx_by_gw[g].get(el["team"]))
-        out[pid] = PlayerScore(tot, by_gw, p_first, round(pm.p60, 2), round(tot / max(ngames, 1), 2), note, haul, sdev)
+        out[pid] = PlayerScore(tot, by_gw, p_first, round(start, 2), round(tot / max(ngames, 1), 2), note, haul, sdev)
     return out

@@ -15,7 +15,7 @@ def build(conn_data, client, team_id: int | None, start: int | None = None, n: i
     start = start or nxt
     if not 1 <= start <= 38:
         raise ValueError("start must be 1-38")
-    gws = list(range(start, min(38, start + max(1, min(n, 38))) ))
+    gws = list(range(start, min(39, start + max(1, min(n, 38)))))
     teams = {t["id"]: t for t in boot["teams"]}
     players = {e["id"]: e for e in boot["elements"]}
     ev = {e["id"]: e for e in boot["events"]}

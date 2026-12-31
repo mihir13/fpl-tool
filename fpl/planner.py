@@ -5,7 +5,8 @@ A transfer made in GW g applies from GW g onwards. Free transfers roll (+1 per G
 transfer beyond the free ones costs a 4-point hit.
 Chips: wildcard / freehit make that GW's transfers free (no hit; saved free transfers are kept but none is earned); a free hit squad
 reverts after its gameweek; bboost / 3xc change scoring only (handled by the caller).
-Prices are held at today's values, so a bought player's sell price is what you paid for him.
+Prices are held at today's values, so a bought player's sell price is what you paid for him. A transfer you entered as already made
+carries its own prices (tenths): "got" for the player sold and "paid" for the one bought.
 """
 from __future__ import annotations
 
@@ -14,6 +15,21 @@ from . import chips as chipmod, rules
 
 class PlanError(ValueError):
     pass
+
+
+def coming(rows: list[dict] | None, nxt: int) -> list[dict]:
+    """A saved plan without the gameweeks already played: those moves are on FPL (or were never made), so they plan nothing."""
+    def past(r):
+        try:
+            return 1 <= int(r["gw"]) < nxt
+        except (KeyError, TypeError, ValueError):
+            return False                        # malformed: validation reports it
+    return [r for r in rows or [] if not past(r)]
+
+
+def _agreed(then: int | None, now: int) -> int:
+    """The price of a transfer already made on FPL, which later price changes do not touch (within reason: 0.5m); else today's."""
+    return then if then is not None and abs(then - now) <= 5 else now
 
 
 def _n(players, pid):
@@ -59,7 +75,7 @@ def simulate(squad, players: dict[int, dict], transfers: list[dict], nxt: int, c
             raise PlanError("Malformed transfer") from None
         if not nxt <= g <= 38:
             raise PlanError(f"Transfers can only be planned for GW{nxt}-38")
-        by_gw.setdefault(g, []).append({"gw": g, "out": o, "in": i})
+        by_gw.setdefault(g, []).append({"gw": g, "out": o, "in": i, **{k: t[k] for k in ("got", "paid") if isinstance(t.get(k), int)}})
     states, ledger = {}, []
     for g in range(nxt, 39):
         moves = by_gw.get(g, [])
@@ -74,11 +90,12 @@ def simulate(squad, players: dict[int, dict], transfers: list[dict], nxt: int, c
                 raise PlanError(f"{_n(players, i)} is already in your squad")
             if i not in players or players[i]["element_type"] != players[o]["element_type"]:
                 raise PlanError("Replacement must play the same position")
-            new_bank = cur_bank + cur[o] - players[i]["now_cost"]
+            paid = _agreed(m.get("paid"), players[i]["now_cost"])
+            new_bank = cur_bank + _agreed(m.get("got"), cur[o]) - paid
             after = {k: v for k, v in cur.items() if k != o}
             team = players[i]["team"]
             cur = after
-            cur[i] = players[i]["now_cost"]
+            cur[i] = paid
             cur_bank = new_bank
         if moves:             # FPL checks the squad after all of a GW's transfers, so their order does not matter
             label = chipmod.LABELS[chip] + " squad" if free_chip else "Squad"

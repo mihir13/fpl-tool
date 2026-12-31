@@ -1,63 +1,73 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Fixtures · FPL Dugout</title>
+<title>Chips & fixtures · FPL Dugout</title>
 <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
 <link rel="icon" href="/static/icon.svg">
 <style>
+#top{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px;margin-bottom:14px;align-items:start}#top:has(.wide2){grid-template-columns:1fr}#top .decs{margin:0}
 .ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}.ctl .sp{flex:1}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.seg button{font:inherit;background:var(--card);color:var(--fg);border:0;padding:5px 12px;cursor:pointer}.seg button.on{background:var(--acc);color:#000;font-weight:700}
-.chipgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
-.chipc{border-radius:14px;padding:12px 14px;color:#fff;position:relative}
-.chipc.wildcard{background:#7c3aed}.chipc.freehit{background:#0891b2}.chipc.bboost{background:#ea580c}.chipc.c3xc{background:#ca8a04}
-.chipc .i{position:absolute;right:12px;top:8px;font-size:26px}.chipc h3{margin:0;font-size:15px}
-.chipc .v{font-size:22px;font-weight:800;margin:4px 0 2px}.chipc small{opacity:.9;display:block}
-.bars{display:flex;gap:3px;align-items:flex-end;height:36px;margin-top:8px}.bars i{flex:1;background:rgba(255,255,255,.35);border-radius:2px 2px 0 0;min-width:4px}.bars i.b{background:#fff}
-.chipc.used{background:transparent;border:1.5px dashed var(--line);color:var(--mut)}
+.held{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:0 28px}
+.hc{display:grid;grid-template-columns:34px 1fr auto;gap:2px 10px;align-items:center;align-content:start;padding:10px 0;border-top:1px solid var(--line)}
+.hc .i{font-size:22px;grid-row:span 2}.hc h3{margin:0;font-size:15px}.hc small{grid-column:2/-1;color:var(--mut)}.hc .tag{margin:0}
+.bars{grid-column:1/-1;display:flex;gap:3px;align-items:flex-end;margin-top:6px}.bars span{flex:1;min-width:0;text-align:center;font-size:10px;color:var(--mut)}.bars i{display:block;background:var(--line);border-radius:3px 3px 0 0;margin-bottom:2px}.bars .b{color:var(--fg);font-weight:700}.bars .b i{background:var(--acc)}
+.usedc{border-top:1px solid var(--line);padding-top:10px;margin:0}.usedc span{white-space:nowrap}
+.how{margin-top:10px;font-size:13px;color:var(--mut)}.how summary{cursor:pointer}.how p{margin:8px 0 0}
+.opts{display:flex;flex-wrap:wrap;gap:10px 18px;margin:0 0 10px}.opts small{display:block;color:var(--mut);font-size:11px;margin-bottom:3px}.opts .seg button{padding:5px 11px}
+.key{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--mut);margin:10px 0 0;flex-wrap:wrap}.key i{width:20px;height:11px;border-radius:3px}
+@media(max-width:640px){.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.opts .seg{display:flex}.opts .seg button{flex:1;padding:6px 4px;font-size:13px;white-space:nowrap}}
 </style></head><body>
 {% set active = 'strategy' %}{% include '_topbar.html' %}
 <script src="/static/app.js?v={{ v }}"></script>
 <div class="page">
-<div class="ph"><h1>Fixtures</h1><span class="sub">Difficulty, club strength and chip timing</span></div>
+<div class="ph"><h1>Chips & fixtures</h1><span class="sub">When to play each chip, every club's fixtures, and club strength</span></div>
 <div id="err"></div>
-<div class="card" id="chips"><p class="mut">Loading…</p></div>
+<div id="top"><div id="dec" class="decs"></div><div class="card" id="chips"><p class="mut">Loading…</p></div></div>
+<div class="tabs" id="tabs"><button class="tab on" data-tab="fixtures">Fixtures</button><button class="tab" data-tab="strength">Club strength</button></div>
 <div class="card" id="fx"><p class="mut">Loading…</p></div>
 </div>
 <script>
 let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
 const $=id=>document.getElementById(id),esc=FPL.esc,q=TEAM?`team_id=${encodeURIComponent(TEAM)}`:"";
 const CH={wildcard:["🃏","Wildcard"],freehit:["⚡","Free Hit"],bboost:["🪑","Bench Boost"],"3xc":["👑","Triple Captain"]};
-let N=8,MINE=false,SORT=false,MODEL=true,TK=null;
+const sg=v=>(v<0?"−":"+")+Math.abs(v).toFixed(1);
+let N=8,MINE=false,SORT=false,MODEL=true,TK=null,TAB=location.hash==="#strength"?"strength":"fixtures";
+// one row for each chip you still hold; the weekly bars only when there is more than one week to choose from
+function heldRow(c,d){
+  const [icon,name]=CH[c.chip],f=c.field||{},w=c.plan_gw||c.best_gw,ks=d.gws.filter(g=>c.relative[g]!=null),mx=Math.max(...ks.map(g=>c.relative[g]),1),now=w===d.gw;
+  const mine=(d.saved_chips||{})[c.chip],bits=[`${sg(c.relative[w])} points against the field`];
+  if(c.detail&&c.detail[w])bits.push(`${c.detail[w].xi_new} new players in your eleven`);
+  if(f.used_share!=null&&c.chip!=="wildcard")bits.push(`${Math.round(f.used_share*100)}% of managers have played theirs`);
+  if(mine&&mine!==w)bits.push(`your plan has it in GW${mine}`);
+  return `<div class="hc"><span class="i">${icon}</span><h3>${name}</h3><span class="tag${now?" chip":""}">${now?"This week":`GW${w}`}${mine===w?" · in your plan":""}</span><small>${bits.join(" · ")}</small>
+    ${ks.length>1?`<div class="bars">${ks.map(g=>`<span class="${g===w?"b":""}" title="GW${g}: ${sg(c.relative[g])} against the field (${sg(c.my_gain[g])} for you)"><i style="height:${Math.max(2,c.relative[g]/mx*34)}px"></i>${g}</span>`).join("")}</div>`:""}</div>`}
 function chips(d){
-  const held=d.chips,have=new Set(held.map(c=>c.chip)),sched=d.schedule||[];
-  const cards=held.map(c=>{const ks=d.gws.filter(g=>c.relative[g]!=null),mx=Math.max(...ks.map(g=>c.relative[g]),1),f=c.field||{};
-    const pr=c.field_play_rate&&c.field_play_rate[c.best_gw];
-    return `<div class="chipc ${c.chip==="3xc"?"c3xc":c.chip}"><span class="i">${CH[c.chip][0]}</span><h3>${CH[c.chip][1]}</h3><div class="v">${esc(c.verdict)}</div>
-    <small>Best: GW${c.best_gw} (+${c.best_value.toFixed(1)} pts vs the field)</small><small>This GW: +${c.now.toFixed(1)}</small>
-    ${f.used_share!=null&&c.chip!=="wildcard"?`<small>${Math.round(f.used_share*100)}% of managers have played it${pr!=null?` · ~${(pr*100).toFixed(1)}% in GW${c.best_gw}`:""}</small>`:""}
-    <div class="bars">${ks.map(g=>`<i class="${g===c.best_gw?"b":""}" style="height:${Math.max(4,c.relative[g]/mx*100)}%" title="GW${g}: +${c.relative[g].toFixed(1)} (own gain +${c.my_gain[g].toFixed(1)})"></i>`).join("")}</div></div>`}).join("");
-  const used=Object.keys(CH).filter(k=>!have.has(k)).map(k=>`<div class="chipc used"><span class="i">${CH[k][0]}</span><h3>${CH[k][1]}</h3><small>Used or unavailable</small></div>`).join("");
-  const plan=sched.length?`<p style="margin:0 0 10px"><b>Suggested plan</b> <span class="mut">(one chip per gameweek, first-half chips expire after GW${d.half_end}):</span> ${sched.map(x=>`<span class="tag chip">${CH[x.chip][1]} · GW${x.gw}</span>`).join(" ")}</p>`:"";
-  $("chips").innerHTML=`<div class="ctl"><b style="font-size:16px">Chip timing</b><span class="sp"></span>${FPL.recalcBtn()}</div>${plan}<div class="chipgrid">${cards}${used}</div>
-  <p class="mut" style="margin:10px 0 0">Bars show each week's value of the chip <b>relative to the field</b>: your gain minus what the average manager gains from chips played that week. With no double or blank gameweeks scheduled, few managers play chips in any one week, so the field barely changes the timing yet; that changes when doubles appear. The highlighted bar is the best week.</p>`}
+  $("dec").innerHTML=d.decision?FPL.decision(d.decision):"";
+  const have=new Set(d.chips.map(c=>c.chip)),left=(d.available||[]).filter(c=>!have.has(c)),used=d.used||[],many=d.gws.length>1;
+  const rows=d.chips.slice().sort((a,b)=>(a.plan_gw||99)-(b.plan_gw||99)).map(c=>heldRow(c,d)).join("")+left.map(c=>`<div class="hc"><span class="i">${CH[c][0]}</span><h3>${CH[c][1]}</h3><span class="tag">Not played</span><small>No good week found yet</small></div>`).join("");
+  $("chips").innerHTML=`<div class="ctl"><b style="font-size:16px">${d.half_end<38?"First-half chips":"Second-half chips"}</b><span class="mut">expire after GW${d.half_end}</span><span class="sp"></span>${FPL.recalcBtn()}</div>
+  ${rows?`<div class="held${d.chips.length>1?" wide2":""}">${rows}</div>`:""}
+  ${used.length?`<p class="usedc"><span class="mut">Played:</span> ${used.map(u=>`<span>${CH[u.chip][0]} ${CH[u.chip][1]} <span class="mut">GW${u.gw}</span></span>`).join(" · ")}</p>`:""}
+  ${d.half_end<38?`<p class="mut" style="margin:8px 0 0">You get all four again from GW${d.half_end+1}.</p>`:""}
+  ${rows?`<details class="how"><summary>How this is worked out</summary><p>“Against the field” is your gain minus what the average manager gains from chips that week.${many?" Each bar is one gameweek and the green one is the suggested week. Only one chip can be played per gameweek, so the suggested week is not always a chip's tallest bar.":""} Doubles and blanks change the picture once they are scheduled.</p></details>`:""}`}
 function teams(){
-  const rows=TK.rows.slice().sort((a,b)=>b.xgf-a.xgf),F={W:"#00fc7a",D:"#e7e7e7",L:"#ff1751"};
-  return `<h3 style="margin:18px 0 6px;font-size:15px">Club strength</h3><div class="tk" style="overflow-x:auto"><table class="tbl"><tr><th style="text-align:left">Club</th><th>xG for</th><th>xG against</th><th>Form (last 5)</th><th>Missing minutes</th></tr>${rows.map(r=>`<tr><td class="t">${esc(r.short)}</td><td>${r.xgf}</td><td>${r.xga}</td><td>${r.form.map(x=>`<b style="color:${F[x]}">${x}</b>`).join(" ")}</td><td class="${r.missing>.15?"neg":"mut"}">${Math.round(r.missing*100)}%</td></tr>`).join("")}</table></div>
-  <p class="mut" style="margin:8px 0 0">Per game, from the model: real goals blended with xG, recent games weighted more. “Missing minutes” is the share of a club's playing time held by injured or doubtful players. Model difficulty comes from expected goal difference, so a strong side facing a weak one rates easier than FPL's fixed rating.</p>`}
+  const rows=TK.rows.slice().sort((a,b)=>b.xgf-a.xgf),F={W:"var(--acc)",D:"var(--mut)",L:"var(--bad)"};
+  return `<div class="tk"><table class="tbl"><tr><th style="text-align:left">Club</th><th>Goals for</th><th>Goals against</th><th>Last 5</th><th>Out injured</th></tr>${rows.map(r=>`<tr class="${r.mine?"mine":""}"><td class="t">${esc(r.short)}</td><td>${r.xgf.toFixed(2)}</td><td>${r.xga.toFixed(2)}</td><td style="white-space:nowrap">${r.form.map(x=>`<b style="color:${F[x]}">${x}</b>`).join(" ")}</td><td class="${r.missing>.15?"neg":"mut"}">${Math.round(r.missing*100)}%</td></tr>`).join("")}</table></div>
+  <p class="mut" style="margin:10px 0 0">Expected goals per game from the model: real goals blended with xG, recent games weighted more. “Out injured” is the share of a club's playing time held by injured or doubtful players. Your clubs are in green.</p>`}
+const seg=(id,label,opts)=>`<div><small>${label}</small><div class="seg" id="${id}">${opts.map(([v,t,on,tip])=>`<button data-v="${v}" class="${on?"on":""}"${tip?` title="${tip}"`:""}>${t}</button>`).join("")}</div></div>`;
 function fx(){
+  document.querySelectorAll("#tabs .tab").forEach(b=>b.classList.toggle("on",b.dataset.tab===TAB));
   if(!TK)return;
-  $("fx").innerHTML=`<div class="ctl"><b style="font-size:16px">Fixtures</b><span class="sp"></span>
-  <div class="seg" id="sn">${[5,8,12].map(n=>`<button data-n="${n}" class="${n===N?"on":""}">${n} GWs</button>`).join("")}</div>
-  <div class="seg" id="sm"><button data-m="all" class="${MINE?"":"on"}">All clubs</button><button data-m="mine" class="${MINE?"on":""}">My clubs</button></div>
-  <div class="seg" id="sd"><button data-d="1" class="${MODEL?"on":""}" title="Expected goals from form, xG/xGA and injuries">Model</button><button data-d="0" class="${MODEL?"":"on"}" title="FPL's own 1-5 rating">FPL</button></div>
-  <div class="seg" id="ss"><button data-s="0" class="${SORT?"":"on"}">A–Z</button><button data-s="1" class="${SORT?"on":""}">Easiest</button></div></div>${FPL.ticker(TK,{mine:MINE,sort:SORT,model:MODEL})}${teams()}`}
+  $("fx").innerHTML=TAB==="strength"?teams():`<div class="opts">${seg("sn","Gameweeks",[5,8,12].map(n=>[n,n,n===N]))}${seg("sm","Clubs",[["all","All",!MINE],["mine","Mine",MINE]])}${seg("sd","Difficulty",[[1,"Model",MODEL,"Expected goals from form, xG/xGA and injuries"],[0,"FPL",!MODEL,"FPL's own 1-5 rating"]])}${seg("ss","Order",[[0,"Mine first",!SORT],[1,"Easiest",SORT]])}</div>
+  ${FPL.ticker(TK,{mine:MINE,sort:SORT,model:MODEL})}
+  <p class="key">Easier ${[1,2,3,4,5].map(n=>`<i style="background:${FPL.FD[n][0]}"></i>`).join("")} Harder <span>· Avg: lower is easier · ×2 means you own two of their players</span></p>`}
 async function loadFx(){const r=await fetch(`/api/ticker?n=${N}${q?"&"+q:""}`);TK=await r.json();fx()}
 document.addEventListener("click",e=>{
-  const n=e.target.closest("#sn button");if(n){N=Number(n.dataset.n);return loadFx()}
-  const m=e.target.closest("#sm button");if(m){MINE=m.dataset.m==="mine";return fx()}
-  const dd=e.target.closest("#sd button");if(dd){MODEL=dd.dataset.d==="1";return fx()}
-  const s=e.target.closest("#ss button");if(s){SORT=s.dataset.s==="1";return fx()}});
+  const t=e.target.closest("#tabs .tab");if(t){TAB=t.dataset.tab;history.replaceState(null,"",TAB==="strength"?"#strength":location.pathname+location.search);return fx()}
+  const b=e.target.closest(".opts .seg button");if(!b)return;
+  const v=b.dataset.v,id=b.closest(".seg").id;
+  if(id==="sn"){N=Number(v);return loadFx()}
+  if(id==="sm")MINE=v==="mine";if(id==="sd")MODEL=v==="1";if(id==="ss")SORT=v==="1";fx()});
 FPL.swr("/api/chips"+(q?"?"+q:""),chips).catch(e=>{$("chips").innerHTML=`<p class="err">${esc(e.message)}</p>`});
 loadFx().catch(e=>{$("fx").innerHTML=`<p class="err">${esc(e.message)}</p>`});
 </script></body></html>

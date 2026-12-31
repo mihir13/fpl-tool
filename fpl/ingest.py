@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import logging
 
-from . import db, news, prices
+from . import db, livefpl, news, prices
 from .client import FPLClient, FPLError
 
 log = logging.getLogger(__name__)
@@ -64,6 +64,17 @@ def run_prices(client: FPLClient, conn) -> dict:
     return result
 
 
+def top_managers(conn) -> dict:
+    """LiveFPL's top-manager figures, if today's are missing. Never lets a failed read spoil the ingest."""
+    try:
+        result = livefpl.refresh(db.latest_snapshot(conn, "bootstrap"))
+    except Exception as e:                 # their site or page layout: tiers.py falls back to our own sample
+        log.warning("LiveFPL read failed: %s", e)
+        result = {"failed": str(e)}
+    log.info("top managers: %s", result)
+    return result
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-summaries", action="store_true")
@@ -73,9 +84,16 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     conn = db.connect()
     if a.prices:
-        print(run_prices(FPLClient(), conn))
-        return
-    print(run(FPLClient(), conn, summaries=not a.no_summaries, force=a.force))
+        client = FPLClient()
+        print(run_prices(client, conn))
+        try:
+            from . import alerts
+            alerts.run(conn, client)
+        except Exception as e:                 # a phone alert must never break the refresh; it is tried again in half an hour
+            log.warning("alerts failed: %s", type(e).__name__)
+    else:
+        print(run(FPLClient(), conn, summaries=not a.no_summaries, force=a.force))
+    top_managers(conn)
 
 
 if __name__ == "__main__":

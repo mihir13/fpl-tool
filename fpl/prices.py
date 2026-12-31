@@ -38,6 +38,12 @@ def flag(el: dict) -> dict:
     return {"pct": pct, "dir": direction, "eta": eta, "lik": lik}
 
 
+def expected(el: dict) -> float | None:
+    """His price after the change that is due (FPL moves a price £0.1m at a time); None when none is due."""
+    step = {"rise": 1, "fall": -1}.get(flag(el)["dir"])
+    return (el["now_cost"] + step) / 10 if step else None
+
+
 def record_changes(conn, old_boot: dict | None, new_boot: dict, ts: str | None = None) -> int:
     """Log every player whose price differs between two bootstrap snapshots."""
     if not old_boot:
@@ -91,7 +97,7 @@ def history(conn, boot: dict, element: int) -> dict:
 def _row(el, teams, sc=None, extra=None):
     fl = flag(el)
     r = {"id": el["id"], "name": el["web_name"], "team": teams[el["team"]], "pos": POS[el["element_type"]],
-         "price": el["now_cost"] / 10, "season_delta": el["cost_change_start"] / 10,
+         "price": el["now_cost"] / 10, "expected": expected(el), "season_delta": el["cost_change_start"] / 10,
          "gw_delta": el["cost_change_event"] / 10, "selected": el.get("selected_by_percent"),
          "net_in": el.get("transfers_in_event", 0) - el.get("transfers_out_event", 0),
          "proj": [{"offset": p["offset"], "pct": _f(p["projected_percent"])} for p in el.get("price_change_projections", [])],
@@ -120,9 +126,7 @@ def build(conn_data, conn, client, team_id: int | None) -> dict:
         sq = load_squad(client, team_id, boot)
         for pk in sq.picks:
             el = by_id[pk.element]
-            squad_rows.append(_row(el, teams, scores[pk.element],
-                                   {"sell": pk.sell_price / 10, "sell_if_fall": round(
-                                       (el["now_cost"] - 1 if el["now_cost"] - 1 > pk.sell_price else pk.sell_price) / 10, 1)}))
+            squad_rows.append(_row(el, teams, scores[pk.element], {"sell": pk.sell_price / 10}))
     sel = lambda e: e.get("status") != "u" and not e.get("removed")
     allrows = [_row(e, teams, scores[e["id"]]) for e in boot["elements"] if sel(e) and (_f(e["selected_by_percent"]) >= 0.5)]
     risers = sorted([r for r in allrows if r["dir"] == "rise"], key=lambda r: (r["eta"], -r["pct"]))

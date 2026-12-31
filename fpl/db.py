@@ -112,6 +112,13 @@ def latest_snapshot(conn, name, key=""):
     return data
 
 
+def snapshot_before(conn, name, when: str, key=""):
+    """The last snapshot saved before `when` (ISO time), or None: what was known at that moment."""
+    row = conn.execute("SELECT body FROM snapshots WHERE name=? AND key=? AND fetched_at<? ORDER BY fetched_at DESC LIMIT 1",
+                       (name, str(key), when.replace("Z", ""))).fetchone()
+    return json.loads(row[0]) if row else None
+
+
 _ALL: dict = {}
 
 

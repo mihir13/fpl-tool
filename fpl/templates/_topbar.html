@@ -1,14 +1,23 @@
 <link rel="stylesheet" href="/static/app.css?v={{ v }}">
 <script>window.META={{ meta()|safe }};</script>
+{# the order FPL's own site uses; the last name is the short one for the phone bar #}
+{% set pages = [
+ ('home','/','Home','Home','<path d="M4 11.5 12 5l8 6.5V20h-5.5v-5h-5v5H4z"/>'),
+ ('team','/team','Points','Points','<path d="M5 20v-6M12 20V5M19 20v-10"/>'),
+ ('pick','/pick','Pick Team','Team','<path d="M8.5 4 4 6.5 5.5 11 8 10v10h8V10l2.500 1L20 6.500 15.500 4a3.500 3.500 0 0 1-7 0z"/>'),
+ ('transfers','/transfers','Transfers','Transfers','<path d="M4 8.5h14M14.5 5 18 8.5 14.5 12M20 15.5H6M9.5 12 6 15.5 9.5 19"/>'),
+ ('players','/players','Players','Players','<circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/>'),
+ ('strategy','/strategy','Chips & fixtures','Chips','<rect x="4" y="5.500" width="16" height="15" rx="2"/><path d="M4 10.500h16M8.500 3.500v4M15.500 3.500v4"/>')] %}
 <div class="topbar">
   <a class="brand" href="/">FPL<i>·</i>Dugout</a>
   <nav>
-    <a href="/"{% if active == 'home' %} class="on"{% endif %}>Home</a>
-    <a href="/team"{% if active == 'team' %} class="on"{% endif %}>Team</a>
-    <a href="/transfers"{% if active == 'transfers' %} class="on"{% endif %}>Transfers</a>
-    <a href="/strategy"{% if active == 'strategy' %} class="on"{% endif %}>Fixtures</a>
-    <a href="/players"{% if active == 'players' %} class="on"{% endif %}>Players</a>
-  </nav>
+    {% for key, href, label, short, icon in pages %}<a href="{{ href }}"{% if active == key %} class="on" aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}</nav>
   <span class="dl" id="dl"></span>
   <button class="gear" id="gear" aria-label="Settings" title="Settings">⚙</button>
 </div>
+<nav class="tabbar" aria-label="Pages">
+  {% for key, href, label, short, icon in pages %}<a href="{{ href }}" aria-label="{{ label }}"{% if active == key %} class="on" aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg>{{ short }}</a>
+  {% endfor %}
+</nav>
+<script>document.body.dataset.page="{{ active }}";</script>

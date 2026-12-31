@@ -5,22 +5,19 @@
 <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
 <link rel="icon" href="/static/icon.svg">
 <style>
-.layout{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
-@media(max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}.layout .todo-col{order:-1}}
-a.tile{text-decoration:none;color:inherit;display:block}a.tile:hover{filter:brightness(1.15)}
-.tiles{align-items:stretch}.tile{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:8px 12px;gap:1px}.tile .v{font-size:22px;margin-top:0}.tile .k{font-size:11px}
-.tile .ic{position:static;font-size:20px;line-height:1;margin-bottom:2px}
-.tile.amber{border-color:#8a6a00;background:linear-gradient(135deg,rgba(255,196,0,.20),rgba(255,196,0,.03))}.tile.amber .v{color:#ffc400}
-.tile.red{border-color:#a3263f;background:linear-gradient(135deg,rgba(255,92,122,.22),rgba(255,92,122,.03))}.tile.red .v{color:#ff7d92}
-.tile.blue{border-color:#2d5fa8;background:linear-gradient(135deg,rgba(77,153,255,.22),rgba(77,153,255,.03))}.tile.blue .v{color:#6db3ff}
-.tile.green{border-color:#1f7a4a;background:linear-gradient(135deg,rgba(0,255,135,.17),rgba(0,255,135,.02))}.tile.green .v{color:var(--acc)}
-.tile.chips{flex:2;border-color:var(--line)}
-@media(prefers-color-scheme:light){.tile.amber .v{color:#8a6a00}.tile.red .v{color:#c4264a}.tile.blue .v{color:#1a5fb4}}
-.chipset{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;justify-content:center}
-.cb{width:54px;height:54px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:9px;font-weight:700;color:#fff;text-align:center;line-height:1.1;padding:2px}
-.cb i{font-style:normal;font-size:17px}
-.cb.wildcard{background:#7c3aed}.cb.freehit{background:#0891b2}.cb.bboost{background:#ea580c}.cb.c3xc{background:#ca8a04}
-.cb.used{background:transparent;border:1.5px dashed var(--line);color:var(--mut);opacity:.7}.cb.used small{font-weight:500;font-size:9.5px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}}
+.nextup{margin:0 0 14px;padding:12px 16px;border-radius:12px;background:var(--card2);border-left:4px solid var(--acc);font-size:15px}.nextup.warn{border-color:var(--warn)}.nextup b{font-weight:700}
+.fs{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;padding:14px 16px}.fs.cur{border-color:var(--acc)}
+.fs .fn{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;border:2px solid var(--line);color:var(--mut)}
+.fs.cur .fn{border-color:var(--acc);color:var(--fg)}.fs.done .fn{background:var(--acc);border-color:var(--acc);color:#000}.fs.warn .fn{background:var(--warn);border-color:var(--warn);color:#000}
+.fs .fk{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;color:var(--mut);font-weight:600;min-height:28px}
+.fs .fb{border:1px solid var(--line);border-radius:99px;padding:2px 10px;font-size:12px;font-weight:650;color:var(--fg);white-space:nowrap}.fs .fb.go{background:var(--acc);border-color:var(--acc);color:#000}.fs .fb.am{background:var(--warn);border-color:var(--warn);color:#000}
+.fs h2{margin:2px 0 0;font-size:16px;line-height:1.3}.fs p{margin:4px 0 0;font-size:13.5px;color:var(--mut);line-height:1.45}.fs p b{color:var(--fg);font-weight:650}
+.fs .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.fs .acts .btn{min-height:40px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}
+@media(max-width:640px){.fs .acts .btn{flex:1 1 auto}}
+details.tm>summary{list-style:none;cursor:pointer;padding:14px 16px;font-weight:650;display:flex;justify-content:space-between}details.tm>summary::-webkit-details-marker{display:none}
+@media(min-width:1001px){details.tm>summary{display:none}}
 .teamcard{padding:0;overflow:hidden}
 .lh{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:14px 18px;background:linear-gradient(120deg,rgba(0,255,135,.22),rgba(27,42,107,.55) 60%,rgba(27,42,107,.15));border-bottom:1px solid var(--line)}
 .lh .lk{font-size:12px;letter-spacing:1px;font-weight:700;text-transform:uppercase;color:var(--acc)}
@@ -29,106 +26,193 @@ a.tile{text-decoration:none;color:inherit;display:block}a.tile:hover{filter:brig
 .lh .go{margin-left:auto;align-self:flex-start}
 @media(prefers-color-scheme:light){.lh .lk{color:#0a7a45}}
 .teamcard .pitchwrap{padding:12px}
-.okrow{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:4px 6px;font-size:13px}.okrow b{font-weight:600}
-.faces{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
-.card.step.mvs{grid-template-columns:minmax(0,1fr)}.card.step.mvs .btn{box-sizing:border-box;width:100%;text-align:center;margin-top:6px}.card.step.mvs .pill{justify-self:start}
-.chips2{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}.chip{font-size:12px;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}.chip b{color:var(--fg)}.chip.g{border-color:#1f7a4a;background:rgba(0,255,135,.12)}.chip.g b{color:var(--acc)}.chip.r{border-color:#a3263f;color:#ff7d92;background:rgba(255,92,122,.1)}
+.ck{margin-top:8px}
+.ck button.ci{all:unset;box-sizing:border-box;display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;align-items:center;width:100%;min-height:48px;padding:8px 0;border-top:1px solid var(--line);cursor:pointer}
+.ck button.ci:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:8px}.ck button.ci[disabled]{cursor:default;opacity:.55}
+.ck .bx{width:22px;height:22px;border:2px solid var(--mut);border-radius:7px;display:grid;place-items:center;font-size:14px;font-weight:800;color:transparent}
+.ck .ci[aria-checked=true] .bx{background:var(--acc);border-color:var(--acc);color:#000}.ck .ci b{display:block;font-size:14px}.ck .ci small{display:block;color:var(--mut);font-size:13px;line-height:1.35}
+.ck .ci[aria-checked=true] b{color:var(--mut)}
 .mv{display:grid;grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr) auto;align-items:center;gap:8px;background:var(--card2);border-radius:12px;padding:8px 12px;margin-top:6px}.mv .arr{color:var(--mut);text-align:center}.mv .px{font-size:12px;color:var(--mut)}
-.swap{display:flex;align-items:center;gap:10px;background:var(--card2);border-radius:12px;padding:8px 12px;margin-top:8px}
-.swap .arr{color:var(--mut);font-size:18px}
-.rhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px}.rhead b{font-size:16px;flex:1}
 #dl{display:none}
-.score{display:flex;gap:14px;align-items:center;padding:14px 16px}
-.ring{--p:0;width:78px;height:78px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;background:conic-gradient(var(--c,var(--acc)) calc(var(--p)*1%),var(--line) 0)}
-.ring i{font-style:normal;width:60px;height:60px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:24px;font-weight:800}
-.parts{display:grid;gap:4px;margin-top:8px;font-size:12px}.parts div{display:grid;grid-template-columns:70px 1fr 54px;gap:8px;align-items:center}
-.parts .bar2{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.parts .bar2 i{display:block;height:100%;background:var(--acc)}
-.stage{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center}
-.stage .n{width:28px;height:28px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px}
-.stage h3{margin:0;font-size:14px}.stage p{margin:2px 0 0;font-size:13px;color:var(--mut)}
 </style></head><body>
 {% set active = 'home' %}{% include '_topbar.html' %}
 <script src="/static/app.js?v={{ v }}"></script>
+<script src="/static/myteam.js?v={{ v }}"></script>
 <div class="page">
 <div id="hero"></div>
-<div id="statsbar"></div>
 <div id="err"></div>
 <div class="layout" id="grid"></div>
 </div>
 <script>
 let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";
 const $=id=>document.getElementById(id),esc=FPL.esc,AV=FPL.av;
-const LABEL={todo:"To do",watch:"Watch",ok:"All good"};
 const CHIPS=[["wildcard","🃏","Wildcard"],["freehit","⚡","Free Hit"],["bboost","🪑","Bench Boost"],["3xc","👑","Triple Captain"]];
 let D=null,PGW=null;
 function applySteps(gw,list){
   const P={transfers:[],chips:[]};
   try{Object.assign(P,JSON.parse(localStorage.getItem("fpl-plan2")||"{}"))}catch(e){}
+  const n=(P.transfers||[]).filter(t=>t.gw===gw).length,c=(P.chips||[]).find(c=>c.gw===gw);
+  if((n||c)&&!confirm(`This replaces what you planned for GW${gw}${n?` (${n} transfer${n>1?"s":""})`:""}${c?`${n?" and":":"} ${(CHIPS.find(x=>x[0]===c.chip)||[])[2]||"a chip"}`:""}. Continue?`))return null;
   P.transfers=(P.transfers||[]).filter(t=>t.gw!==gw);P.chips=(P.chips||[]).filter(c=>c.gw!==gw);
   list.forEach(a=>{P.transfers.push(...a.transfers);P.chips.push(...a.chips)});
   localStorage.setItem("fpl-plan2",JSON.stringify(P));
+  return FPL.state.changed();
 }
-const face=(id,name)=>`<div class="who">${AV(id,"s")}<div><b>${esc(name)}</b></div></div>`;
-function stepCard(s,d){
-  if(s.status==="ok")return `<div class="okrow"><span class="mut">✓</span><b>${esc(s.title)}</b><span class="mut">${esc(s.detail||"")}</span></div>`;
-  const act=s.apply?`<button class="btn pri" data-apply="${s.id}">Apply in Team</button>`:(s.cta?`<a class="btn" href="${s.cta.href}">${esc(s.cta.label)}</a>`:"");
-  let extra="";
-  if(s.moves){
-    const st=s.stats||{net:0,hit:0},sg=v=>(v>=0?"+":"−")+Math.abs(v).toFixed(1),ch=[];
-    if(s.stats)ch.push(`<span class="chip g"><b>${sg(st.net)}</b> pts net</span>`);
-    if(st.hit)ch.push(`<span class="chip r">−${st.hit} hit</span>`);
-    if(st.places>0)ch.push(`<span class="chip"><b>~${st.places>=1000?Math.round(st.places/1000)+"k":Math.round(st.places)}</b> places</span>`);
-    extra=`<div class="chips2">${ch.join("")}</div>`+s.moves.map(m=>`<div class="mv"><div class="who">${AV(m.out,"s")}<div><b>${esc(m.out_name)}</b><span class="mut">out</span></div></div><span class="arr">→</span><div class="who">${AV(m.in,"s")}<div><b>${esc(m.in_name)}</b><span class="mut">in</span></div></div><span class="px">£${m.price.toFixed(1)}m</span></div>`).join("")}
-  else if(s.players&&s.players.length&&s.id!=="chip"){
-    const nm=id=>(d.lineup.find(x=>x.id===id)||{}).name||"";
-    extra=`<div class="faces">${s.players.slice(0,4).map(id=>face(id,nm(id))).join("")}</div>`}
-  return `<div class="card step ${s.status}${s.status!=="ok"?" mvs":""}"><span class="pill ${s.status}">${LABEL[s.status]}</span><div><h3>${esc(s.title)}</h3>${s.detail?`<p>${esc(s.detail)}</p>`:""}${extra}</div><div>${act}</div></div>`;
+/* ---------- the gameweek in five steps: review, news, transfers, captain and bench, confirm on FPL ---------- */
+const ITEMS=["transfers","captain","bench","chip"],ME=!new URLSearchParams(location.search).has("team_id");
+const names=l=>l.map(p=>`<b>${esc(p.name)}</b>`).join(", ").replace(/, ([^,]*)$/," and $1");
+const at=iso=>{const t=new Date(iso),n=new Date(),hm=t.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+  return t.toDateString()===n.toDateString()?`today at ${hm}`:`${t.toLocaleDateString([],{weekday:"long"})} at ${hm}`};
+const signed=n=>(n>=0?"+":"−")+Math.abs(n);
+const chipName=c=>(CHIPS.find(x=>x[0]===c)||[])[2]||c;
+const plan=()=>{let p={};try{p=JSON.parse(localStorage.getItem("fpl-plan2"))||{}}catch(e){}return {transfers:p.transfers||[],chips:p.chips||[]}};
+const pairs=d=>NEXT?plan().transfers.filter(t=>t.gw===d.next_gw).map(t=>({out:t.out,in:t.in,out_name:(d.lineup.find(x=>x.id===t.out)||{}).name,in_name:(NEXT.moves.find(x=>x.id===t.in)||{}).name})).filter(m=>m.out_name&&m.in_name):[];
+const mvRows=l=>l.length&&l.length<=4?l.map(m=>`<div class="mv"><div class="who">${AV(m.out,"s")}<div><b>${esc(m.out_name)}</b><span class="mut">out</span></div></div><span class="arr">→</span><div class="who">${AV(m.in,"s")}<div><b>${esc(m.in_name)}</b><span class="mut">in</span></div></div><span></span></div>`).join(""):l.length?`<p>In: ${names(l.map(m=>({name:m.in_name})))}</p>`:"";
+function stepReview(d){
+  const L=d.last;if(!L)return {k:"Review",state:"done",title:"Your season starts here"};
+  const live=d.live&&d.live.to_play,up=L.prev_overall_rank&&L.overall_rank?L.prev_overall_rank-L.overall_rank:0;
+  const bits=[L.average?`${signed(L.points-L.average)} against the average`:"",L.overall_rank?`overall rank <b>${L.overall_rank.toLocaleString()}</b>${up?`, ${up>0?"up":"down"} ${Math.abs(up).toLocaleString()}`:""}`:""].filter(Boolean).join(" · ");
+  return {k:`Review GW${L.gw}`,state:live?"live":"done",badge:live?["Live","go"]:L.finished?null:["Provisional"],title:live?`${d.live.total} points so far, ${d.live.to_play} still to play`:`${L.points} points`,
+    body:`<p>${bits}</p>`,acts:`<a class="btn" href="/team#gw=${L.gw}">See GW${L.gw}</a>`}}
+function stepNews(d){
+  const A=d.alerts,W=d.watch||{short:[],ban:[]},out=A.filter(a=>a.severe),ln=[];
+  A.slice(0,5).forEach(a=>ln.push(`<b>${esc(a.name)}</b>: ${esc(a.news||a.status_label||"doubtful")}${a.starter?"":" (on your bench)"}`));
+  if(W.short.length)ln.push(`Barely played in GW${W.gw}: ${W.short.map(p=>`<b>${esc(p.name)}</b> (${p.minutes} min)`).join(", ")}. They could be left out again.`);
+  if(W.ban.length)ln.push(`One yellow card from a ban: ${names(W.ban)}. They can play this week.`);
+  return {k:"Check the news",state:A.length?"warn":"done",badge:A.length?[`${A.length} to check`,"am"]:null,
+    title:out.length?`${out.length===1?esc(out[0].name)+" is":out.length+" players are"} out`:A.length?`${A.length} fitness doubt${A.length>1?"s":""}`:"No injury flags in your fifteen",
+    body:ln.map(x=>`<p>${x}</p>`).join("")+'<p>This is FPL\'s own injury list. It does not include what managers say about resting players.</p>',
+    acts:`<a class="btn" href="/players#injuries">All injuries</a>${FPL.recalcBtn()}`}}
+function stepTransfers(d){
+  const s=d.steps.find(x=>x.id==="transfers"),done=ME&&d.checks.done.includes("transfers"),k="Transfers",w=d.when||{},mine=pairs(d),c=d.transfer,chip=NEXT&&NEXT.chip;
+  if(!NEXT||!s)return {k,state:"load",title:"Working out your options…",body:NEXT?"":`<p>${WAIT()}</p>`};
+  const rebuilt=chip==="freehit"||chip==="wildcard",price=d.steps.find(x=>x.id==="prices"&&x.status!=="ok");
+  const why=done||w.act==="past"?"":`<p>${(w.why||[]).map(esc).join(" ")}</p>`,go=l=>`<a class="btn" href="/transfers#gw=${d.next_gw}">${l}</a>`;
+  const keep='<a class="btn" href="/players#mine">Keep or sell</a>';
+  if(done)return {k,state:"done",title:mine.length?`${mine.length} transfer${mine.length>1?"s":""} made`:"No transfers this week",body:mvRows(mine),acts:go("See transfers")};
+  const badge=w.act==="now"?["Do it now","go"]:w.act==="wait"?[`Wait until ${new Date(w.at).toLocaleString([],{weekday:"short",hour:"2-digit",minute:"2-digit"})}`]:null;
+  if(mine.length){
+    const say=rebuilt?"":!c||c.verdict==="new"?`<p><span class="spin"></span> Comparing your plan with the alternatives…</p>`:c.verdict==="change"?`<p><b>There is a better option:</b> ${esc(c.title)}. ${esc(c.lines[0])}</p>`:`<p><b>${esc(c.sure.label)}.</b> ${esc(c.lines.slice(0,2).join(" "))}</p>`;
+    return {k,state:c&&c.verdict==="change"&&!rebuilt?"warn":w.act==="now"?"act":"ready",badge,title:`${mine.length} planned${rebuilt?` for your ${chipName(chip)}`:""}`,body:mvRows(mine)+say+why,acts:go(c&&c.verdict==="change"&&!rebuilt?"Compare them":"See transfers")+keep}}
+  if(rebuilt)return {k,state:"act",title:`Choose your ${chipName(chip)} team`,body:"<p>The chip is in your plan, but no players are chosen yet.</p>",acts:go("Choose players")};
+  if(s.moves&&s.apply)return {k,state:"act",badge,title:esc(s.title),body:mvRows(s.moves)+(c?`<p>${esc(c.lines.find(l=>/points over/.test(l))||"")}</p>`:"")+why,acts:`<button class="btn pri" data-apply="transfers">Add to my plan</button>${go("Other options")}`};
+  return {k,state:"ready",title:esc(s.title),body:`<p>${esc(s.detail||"")}</p>${price?`<p>${esc(price.title)}.</p>`:""}`,acts:go("Browse options")+keep}}
+function stepTeam(d){
+  const n=NEXT,k="Captain and bench";if(!n)return {k,state:"load",title:"Loading your team…",body:`<p>${WAIT()}</p>`};
+  const cap=n.xi.find(p=>p.captain),vice=n.xi.find(p=>p.vice),done=ME&&["captain","bench"].every(x=>d.checks.done.includes(x)),s=d.steps.find(x=>x.id==="captain"),bb=n.chip==="bboost";
+  const f=["DEF","MID","FWD"].map(q=>n.xi.filter(p=>p.pos===q).length).join("-");
+  const better=!done&&n.short>=1?`<p><b>Your saved lineup is not your best.</b> The recommended one projects ${n.short.toFixed(1)} points more.</p>`:"";
+  return {k,state:done?"done":better||s&&s.status==="todo"?"warn":"ready",title:`${esc(cap.name)} captain, ${esc(vice.name)} vice`,
+    body:(better||(!done&&s&&s.status==="todo"?`<p>${esc(s.detail)}</p>`:""))+`<p>${f} · bench${bb?" (all score with Bench Boost)":""}: ${n.bench.map(p=>esc(p.name)).join(", ")}</p>`,acts:`<a class="btn" href="/pick#gw=${d.next_gw}">Pick team</a>`}}
+function chipNote(d){                      // only when there is a chip to play: most weeks it stays out of the way
+  const s=d.steps.find(x=>x.id==="chip");if(!NEXT||NEXT.chip||!s||s.status!=="todo")return "";
+  return `<div class="card fs warn"><div class="fn">!</div><div><div class="fk"><span>Chip</span></div><h2>${esc(s.title)}</h2><p>${esc(s.detail||"")}</p><div class="acts">${s.apply?'<button class="btn pri" data-apply="chip">Add to my plan</button>':""}<a class="btn" href="/strategy">Chip timing</a></div></div></div>`}
+function stepConfirm(d){
+  const n=NEXT,k="Confirm on FPL",done=new Set(d.checks.done),c=ITEMS.filter(x=>done.has(x)).length;if(!n)return {k,state:"load",title:"Loading your team…",body:""};
+  const cap=n.xi.find(p=>p.captain),vice=n.xi.find(p=>p.vice),mv=n.moves,w=d.when||{};
+  const rows={transfers:mv.length?[`Make ${mv.length} transfer${mv.length>1?"s":""}`,"In: "+mv.map(p=>esc(p.name)).join(", ")]:["No transfers",done.has("transfers")?"Keeping your squad as it is.":"Tick this if that is what you want."],
+    captain:[`Captain ${esc(cap.name)}`,`Vice-captain ${esc(vice.name)}`],bench:["Set the eleven and bench order",n.bench.map(p=>esc(p.name)).join(", ")],
+    chip:n.chip?[`Switch on ${chipName(n.chip)}`,"It only counts if you activate it on FPL."]:["No chip this week","Nothing to switch on."]};
+  return {k,state:c===4?"done":w.act==="now"?"act":"ready",badge:c===4?null:[`${c} of 4`],title:c===4?`You're set for GW${d.next_gw}`:"Tick each one once it is done on FPL",
+    body:`<div class="ck">${ITEMS.map(x=>`<button class="ci" role="checkbox" aria-checked="${done.has(x)}" data-ck="${x}"><span class="bx" aria-hidden="true">✓</span><span><b>${rows[x][0]}</b><small>${rows[x][1]}</small></span></button>`).join("")}</div>${d.checks.actual?"<p>This is the team you entered from FPL.</p>":""}`,
+    acts:'<a class="btn pri" href="https://fantasy.premierleague.com/my-team" target="_blank" rel="noopener">Open FPL ↗</a><button class="btn" data-myteam>My FPL team is different</button>'}}
+/* the one line at the top: what to do next, and when */
+function nextUp(d,S){
+  if(!NEXT||!d.steps.length)return "";
+  const w=d.when||{},c=d.checks.done.length,out=d.alerts.filter(a=>a.severe&&a.starter),tr=S.find(x=>x.k==="Transfers"),say=(t,c)=>`<div class="nextup ${c||""}">${t}</div>`;
+  if(w.act==="past")return say("The deadline has passed. The next gameweek appears once FPL has updated.");
+  if(c===4)return say(`<b>You're set for GW${d.next_gw}.</b> Only look again if there is team news.`);
+  if(out.length)return say(`<b>Fix first:</b> ${names(out)} ${out.length>1?"are":"is"} out of your GW${d.next_gw} eleven.`,"warn");
+  if(tr.state==="warn")return say("<b>Next:</b> compare your planned transfers with a better option.","warn");
+  if(tr.state==="act"&&!pairs(d).length)return say(`<b>Next:</b> decide your transfers (step 3)${w.act==="wait"?`. Plan them now and confirm on FPL ${at(w.at)}`:" and confirm them on FPL"}.`);
+  if(w.act==="now")return say(`<b>Now:</b> check the news, then confirm your team on FPL.${w.why&&w.why.length?" "+esc(w.why[0]):""}`);
+  return say(`<b>Nothing to do yet.</b> Your plan is ready. Come back ${at(w.at)}, check the news, then confirm on FPL.`)}
+function flow(d){
+  const S=[stepReview(d),stepNews(d),stepTransfers(d),stepTeam(d)];if(ME)S.push(stepConfirm(d));
+  const cur=S.findIndex(s=>s.state==="act"||s.state==="warn"),mark=s=>s.state==="done"?"✓":s.state==="warn"?"!":null;
+  const card=(s,i)=>`<div class="card fs ${s.state} ${i===cur?"cur":""}"><div class="fn">${mark(s)||i+1}</div><div><div class="fk"><span>${s.k}</span>${s.badge?`<span class="fb ${s.badge[1]||""}">${s.badge[0]}</span>`:""}</div><h2>${s.title}</h2>${s.body||""}${s.acts?`<div class="acts">${s.acts}</div>`:""}</div></div>`;
+  return {top:ME?nextUp(d,S):"",html:S.map((s,i)=>card(s,i)+(i===2?chipNote(d):"")).join("")}}
+/* a ticked captain or bench is what you set on FPL, so the lineup stops following the projections from then on */
+async function tick(item){
+  const d=D,on=!d.checks.done.includes(item),was=d.checks;
+  d.checks={...was,done:on?[...was.done,item]:was.done.filter(k=>k!==item)};render(d,true);
+  try{
+    if(on&&item!=="transfers"&&item!=="chip"){
+      let all={};try{all=JSON.parse(localStorage.getItem("fpl-lineup")||"{}")}catch(e){}
+      if(!(all[d.next_gw]||{}).pin){all[d.next_gw]={...NEXT.l,pos:NEXT.pos,pin:true};localStorage.setItem("fpl-lineup",JSON.stringify(all));await FPL.state.changed()}
+    }
+    const r=await fetch("/api/checks"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gw:d.next_gw,item,done:on})});
+    if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||"Could not save the tick");
+    D.checks=await r.json();$("err").innerHTML="";
+  }catch(e){D.checks=was;fail(e)}
+  render(D,true);
 }
+let NEXT=null,VIEW=null,LIVEP=null,asked=false,FAILED=false;
+const WAIT=()=>FAILED?`Could not load your team. <button class="btn" onclick="location.reload()">Try again</button>`:`<span class="spin"></span> Loading your team…`;
+async function loadNext(){
+  await FPL.state.pull();
+  const q=TEAM?`?team_id=${encodeURIComponent(TEAM)}`:"";
+  let plan={};try{plan=JSON.parse(localStorage.getItem("fpl-plan2"))||{}}catch(e){}
+  const fresh=()=>fetch("/api/pitch"+q).then(r=>r.ok?r.json():null);
+  let d=null;
+  if((plan.transfers||[]).length||(plan.chips||[]).length)
+    d=await fetch("/api/pitch"+q,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(plan)}).then(r=>r.ok?r.json():null);
+  d=d||await fresh();
+  if(!d||d.mode!=="projected")return;
+  const l=FPL.lineup.restore(d),m=FPL.lineup.byId(d),mine=!FPL.lineup.same(l,FPL.lineup.recommended(d));
+  const as=i=>({...m.get(i),captain:l.c===i,vice:l.v===i});
+  const into=new Set((plan.transfers||[]).filter(t=>t.gw===d.gw).map(t=>t.in));
+  NEXT={gw:d.gw,mine,chip:d.chip,short:mine?FPL.lineup.points(d,FPL.lineup.recommended(d))-FPL.lineup.points(d,l):0,pts:FPL.lineup.points(d,l),xi:l.xi.map(as),bench:l.bench.map(as),l,pos:Object.fromEntries([...m].map(([i,p])=>[i,p.pos])),
+    moves:[...m.values()].filter(p=>into.has(p.id)),chips:d.plan?d.plan.chips_avail:[]};
+  if(D)render(D,true);
+}
+let OPENED=innerWidth>1000;
+const teamBox=d=>`<details class="card tm" style="padding:0" ${OPENED?"open":""}><summary><span>Your team on the pitch</span><span class="mut">show / hide</span></summary>${teamCard(d)}</details>`;
+const paintTeam=()=>{if(D){$("teamcol").innerHTML=teamBox(D)}};
+document.addEventListener("toggle",e=>{if(e.target.matches&&e.target.matches("details.tm"))OPENED=e.target.open},true);
+addEventListener("resize",()=>{const t=document.querySelector("details.tm");if(t&&innerWidth>1000)t.open=true});
 function teamCard(d){
-  const L=d.live;
-  const xi=L?L.xi:d.lineup.filter(p=>p.slot<=11),bench=L?L.bench:d.lineup.filter(p=>p.slot>11).sort((a,b)=>a.slot-b.slot);
-  const gwn=L?L.gw:d.next_gw;PGW=gwn;
-  const hero=L?`<div class="lh"><div><div class="lk">GW${L.gw} · ${L.to_play?"live":"final"}${L.bonus_pending?" · provisional bonus":""}</div><div class="lp">${L.total}<small>pts</small></div></div>
+  const L=d.live,on=LIVEP||L,left=LIVEP?LIVEP.live&&LIVEP.live.to_play:L&&L.to_play,view=VIEW||(on&&left?"live":"next");
+  PGW=view==="live"&&on?on.gw:d.next_gw;
+  const seg=on?`<div class="seg" style="margin:0 0 8px">${[["live",`GW${on.gw} points`],["next",`GW${d.next_gw} team`]].map(([k,t])=>`<button data-view="${k}" class="${view===k?"on":""}">${t}</button>`).join("")}</div>`:"";
+  if(view==="live"&&on){
+    if(LIVEP)return liveCard(LIVEP,seg);
+    const hero=`<div class="lh"><div><div class="lk">GW${L.gw} · ${L.to_play?"live":"final"}${L.bonus_pending?" · provisional bonus":""}</div><div class="lp">${L.total}<small>pts</small></div></div>
     <div class="lm"><span>${L.average?`Average <b>${L.average}</b>`:""}</span><span class="mut">${L.to_play?[L.in_play?`<b style="color:var(--acc)">${L.in_play} playing now</b>`:"",L.yet_to_play?`${L.yet_to_play} yet to play`:""].filter(Boolean).join(" · "):"All players done"}</span></div>
-    <a class="btn go" href="/team#gw=${gwn}">Full breakdown →</a></div>`:`<div class="lh"><div><div class="lk">Your team</div><div class="lm"><b style="font-size:18px">GW${gwn} projected</b></div></div><a class="btn go" href="/transfers#gw=${gwn}">Open in Transfers →</a></div>`;
-  return `<div class="card teamcard">${hero}<div class="pitchwrap">${FPL.pitch(xi,bench,L?"points":"projected")}</div></div>`;
+    <a class="btn go" href="/team#gw=${L.gw}">Full breakdown →</a></div>`;
+    return `<div class="card teamcard">${seg}${hero}<div class="pitchwrap">${FPL.pitch(L.xi,L.bench,"points")}</div></div>`}
+  const n=NEXT;
+  const hero=`<div class="lh"><div><div class="lk">GW${d.next_gw} · ${n?(d.checks&&d.checks.actual?"your FPL team":n.mine?"your lineup":"recommended lineup"):"loading"}${n&&n.chip?` · ${esc((CHIPS.find(c=>c[0]===n.chip)||[])[2]||n.chip)}`:""}</div>${n?`<div class="lp">${n.pts.toFixed(1)}<small>pts projected</small></div>`:""}</div><span style="flex:1"></span><a class="btn go" href="/pick#gw=${d.next_gw}">Pick team →</a></div>`;
+  return `<div class="card teamcard">${seg}${hero}<div class="pitchwrap">${n?FPL.pitch(n.xi,n.bench,"projected"):`<p class="mut">${WAIT()}</p>`}</div></div>`;
 }
-function liveCard(p){
-  PGW=p.gw;
-  return `<div class="card teamcard"><div class="pitchwrap" style="padding:14px"><div class="ctl" style="display:flex;align-items:center;margin:0 0 8px"><b style="font-size:16px">Gameweek ${p.gw}</b><span style="flex:1"></span><a class="btn" href="/team#gw=${p.gw}">Full breakdown →</a></div>${FPL.pitch(p.xi,p.bench,"points")}</div></div>`;
+function liveCard(p,seg){
+  return `<div class="card teamcard"><div class="pitchwrap" style="padding:14px">${seg}<div class="ctl" style="display:flex;align-items:center;margin:0 0 8px"><b style="font-size:16px">Gameweek ${p.gw}</b><span style="flex:1"></span><a class="btn" href="/team#gw=${p.gw}">Full breakdown →</a></div>${FPL.pitch(p.xi,p.bench,"points")}</div></div>`;
 }
 function loadLive(d){
   if(!d.live)return;
   const url=`/api/pitch?gw=${d.live.gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:"");
-  const paint=p=>{if(p.mode==="live"&&$("teamcol")){$("statsbar").innerHTML=FPL.statsBar(p);$("teamcol").innerHTML=liveCard(p);$("teamcol").dataset.live=1}};
+  const paint=p=>{if(p.mode==="live"){LIVEP=p;paintTeam()}};
   FPL.swr(url,paint).catch(()=>{});
   clearInterval(window._lv);window._lv=setInterval(async()=>{if(document.hidden)return;try{const r=await fetch(url);if(r.ok)paint(await r.json())}catch(e){}},60000);
 }
 function hero(d){
-  const ms=new Date(d.deadline)-Date.now(),urgent=ms<86400e3;
-  const have=d.chips_available;
-  const chips=CHIPS.map(([k,i,n])=>have.includes(k)?`<div class="cb ${k==="3xc"?"c3xc":k}"><i>${i}</i>${n}</div>`:`<div class="cb used"><i>${i}</i>${n}<small>used</small></div>`).join("");
-  return `<div class="ph" style="margin-bottom:10px"><h1>Gameweek ${d.next_gw}</h1><span class="sub">${esc(d.manager||"")}</span></div>
-  <div class="tiles">
-   <a class="tile ${urgent?"red":"amber"}" href="/transfers#tab=suggest"><span class="ic">⏰</span><div class="k">Deadline</div><div class="v" id="cdv">–</div><div class="mut" style="font-size:12px">${new Date(d.deadline).toLocaleString([],{weekday:"long",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</div></a>
-   <a class="tile blue" href="/transfers#tab=suggest"><span class="ic">🔄</span><div class="k">Free transfers</div><div class="v">${d.free_transfers}<small> available</small></div></a>
-   <a class="tile green" href="/team"><span class="ic">💰</span><div class="k">In the bank</div><div class="v">£${d.bank.toFixed(1)}m</div>${d.value?`<div class="mut" style="font-size:12px">team value £${d.value.toFixed(1)}m</div>`:""}</a>
-   <div class="tile chips"><div class="k">Chips available</div><div class="chipset">${chips}</div></div>
-  </div>`;
+  return `<div class="ph" style="margin-bottom:10px"><h1>This week</h1><span class="sub">Gameweek ${d.next_gw} · deadline ${at(d.deadline)}</span></div>`;
 }
-function render(d){
+function render(d,again){
   if(D&&D.steps.length&&!d.steps.length)return;       // a slower full payload already painted; ignore the light one
   D=d;
-  $("hero").innerHTML=hero(d);
-  const tick=()=>{const el=$("cdv");if(el)el.textContent=FPL.fmtLeft(new Date(d.deadline)-Date.now())};tick();clearInterval(window._cd);window._cd=setInterval(tick,30000);
-  const todo=!d.steps.length?`<div class="stack todo-col"><div class="card rhead"><b>Review before the GW${d.next_gw} deadline</b></div><div class="card"><p class="empty" style="margin:0">Working out your review…</p></div></div>`:`<div class="stack todo-col"><div class="card rhead"><b>Review before the GW${d.next_gw} deadline</b></div>${d.steps.map(s=>stepCard(s,d)).join("")}</div>`;
-  const old=$("teamcol"),keep=old&&old.dataset.live?old.innerHTML:null;
-  $("grid").innerHTML=`<div class="stack" id="teamcol">${keep??teamCard(d)}</div>`+todo;if(keep)$("teamcol").dataset.live=1;
-  loadLive(d);
+  const f=flow(d);
+  $("hero").innerHTML=hero(d)+f.top;
+  $("grid").innerHTML=`<div class="stack">${f.html}</div><div class="stack" id="teamcol">${teamBox(d)}</div>`;
+  if(again)return;
+  loadLive(d);if(!asked){asked=true;loadNext().catch(()=>{}).then(()=>{if(!NEXT){FAILED=true;render(D,true)}})}
 }
-document.addEventListener("click",e=>{const pc=e.target.closest(".pc[data-id]");if(pc)return FPL.openPlayer(Number(pc.dataset.id),{gw:PGW,team:TEAM});const b=e.target.closest("[data-apply]");if(!b)return;
-  const s=D.steps.find(x=>x.id===b.dataset.apply)||{apply:null};applySteps(D.next_gw,[s.apply]);location.href=`/transfers#gw=${D.next_gw}`});
+document.addEventListener("click",e=>{const ck=e.target.closest("[data-ck]");if(ck)return tick(ck.dataset.ck);
+  if(e.target.closest("[data-myteam]"))return FPL.enterTeam({gw:NEXT.gw,xi:NEXT.xi,bench:NEXT.bench,chip:NEXT.chip,chips:NEXT.chips,team:TEAM,done:()=>location.reload()});
+  const v=e.target.closest("[data-view]");if(v){VIEW=v.dataset.view;return paintTeam()}
+  const pc=e.target.closest(".pc[data-id]");if(pc)return FPL.openPlayer(Number(pc.dataset.id),NEXT&&PGW===NEXT.gw?{data:{mode:"projected",gw:NEXT.gw,xi:NEXT.xi,bench:NEXT.bench},team:TEAM}:{gw:PGW,team:TEAM});const b=e.target.closest("[data-apply]");if(!b)return;
+  const s=D.steps.find(x=>x.id===b.dataset.apply)||{apply:null};const done=applySteps(D.next_gw,[s.apply]);if(done)done.then(()=>location.href=`/transfers#gw=${D.next_gw}`)});
 const Q=TEAM?`team_id=${encodeURIComponent(TEAM)}`:"",fail=e=>{$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`};
-FPL.swr("/api/home"+(Q?"?"+Q:""),render).catch(fail);                 // current state: instant
-FPL.swr("/api/home?full=1"+(Q?"&"+Q:""),render).catch(()=>{});       // score + review checklist: fills in when ready
+FPL.swr("/api/home"+(Q?"?"+Q:""),d=>render(d)).catch(fail);                 // current state: instant
+FPL.swr("/api/home?full=1"+(Q?"&"+Q:""),d=>render(d)).catch(()=>{});       // the transfer advice: fills in when ready
 </script></body></html>

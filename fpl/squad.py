@@ -1,6 +1,7 @@
 """Load a manager's squad from public endpoints and derive free transfers + bank.
 
-Squad = picks of the current gameweek + any transfers already made for the next gameweek.
+Squad = picks of the current gameweek + any transfers already made for the next gameweek. After a Free Hit the squad (and bank)
+of the week before comes back, so that week's picks are used instead.
 Free transfers are derived from history (see derive_free_transfers); override manually if wrong.
 """
 from __future__ import annotations
@@ -73,6 +74,19 @@ def derive_free_transfers(current: list[dict], chips: list[dict],
     return ft
 
 
+def standing(client, team_id: int, row: dict, live_points: int | None = None) -> dict:
+    """Points and rank of the current gameweek before it is final. FPL gives them on two pages that are not updated together, so
+    take the one that agrees with your players' points; the team summary when that cannot settle it."""
+    e = client.entry(team_id)
+    if e.get("current_event") != row.get("event") or not e.get("summary_overall_rank"):
+        return row
+    team = {**row, "points": e["summary_event_points"], "total_points": e["summary_overall_points"],
+            "rank": e["summary_event_rank"], "overall_rank": e["summary_overall_rank"]}
+    if live_points is None:
+        return team
+    return min((team, row), key=lambda r: abs((r.get("points") or 0) - live_points))
+
+
 def sell_price(now_cost: int, buy_cost: int) -> int:
     """FPL sells at purchase price plus half of any profit (rounded down); losses are full."""
     return now_cost if now_cost <= buy_cost else buy_cost + (now_cost - buy_cost) // 2
@@ -80,7 +94,7 @@ def sell_price(now_cost: int, buy_cost: int) -> int:
 
 # manual bank (tenths) / free transfers from Settings, and transfers already confirmed on FPL for the coming gameweek
 # ("made": {"team", "gw", "transfers": [{"out", "in"}]}); FPL only publishes those after the deadline. Applies app-wide.
-OVERRIDES: dict = {"bank": None, "ft": None, "made": None}
+OVERRIDES: dict = {"bank": None, "ft": None, "made": None, "planned": None}   # planned: chip weeks and transfers saved in your plan
 
 
 def stamp() -> str:
@@ -116,14 +130,23 @@ def load_squad(client, team_id: int, boot: dict, bank_override: int | None = Non
     entry = client.entry(team_id)
     hist = client.history(team_id)
     picks_resp = client.picks(team_id, cur)
-    transfers = client.transfers(team_id)
+    hits = {c["event"] for c in hist.get("chips", []) if c["name"] == "freehit"}
+    if picks_resp.get("active_chip") == "freehit":
+        hits.add(cur)
+    held = cur                          # the last gameweek played with the squad you keep
+    while held in hits and held > 1:
+        held -= 1
+    if held != cur:
+        picks_resp = client.picks(team_id, held)
+    transfers = [t for t in client.transfers(team_id) if t["event"] not in hits]     # one-week signings were never kept
     players = {e["id"]: e for e in boot["elements"]}
 
     picks = [Pick(p["element"], p["position"], p.get("is_captain", False), p.get("is_vice_captain", False))
              for p in picks_resp["picks"]]
 
     pending = [t for t in transfers if t["event"] == nxt]
-    bank = hist["current"][-1]["bank"] if hist["current"] else 1000
+    row = next((r for r in hist["current"] if r["event"] == held), hist["current"][-1] if hist["current"] else None)
+    bank = row["bank"] if row else 1000
     for t in pending:
         bank += t["element_out_cost"] - t["element_in_cost"]
         for p in picks:
@@ -147,7 +170,7 @@ def load_squad(client, team_id: int, boot: dict, bank_override: int | None = Non
     return Squad(
         team_id=team_id,
         manager=f'{entry.get("player_first_name", "")} {entry.get("player_last_name", "")}'.strip(),
-        picks_gw=cur, next_gw=nxt, picks=picks,
+        picks_gw=held, next_gw=nxt, picks=picks,
         bank=bank if bank_override is None else bank_override,
         free_transfers=max(ft - (0 if ft_override is not None else len(pending) + n_made), 0),
         pending_transfers=len(pending) + n_made,

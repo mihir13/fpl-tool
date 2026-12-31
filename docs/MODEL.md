@@ -19,7 +19,7 @@ Rule: `valuation.py` is the only code that selects an XI or applies the captain/
 
 | Factor | How it counts | Main inputs | Notes |
 |--------|---------------|-------------|-------|
-| Appearance | 1 pt (<60 min), 2 pts (60+) | P(60+), P(sub), recency-weighted minutes (half-life 4 GW) | availability news scales via `_missing_share` |
+| Appearance | 1 pt (<60 min), 2 pts (60+) | P(60+), P(sub), recency-weighted (half-life 2 GW); expected minutes for returns = recency-weighted mean of minutes played | availability news scales via `_missing_share` |
 | Goals | goal points by position x rate x minutes | per-90 xG blended 10% with goals; shrunk to last season (n0=4) and position average (n0=2); x opponent defensive weakness x venue | |
 | Assists | 3 pts x rate x minutes | per-90 xA blended with assists; same shrinkage; x opponent weakness x venue | |
 | Clean sheet | 4 pts GK/DEF, 1 pt MID | Poisson P(0 conceded) on opponent xG = league avg x their attack x our defence x venue; x P(60+) | calibrated: predicted .247 vs actual .271 |
@@ -29,10 +29,29 @@ Rule: `valuation.py` is the only code that selects an XI or applies the captain/
 | Defensive contribution | 2 pts when threshold hit (DEF 10, MID/FWD 12) | recency-weighted hit rate when 60+ | |
 | Cards | -1 yellow, -3 red | yellow/90 | |
 
+Bans: "Suspended until 2 Jan" means out before that day and free from it (checked GW14-17: 0 of 10 played before, 9 of 10 on it).
+Matches already missed through a ban (read from his cards) are left out of the minutes estimate, and so is a match cut short by his
+own red card: they say nothing about his place. GW14-17 with the news known at the time: players back from or near a ban scored 3.13, projected
+1.94 before and 2.54 now (54 cases, RMSE 3.61 -> 3.43; no change overall). A small sample, so check it again later.
+Injuries keep the gradual return, even with an expected date: those dates were not reliable enough to beat it.
+
+Stand-in keeper: when a club's usual keeper is flagged out for the next gameweek, the fit deputy is projected to start it (that week only).
+
+Cover for absentees: when outfield players are flagged out, their team-mates' minutes for the next gameweek rise (by 12% at most) until the club's
+minutes add up to a full team. GW14-17: clubs added up to 827 of the 894 minutes really played before this; the error fell in all four weeks,
+mostly for players projected 1-4 points. Four weeks is a short test, so check it again later.
+
 Team strength (attack, defence, venue): all finished matches, half-life 8 GW, goals 40% / xG 60%, shrunk (k=4), then
 iteratively adjusted so each team is rated against the quality of opposition it actually faced (`opp_adjust`).
 
 Tested and rejected (kept off, with the evidence):
+- Top-10k transfer nudge (`tiers.CROWD_SHRINK`, on until GW18): fitted on managers chosen for their rank at GW13, so their earlier moves
+  were bound to look good. LiveFPL readings GW15-17: -2.4 +- 2.4 points per unit of share moved, against +4.9 fitted.
+- Overall net transfers: looks strong without injury flags (better in 8 of 9 weeks), nothing once the real flags are used (GW14-17).
+
+Backtests replay each week with the injury flags and FPL team ratings saved before its deadline (kept from GW14), and with neither
+before that (`backtest.known`, `backtest.blind`). Figures dated before GW18 used today's ratings and so flatter the rating blend: with
+the ratings of the time it gained nothing over GW14-17 (RMSE 2.792 with, 2.791 without). Four weeks is too few to change the weight.
 - Player-level opponent adjustment of past goals/xG/assists (`player_opp_power`): no gain at GW+1, +3 or +5 (r .3726 to .3731;
   .5004 to .4996-.5002; .5377 to .5367-.5375).
 

@@ -7,12 +7,13 @@ import logging
 import time
 from pathlib import Path
 
+import requests
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import model, imgcache, recommend, transfers as transfersmod, config, db, home, ingest, media, live, news, pitch, players, squad as squadmod, planner, prices, service, rank, strategy, ticker, workflow
+from . import alerts, myteam, decide, study, model, imgcache, outlook, recommend, transfers as transfersmod, config, db, home, ingest, media, news, pitch, players, squad as squadmod, planner, prices, service, rank, strategy, ticker, workflow
 from .client import FPLClient, FPLError
 
 HERE = Path(__file__).parent
@@ -24,13 +25,27 @@ def gw_context_(boot):
     return gw_context(boot["events"])
 
 
+def _note_chips(conn, tid: int) -> None:
+    """Remember the chip weeks and transfers saved in your plan, so Home and the transfer call allow for them too."""
+    if str(config.TEAM_ID or "").isdigit() and tid != int(config.TEAM_ID):
+        return                                              # looking at someone else's team must not change your own
+    plan = (db.get_meta(conn, f"state:{tid}") or {}).get("plan") or {}
+    weeks = {c["chip"]: int(c["gw"]) for c in plan.get("chips", [])
+             if isinstance(c, dict) and isinstance(c.get("chip"), str) and str(c.get("gw", "")).isdigit()}
+    moves = [t for t in plan.get("transfers", [])
+             if isinstance(t, dict) and all(str(t.get(k, "")).isdigit() for k in ("gw", "out", "in"))]
+    squadmod.OVERRIDES["planned"] = {"team": tid, "chips": weeks, "transfers": moves} if weeks or moves else None
+
+
 def create_app(conn=None, client=None) -> FastAPI:
     app = FastAPI(title="FPL Dugout")
     app.state.conn = conn or db.connect()
-    app.state.client = client or FPLClient()
+    app.state.client = client or FPLClient(impatient=True)
     ov = db.get_meta(app.state.conn, "overrides", {}) or {}
     squadmod.OVERRIDES.update(bank=ov.get("bank"), ft=ov.get("ft"),      # tenths of £m / free transfers
                               made=db.get_meta(app.state.conn, "made"))
+    if str(config.TEAM_ID or "").isdigit():
+        _note_chips(app.state.conn, int(config.TEAM_ID))          # before the prewarm below reads it
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     templates.env.globals["meta"] = lambda: media.meta_json(app.state.conn)
     templates.env.globals["v"] = int(time.time())      # cache-buster for static css/js after each deploy/restart
@@ -42,16 +57,19 @@ def create_app(conn=None, client=None) -> FastAPI:
             if tid:
                 d = home.build(service.load_ingested(app.state.conn), app.state.client, int(tid),
                                last_ingest=db.get_meta(app.state.conn, "last_ingest"), light=True)
-                try:                                               # the Team page's score for the next GW, saved for instant loads
+                try:                                               # the Points page's score for the next GW, saved for instant loads
                     nxt = d["next_gw"]
                     workflow.plan(service.load_ingested(app.state.conn), app.state.client, int(tid), nxt, [], [])
                 except Exception:
                     log.info("score prewarm skipped", exc_info=True)
-                try:                                               # the Team page's transfer options + odds, so the first visit is instant
+                try:                                               # the Points page's transfer options + odds, so the first visit is instant
                     cd, tid_i = service.load_ingested(app.state.conn), int(tid)
                     for mode in ("balanced",):
                         strategy.build(cd, app.state.client, tid_i, nxt, [], [], 5, risk=mode)
+                        mine = _state(tid_i)["plan"]                # what Home and Transfers ask for
+                        strategy.build(cd, app.state.client, tid_i, nxt, mine.get("transfers"), mine.get("chips"), 5, risk=mode)
                     api_montecarlo(nxt, 5, tid, "balanced", 6)
+                    decide.chip_plan(cd, app.state.client, tid_i, nxt)      # Home, Planner and Transfers read it
                 except Exception:
                     log.info("strategy prewarm skipped", exc_info=True)
                 m = json.loads(media.meta_json(app.state.conn))
@@ -75,17 +93,6 @@ def create_app(conn=None, client=None) -> FastAPI:
 
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 
-    def run(team_id, bank, ft):
-        if not team_id:
-            raise HTTPException(400, "Set FPL_TEAM_ID or pass ?team_id=")
-        try:
-            return service.analyse(app.state.conn, app.state.client, int(team_id),
-                                   None if bank is None else round(bank * 10), ft)
-        except service.NoDataError as e:
-            raise HTTPException(503, str(e))
-        except FPLError as e:
-            raise HTTPException(502, f"FPL API problem: {e}")
-
     def _tid(tid):
         if not tid:
             return None
@@ -97,10 +104,6 @@ def create_app(conn=None, client=None) -> FastAPI:
     @app.get("/healthz")
     def healthz():
         return {"ok": True, "last_ingest": db.get_meta(app.state.conn, "last_ingest")}
-
-    @app.get("/api/analysis")
-    def api_analysis(team_id: str | None = None, bank: float | None = None, ft: int | None = None):
-        return run(team_id or config.TEAM_ID, bank, ft)
 
     def pitch_call(fn, team_id, *args, **kw):
         tid = team_id or config.TEAM_ID
@@ -196,6 +199,111 @@ def create_app(conn=None, client=None) -> FastAPI:
             return _made(conn_data, client, tid)
         return pitch_call(go, team_id)
 
+    state_lock = threading.Lock()
+
+    def _state(tid):
+        return db.get_meta(app.state.conn, f"state:{tid}") or {"rev": 0, "plan": {"transfers": [], "chips": []}, "lineup": {}}
+
+    def _team(team_id):
+        tid = team_id or config.TEAM_ID
+        if not tid:
+            raise HTTPException(400, "Set FPL_TEAM_ID or pass ?team_id=")
+        try:
+            return int(tid)
+        except ValueError:
+            raise HTTPException(400, "team_id must be a number") from None
+
+    @app.get("/api/state")
+    def api_state(team_id: str | None = None):
+        """Your transfer plan and picked lineups, so every device shows the same."""
+        return _state(_team(team_id))
+
+    @app.post("/api/state")
+    def api_state_save(body: dict = Body(...), team_id: str | None = None):
+        tid = _team(team_id)
+        plan, lineup = body.get("plan"), body.get("lineup")
+        if not (isinstance(plan, dict) and isinstance(plan.get("transfers"), list) and isinstance(plan.get("chips"), list)
+                and isinstance(lineup, dict) and len(json.dumps([plan, lineup])) <= 50_000):
+            raise HTTPException(400, "Malformed plan or lineup")
+        with state_lock:
+            cur = _state(tid)
+            if body.get("rev") != cur["rev"]:                  # saved from another device since: the caller takes ours
+                raise HTTPException(409, cur)
+            new = {"rev": cur["rev"] + 1, "plan": {"transfers": plan["transfers"], "chips": plan["chips"]}, "lineup": lineup}
+            new["checks"] = myteam.keep_checks(cur, new)       # a tick only stands while that part of the team is unchanged
+            db.set_meta(app.state.conn, f"state:{tid}", new)
+            _note_chips(app.state.conn, tid)
+        return {"rev": new["rev"]}
+
+    @app.post("/api/checks")
+    def api_checks(body: dict = Body(...), team_id: str | None = None):
+        """Tick or untick one line of the deadline checklist: {"gw", "item", "done"}."""
+        def go(conn_data, client, tid):
+            gw, item = squadmod.gw_context(conn_data[0]["events"])[1], body.get("item")
+            if item not in myteam.ITEMS or body.get("gw") != gw:
+                raise ValueError(f"Only GW{gw}'s transfers, captain, bench and chip can be ticked")
+            with state_lock:
+                s = _state(tid)
+                ch = myteam.checks(s, gw)
+                done = [k for k in myteam.ITEMS if (k in ch["done"] or k == item) and (k != item or body.get("done"))]
+                s["checks"] = {**ch, "done": done}
+                db.set_meta(app.state.conn, f"state:{tid}", s)
+            return s["checks"]
+        return pitch_call(go, team_id)
+
+    @app.post("/api/myteam/read")
+    def api_myteam_read(body: dict = Body(...), team_id: str | None = None):
+        """Names typed or pasted from FPL -> players. Saves nothing."""
+        def go(conn_data, client, tid):
+            boot = conn_data[0]
+            sq = squadmod.load_squad(client, tid, boot)
+            mine = myteam.fielded(sq, _state(tid), {e["id"]: e for e in boot["elements"]}) | {k.element for k in sq.picks}
+            return {**myteam.parse(str(body.get("text") or ""), boot, mine), "gw": sq.next_gw}
+        return pitch_call(go, team_id)
+
+    @app.post("/api/myteam")
+    def api_myteam(body: dict = Body(...), team_id: str | None = None):
+        """Record the team you set on FPL: {"ids": fifteen in order, "c", "v", "chip", "drop_later"}."""
+        def go(conn_data, client, tid):
+            boot = conn_data[0]
+            with state_lock:
+                cur = _state(tid)
+                try:
+                    new = myteam.build(squadmod.load_squad(client, tid, boot), boot, cur, [int(i) for i in body.get("ids") or []],
+                                       int(body.get("c") or 0), int(body.get("v") or 0), body.get("chip") or None, bool(body.get("drop_later")))
+                except myteam.LaterPlans as e:
+                    raise HTTPException(409, str(e))
+                new["rev"] = cur["rev"] + 1
+                db.set_meta(app.state.conn, f"state:{tid}", new)
+                _note_chips(app.state.conn, tid)
+            return new
+        return pitch_call(go, team_id)
+
+    @app.get("/api/alerts")
+    def api_alerts():
+        s = db.get_meta(app.state.conn, alerts.KEY)
+        return {"on": bool(s), "url": s["url"] if s else None}
+
+    @app.post("/api/alerts")
+    def api_alerts_set(body: dict = Body(...)):
+        """{"on": true, "url": optional ntfy channel}, {"on": false} or {"test": true}."""
+        if body.get("test"):
+            s = db.get_meta(app.state.conn, alerts.KEY)
+            if not s:
+                raise HTTPException(400, "Alerts are off")
+            try:
+                alerts.send(s["url"], "FPL Dugout", "Test alert: your phone is connected.")
+            except requests.RequestException:
+                raise HTTPException(502, "Could not reach the alert service. Try again in a minute.")
+        elif body.get("on"):
+            try:
+                alerts.enable(app.state.conn, body.get("url"))
+            except ValueError as e:
+                raise HTTPException(400, str(e))
+        else:
+            db.set_meta(app.state.conn, alerts.KEY, None)
+        return api_alerts()
+
     @app.post("/api/refresh")
     def api_refresh():
         try:
@@ -206,7 +314,11 @@ def create_app(conn=None, client=None) -> FastAPI:
 
     @app.get("/transfers", response_class=HTMLResponse)
     def transfers_page(request: Request, team_id: str | None = None):
-        return templates.TemplateResponse(request, "team.html", {"team_id": team_id or config.TEAM_ID or "", "page": "plan"})
+        return templates.TemplateResponse(request, "transfers.html", {"team_id": team_id or config.TEAM_ID or ""})
+
+    @app.get("/pick", response_class=HTMLResponse)
+    def pick_page(request: Request, team_id: str | None = None):
+        return templates.TemplateResponse(request, "pick.html", {"team_id": team_id or config.TEAM_ID or ""})
 
     @app.get("/api/transfers")
     def api_transfers(team_id: str | None = None):
@@ -220,9 +332,14 @@ def create_app(conn=None, client=None) -> FastAPI:
     def api_players(team_id: str | None = None):
         return pitch_call(players.build, team_id)
 
-    @app.get("/api/live")
-    def api_live(gw: int | None = None, team_id: str | None = None):
-        return pitch_call(live.build, team_id, gw)
+    @app.get("/api/outlook")
+    def api_outlook(team_id: str | None = None):
+        """Your fifteen after this week's plan: keep or sell, and the coming weeks without a chip."""
+        return pitch_call(outlook.cached, team_id, _state(_team(team_id))["plan"])
+
+    @app.get("/api/compare")
+    def api_compare(a: int, b: int, team_id: str | None = None):
+        return pitch_call(lambda cd, client, tid: outlook.compare(cd, client, a, b), team_id)
 
     @app.get("/api/news")
     def api_news(team_id: str | None = None):
@@ -283,22 +400,9 @@ def create_app(conn=None, client=None) -> FastAPI:
     def api_chips(gw: int | None = None, horizon: int = 5, team_id: str | None = None):
         """When to play each chip you still hold: your gain, minus what the field gains from the chips it plays that week."""
         def go(conn_data, client, tid):
-            from . import chips as chipmod, chipplan, recommend as rec, valuation
-            from .squad import gw_context, load_squad
-            boot, fixtures, summaries, ready = conn_data
-            _c, nxt = gw_context(boot["events"])
-            g0 = gw or nxt
-            if not nxt <= g0 <= 38:
-                raise ValueError(f"gw must be {nxt}-38")
-            players = {e["id"]: e for e in boot["elements"]}
-            scores = rec.score_players(boot, fixtures, summaries, ready, nxt, 38 - nxt + 1)
-            sq = load_squad(client, tid, boot)
-            picks0 = {p.element: p.sell_price for p in sq.picks}
-            avail = chipmod.available_chips(sq.chips_used, g0)
-            value = lambda picks, window, chip=None, chip_gw=None: valuation.window_xp(players, scores, picks, window, chip, chip_gw)
-            out = chipplan.plan(players, scores, boot, avail, picks0, sq.bank, g0, value, max(1, min(horizon, 10)), fixtures=fixtures)
-            out["gw"], out["available"] = g0, avail
-            return out
+            plan = decide.chip_plan(conn_data, client, tid, gw, horizon)
+            plan["decision"] = decide.chip(plan)
+            return plan
         return pitch_call(go, team_id)
 
     _MC: dict = {}
@@ -306,7 +410,7 @@ def create_app(conn=None, client=None) -> FastAPI:
     @app.get("/api/montecarlo")
     def api_montecarlo(gw: int | None = None, horizon: int = 5, team_id: str | None = None, risk: str = "balanced", top: int = 6):
         import time
-        k = (team_id, gw, horizon, risk, top, recommend.projections_at(), squadmod.stamp())
+        k = (_team(team_id), gw, horizon, risk, top, recommend.projections_at(), squadmod.stamp())
         hit = _MC.get(k)
         if hit and time.time() - hit[0] < strategy.TTL:
             return hit[1]
@@ -333,12 +437,49 @@ def create_app(conn=None, client=None) -> FastAPI:
                 from . import planner
                 picks0 = dict(planner.simulate(squadmod.load_squad(client, tid, boot), {e["id"]: e for e in boot["elements"]}, [], nxt, [])[0][r["gw"] - 1]["carry"]["picks"])
             sims = montecarlo.run(boot, fixtures, summaries, scores, f, r["strategies"][:max(2, min(top, 10))], picks0, gws, nxt,
-                                  rankmod.cached_scale(boot, summaries), stamp=rec.projections_at())
+                                  rankmod.cached_scale(boot, summaries), stamp=rec.projections_at(),
+                                  bench_gw=(r.get("bench_week") or {}).get("gw"),
+                                  freehit_gw=(r.get("freehit_week") or {}).get("gw"))
             names = {s["id"]: s["label"] for s in r["strategies"]}
             for x in sims:
                 x["label"] = names.get(x["id"], "Roll the transfer")
             return {"gw": r["gw"], "horizon": r["horizon"], "risk": risk, "sims": montecarlo.SIMS, "your_rank": f.rank, "options": sims}
         return pitch_call(go, team_id)
+
+    @app.get("/api/decision/transfers")
+    def api_decision_saved(gw: int | None = None, team_id: str | None = None):
+        """The same with the plan you saved."""
+        return api_decision_transfers({**_state(_team(team_id))["plan"], "gw": gw}, team_id)
+
+    @app.post("/api/decision/transfers")
+    def api_decision_transfers(body: dict = Body(...), team_id: str | None = None):
+        """The two calls on the Transfers page: which transfer (if any), and whether this is the week for the Free Hit."""
+        def go(conn_data, client, tid):
+            gw = int(body["gw"]) if body.get("gw") else None
+            moves, chips = body.get("transfers") or [], body.get("chips") or []
+            r = strategy.build(conn_data, client, tid, gw, moves, chips, 5)
+            ahead = [x for x in moves + chips if int(x["gw"]) >= r["next_gw"]]
+            try:                             # the odds are worked out from your squad as it is, so only without a plan
+                sims = None if ahead else api_montecarlo(r["gw"], 5, team_id, "balanced", 6)
+            except Exception:
+                logging.getLogger(__name__).exception("simulation unavailable")
+                sims = None
+            plan = decide.chip_plan(conn_data, client, tid, r["gw"])
+            return {"gw": r["gw"], "transfer": decide.transfer(r, sims if isinstance(sims, dict) else None, strategy.HIT_MARGIN),
+                    "freehit": decide.freehit(plan)}
+        return pitch_call(go, team_id)
+
+    @app.post("/api/decision/captain")
+    def api_decision_captain(body: dict = Body(...), team_id: str | None = None):
+        """Pick Team: who to captain from the eleven shown, and what it means for your rank."""
+        def go(conn_data, client, tid):
+            return decide.captain(conn_data, client, tid, int(body["gw"]), body.get("xi") or [], body.get("captain"), chip=body.get("chip"))
+        return pitch_call(go, team_id)
+
+    @app.get("/api/review")
+    def api_review():
+        """The latest gameweek review against the top 10k, written by `python -m fpl.study`."""
+        return study.latest() or {}
 
     @app.get("/api/tiers")
     def api_tiers(tier: int = 10000, gw: int | None = None, team_id: str | None = None):
@@ -347,22 +488,20 @@ def create_app(conn=None, client=None) -> FastAPI:
             from . import rank as rankmod, recommend as rec, tiers
             from .squad import gw_context, load_squad
             boot, fixtures, summaries, ready = conn_data
-            s = tiers.load()
-            if not s:
-                raise ValueError("no rival sample yet (run scripts/sample_rivals)")
             if tier not in tiers.TIERS:
                 raise ValueError(f"tier must be one of {', '.join(map(str, tiers.TIERS))}")
             _c, nxt = gw_context(boot["events"])
-            to = tiers.tier_ownership(s, int(boot.get("total_players") or 10**7), tier)
+            to = tiers.holdings(boot, tier)
             if not to:
-                raise ValueError("not enough sampled managers in that tier yet")
+                raise ValueError("no top-manager figures yet (LiveFPL not read, and no sample from scripts/sample_rivals)")
             scores = rec.score_players(boot, fixtures, summaries, ready, nxt, 38 - nxt + 1)
             ids = [p.element for p in load_squad(client, tid, boot).picks]
             out = tiers.compare(boot, scores, ids, to, rankmod.own(boot), gw or nxt)
             out["tier"] = tier
             fl = tiers.flow(boot, tier)
             out["flow"] = tiers.flow_lists(boot, fl, ids) if fl else None
-            out["sample"] = {"top": len(s["top"]), "random": len(s["random"])}
+            s = tiers.load()
+            out["sample"] = {"top": len(s["top"]), "random": len(s["random"])} if s else None
             return out
         return pitch_call(go, team_id)
 
@@ -455,6 +594,14 @@ def create_app(conn=None, client=None) -> FastAPI:
             f = rankmod.context(boot, summaries, client, tid)
             d = rankmod.diagnostics(boot, scores, ids, f, gws, rankmod.cached_scale(boot, summaries))
             d["captain_options"] = rankmod.captain_options(boot, scores, ids, f, gws[0], d["edge_total"], d["relative_sd"] ** 2)
+            avg = {e["id"]: e["average_entry_score"] for e in boot["events"] if e.get("finished") and e.get("average_entry_score")}
+            mine = [r["points"] - r.get("event_transfers_cost", 0) - avg[r["event"]]
+                    for r in (client.history(tid) or {}).get("current", []) if r["event"] in avg][-5:]
+            d["recent"] = {"weeks": len(mine), "per_gw": round(sum(mine) / len(mine), 1)} if mine else None
+            d["after_gw"] = max(avg, default=0)
+            d["projected_at"] = rec.projections_at()
+            last = (home.build(conn_data, client, tid, light=True) or {}).get("last") or {}
+            d["now"] = {"rank": last["overall_rank"], "gw": last["gw"], "provisional": not last["finished"]} if last.get("overall_rank") else None
             return d
         return pitch_call(go, team_id)
 
@@ -468,16 +615,23 @@ def create_app(conn=None, client=None) -> FastAPI:
                           body.get("chips") or [], int(body.get("horizon") or 5), risk=body.get("risk") or "balanced")
 
 
-    @app.post("/api/candidates")
-    def api_candidates(body: dict = Body(...), team_id: str | None = None):
-        return pitch_call(pitch.candidates, team_id, int(body["gw"]), body.get("transfers") or [],
-                          int(body["out"]), body.get("q") or "", chips=body.get("chips") or [])
-
     def _proj_state():
         at = recommend.projections_at()
         row = app.state.conn.execute("SELECT MAX(fetched_at) FROM snapshots WHERE name='element_summary'").fetchone()
         newest = row[0] if row else None
-        return {"at": at, "stale": bool(at and newest and newest > at)}
+        news_ = _news_since(at) if at else []
+        return {"at": at, "stale": bool(at and newest and newest > at) or bool(news_), "news": news_}
+
+    def _news_since(at: str) -> list[str]:
+        """Players whose availability changed after the projections were made (most owned first): those figures are out of date."""
+        boot = db.latest_snapshot(app.state.conn, "bootstrap")
+        if not boot:
+            return []
+        ids = {r[0] for r in app.state.conn.execute(
+            "SELECT element FROM news_log WHERE ts>? AND (status IS NOT old_status OR chance IS NOT old_chance OR status='s')", (at,))}
+        ids &= set(ingest.relevant_players(boot["elements"]))
+        els = sorted((e for e in boot["elements"] if e["id"] in ids), key=lambda e: -float(e.get("selected_by_percent") or 0))
+        return [e["web_name"] for e in els]
 
     @app.get("/api/projections")
     def api_projections():
@@ -489,6 +643,7 @@ def create_app(conn=None, client=None) -> FastAPI:
         home._CACHE.clear()
         strategy.clear_cache()
         _MC.clear()
+        outlook._CACHE.clear()
         players._CACHE.clear()
         _prewarm()
         return _proj_state()
@@ -502,7 +657,9 @@ def create_app(conn=None, client=None) -> FastAPI:
 
     @app.get("/api/home")
     def api_home(team_id: str | None = None, full: bool = False):
-        return pitch_call(home.build, team_id, last_ingest=db.get_meta(app.state.conn, "last_ingest"), light=not full)
+        saved = _state(_team(team_id)) if (team_id or config.TEAM_ID) else {}
+        return pitch_call(home.build, team_id, last_ingest=db.get_meta(app.state.conn, "last_ingest"), light=not full,
+                          saved=saved)
 
     @app.get("/strategy", response_class=HTMLResponse)
     def strategy_page(request: Request, team_id: str | None = None):
@@ -510,7 +667,7 @@ def create_app(conn=None, client=None) -> FastAPI:
 
     @app.get("/team", response_class=HTMLResponse)
     def team_page(request: Request, team_id: str | None = None):
-        return templates.TemplateResponse(request, "team.html", {"team_id": team_id or config.TEAM_ID or "", "page": "team"})
+        return templates.TemplateResponse(request, "team.html", {"team_id": team_id or config.TEAM_ID or ""})
 
     # old pages were merged into Home / Team / Players: keep bookmarks and installed-app links working
     for old, new in (("/planner", "/transfers"), ("/strategies", "/transfers#tab=suggest"), ("/live", "/"),

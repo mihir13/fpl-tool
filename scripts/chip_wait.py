@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from fpl import chipplan, config, db, model, optimiser, service, valuation
+from fpl import backtest, chipplan, config, db, model, optimiser, service, valuation
 
 boot, fx, summ, ready = service.load_ingested(db.connect())
 players = {e["id"]: e for e in boot["elements"]}
@@ -31,7 +31,7 @@ for pid, rows in hist.items():
         mins[pid, r["round"]] += r["minutes"]
 
 weeks = [t for t in range(6, ready) if t in {g + 1 for g in sample["gws"]}]
-scores = {t: model.predict(boot, fx, summ, list(range(t, ready + 1)), t, use_news=False) for t in weeks + [ready]}
+scores = {t: model.predict(backtest.blind(boot), fx, summ, list(range(t, ready + 1)), t, use_news=False) for t in weeks + [ready]}
 
 
 def actual(lu, g, bench_counts=False):

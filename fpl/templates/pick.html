@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pick Team · FPL Dugout</title>
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/gw.css?v={{ v }}">
+</head><body>
+{% set active = 'pick' %}{% include '_topbar.html' %}
+<script src="/static/app.js?v={{ v }}"></script>
+<div class="page">
+<div class="ph"><h1>Pick Team</h1><span class="sub" id="mgr"></span></div>
+{% include '_gwstrip.html' %}
+<div id="err"></div>
+<div id="lineup"></div>
+</div>
+<dialog id="dlg" class="modal"></dialog>
+<script>let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";</script>
+<script src="/static/gw.js?v={{ v }}"></script>
+<script src="/static/myteam.js?v={{ v }}"></script>
+<script src="/static/pick.js?v={{ v }}"></script>
+</body></html>

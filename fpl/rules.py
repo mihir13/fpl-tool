@@ -12,4 +12,3 @@ CHIPS = ("wildcard", "freehit", "bboost", "3xc")
 SECOND_HALF_STARTS_GW = 20
 # {gameweek: free transfers topped up to at least N}. None in 2026/27 (no mid-season AFCON; none on the rules page).
 FREE_TRANSFER_TOPUPS: dict[int, int] = {}
-POSITIONS = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}

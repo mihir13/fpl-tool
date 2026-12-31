@@ -40,20 +40,23 @@ def player_pmfs(boot, fixtures, summaries, as_of: int, pids, gws, stamp=None) ->
             fx_by_gw[g].setdefault(f["team_a"], []).append((f["team_h"], False))
     cache = _PMF.setdefault((as_of, stamp), {})
     models: dict = {}
+    changed: dict = {}
+    days = model.kickoff_days(fixtures, set(gws))
     for pid in pids:
         for g in gws:
             key = (pid, g)
             if key not in cache:
                 if ctx is None:
                     ctx = model.Context(boot, fixtures, summaries, as_of, model.Params())
+                    changed = model.next_models(ctx)
                 el = ctx.players[pid]
                 fl = fx_by_gw[g].get(el["team"], [])
                 if not fl:
                     cache[key] = None
                     continue
-                pm = models.get(pid) or models.setdefault(pid, model.PlayerModel(ctx, pid))
                 k = max(g - as_of, 0)
-                av, _ = model.availability_factors(el, k)
+                pm = (changed.get(pid) if k == 0 else None) or models.get(pid) or models.setdefault(pid, model.PlayerModel(ctx, pid))
+                av, _ = model.availability_factors(el, k, days.get((el["team"], g)))
                 pos = el["element_type"]
                 pmf = dist.combine([dist.fixture_pmf(pm, pm.fixture_components(ctx, pos, el["team"], opp, home, k), pos,
                                                      model.POS_KEY[pos], ctx.sc) for opp, home in fl])
@@ -107,7 +110,7 @@ def fixture_info(boot, fixtures, gws) -> dict:
 
 
 def simulate(boot, field: "rank.Field", scores: dict, draws: dict, options: list[dict], gws: list[int], scale: float,
-             base_picks) -> list[dict]:
+             base_picks, bench_gw: int | None = None, freehit_gw: int | None = None) -> list[dict]:
     """options: [{id, picks (ids), hit, chip, chip_gw, fh_gw}]. Returns rank-outcome summaries, paired with the option id 'roll'."""
     players = {e["id"]: e for e in boot["elements"]}
     o = rank.own(boot)
@@ -127,16 +130,18 @@ def simulate(boot, field: "rank.Field", scores: dict, draws: dict, options: list
         for pid, own_ in o.items():
             if own_ > 0 and (pid, g) in draws:
                 field_pts += scale * own_ * draws[(pid, g)]
-    exp_edge = sum(valuation.squad_xp(players, scores, base_picks, g) for g in gws) - float(field_pts.mean())
+    exp_edge = sum(valuation.squad_xp(players, scores, base_picks, g, "bboost" if g == bench_gw else None)
+                   for g in gws) - float(field_pts.mean())
     shrink = -(1 - rank.EDGE_SHRINK) * exp_edge                                 # one constant for every option
     res = {}
     for op in options:
         mine = zero.copy() - op.get("hit", 0)
         for g in gws:
-            picks = op["picks"]
+            picks = op.get("by_gw", {}).get(g, op["picks"])      # transfer options keep using later free transfers
             chip = op.get("chip") if op.get("chip_gw", g) == g else None
-            if op.get("fh_gw") is not None and g != op["fh_gw"]:
-                picks = base_picks
+            chip = chip or ("bboost" if g == bench_gw else None)
+            if g == freehit_gw and not op.get("playing_fh"):     # a later Free Hit: that week is the same whatever you buy now
+                picks, chip = base_picks, None
             mine += pts(picks, g, chip)
         z = (field.total + mine + shrink - (field.mean + field_pts)) / field.sd
         res[op["id"]] = N_RANK(field, z)
@@ -159,18 +164,30 @@ def N_RANK(field, z):
 
 
 def run(boot, fixtures, summaries, scores, field, strategies: list[dict], picks0: dict, gws: list[int], as_of: int,
-        scale: float, stamp=None, sims: int = SIMS) -> list[dict]:
-    options = [{"id": "roll", "picks": list(picks0), "hit": 0}]
+        scale: float, stamp=None, sims: int = SIMS, bench_gw: int | None = None,
+        freehit_gw: int | None = None) -> list[dict]:
+    def by_gw(ids, s) -> dict:
+        res, cur = {}, set(ids)
+        for g in gws:
+            for m in s.get("later", []):
+                if m["gw"] == g:
+                    cur = (cur - {m["out"]}) | {m["in"]}
+            res[g] = list(cur)
+        return res
+
+    roll = next((s for s in strategies if s["id"] == "roll"), {})
+    options = [{"id": "roll", "picks": list(picks0), "hit": 0, "by_gw": by_gw(picks0, roll)}]
     for s in strategies:
         if s["id"] == "roll":
             continue
         ids = (set(picks0) - {m["out"] for m in s["moves"]}) | {m["in"] for m in s["moves"]}
-        op = {"id": s["id"], "picks": list(ids), "hit": s["hit"]}
+        op = {"id": s["id"], "picks": list(ids), "hit": s["hit"], "by_gw": by_gw(ids, s)}
         if s.get("chip") in ("bboost", "3xc"):
             op.update(chip=s["chip"], chip_gw=gws[0])
-        if s.get("chip") == "freehit":
-            op.update(fh_gw=gws[0], picks=list(ids))
+        if s.get("chip") == "freehit":     # one week with the new squad, otherwise your own (still using free transfers)
+            op["by_gw"] = {**by_gw(picks0, s), gws[0]: list(ids)}
+            op["playing_fh"] = True
         options.append(op)
-    pids = set(picks0) | {p for op in options for p in op["picks"]} | {p for p, v in rank.own(boot).items() if v >= 0.004}
+    pids = set(picks0) | {p for op in options for w in [op["picks"], *op["by_gw"].values()] for p in w} | {p for p, v in rank.own(boot).items() if v >= 0.004}
     pmfs = player_pmfs(boot, fixtures, summaries, as_of, pids, gws, stamp)
-    return simulate(boot, field, scores, draw(pmfs, sims, info=fixture_info(boot, fixtures, set(gws))), options, gws, scale, list(picks0))
+    return simulate(boot, field, scores, draw(pmfs, sims, info=fixture_info(boot, fixtures, set(gws))), options, gws, scale, list(picks0), bench_gw, freehit_gw)

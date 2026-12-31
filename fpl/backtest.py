@@ -2,13 +2,37 @@
 
 Evaluated on 'relevant' players (minutes in at least one of the 3 GWs before g) who had a fixture in g,
 so injured / benched regulars count as the misses they are. Baselines use the same information.
+
+FPL's team ratings and injury flags change during the season, and today's ratings already reflect later results. So each week is
+replayed with the ones saved before its deadline (`known`), or with neither where nothing was saved (before GW14).
 """
 from __future__ import annotations
 
 import numpy as np
 from scipy.stats import spearmanr
 
-from . import model
+from . import db, model
+
+
+FLAGS = ("status", "chance_of_playing_next_round", "news", "minutes", "team")
+
+
+def blind(boot: dict) -> dict:
+    """The game data without what only today knows: no injury flags, no FPL team ratings."""
+    return dict(boot, elements=[{**e, "status": "a", "chance_of_playing_next_round": None, "news": ""} for e in boot["elements"]],
+                teams=[{k: v for k, v in t.items() if not k.startswith("strength")} for t in boot["teams"]])
+
+
+def known(conn, boot: dict, gws) -> dict[int, dict]:
+    """{gw: the game data with the flags, clubs and team ratings saved before that gameweek's deadline}, for gameweeks we have."""
+    out = {}
+    for e in boot["events"]:
+        old = db.snapshot_before(conn, "bootstrap", e["deadline_time"]) if e["id"] in gws else None
+        if old:
+            then = {x["id"]: x for x in old["elements"]}
+            out[e["id"]] = dict(boot, teams=old["teams"], elements=[
+                {**x, **{k: then[x["id"]].get(k) for k in FLAGS}} for x in boot["elements"] if x["id"] in then])
+    return out
 
 
 def _rows(summ):
@@ -40,8 +64,12 @@ def v1_asof(boot, fixtures, summ, g, ids):
     return np.array(out)
 
 
-def collect(boot, fixtures, summ, g, params, use_baselines=True):
-    hist = _rows(summ)
+def collect(boot, fixtures, summ, g, params, use_baselines=True, then=None):
+    """then: known(...); a gameweek missing from it is replayed blind."""
+    seen = (then or {}).get(g)
+    boot = seen or blind(boot)
+    here = {e["id"] for e in boot["elements"]}
+    hist = {i: rows for i, rows in _rows(summ).items() if i in here}
     rel = {pid for pid, rows in hist.items()
            if any(r["round"] in (g - 3, g - 2, g - 1) and r["minutes"] > 0 for r in rows)}
     actual = {}
@@ -50,7 +78,7 @@ def collect(boot, fixtures, summ, g, params, use_baselines=True):
         if rs:
             actual[pid] = sum(r["total_points"] for r in rs)
     ids = sorted(actual)
-    pred = model.predict(boot, fixtures, summ, [g], g, params, use_news=False, only=set(ids))
+    pred = model.predict(boot, fixtures, summ, [g], g, params, use_news=bool(seen), only=set(ids))
     pos = {e["id"]: e["element_type"] for e in boot["elements"]}
     out = {"ids": ids, "actual": np.array([actual[i] for i in ids], float),
            "v2": np.array([pred[i].by_gw[g] for i in ids]), "pos": np.array([pos[i] for i in ids])}
@@ -73,12 +101,12 @@ def metrics(actual, pred, top=25):
             "top": float(actual[top_idx].mean())}
 
 
-def run(boot, fixtures, summ, params=None, start=5, end=12, baselines=True):
+def run(boot, fixtures, summ, params=None, start=5, end=12, baselines=True, then=None):
     params = params or model.Params()
     acc: dict[str, list] = {}
     per_gw = []
     for g in range(start, end + 1):
-        d = collect(boot, fixtures, summ, g, params, baselines)
+        d = collect(boot, fixtures, summ, g, params, baselines, then)
         for k in ("v2", "v1", "last5", "season"):
             if k in d:
                 acc.setdefault(k, []).append((d["actual"], d[k]))

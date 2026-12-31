@@ -54,5 +54,7 @@ def get(kind: str, code: str):
                 miss.write_bytes(b"")
             return None
         body, ctype = _shrink(r.content, kind)
-        f.write_bytes((b"w   " if ctype == "image/webp" else b"p   ") + body)
+        tmp = f.with_name(f.name + ".tmp")      # a forced stop must not leave half an image cached
+        tmp.write_bytes((b"w   " if ctype == "image/webp" else b"p   ") + body)
+        tmp.replace(f)
         return body, ctype

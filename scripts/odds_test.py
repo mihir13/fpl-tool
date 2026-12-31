@@ -13,7 +13,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from fpl import backtest, db, model, odds, service
 
-boot, fx, summ, ready = service.load_ingested(db.connect())
+conn = db.connect()
+boot, fx, summ, ready = service.load_ingested(conn)
+then = backtest.known(conn, boot, range(5, ready + 1))
 market = odds.parse((Path(sys.argv[1]) / "E0_2627.csv").read_text(encoding="utf-8-sig"), boot)
 GWS = list(range(5, ready + 1))
 WEIGHTS = [0.0, 0.25, 0.5, 0.75, 1.0]
@@ -25,7 +27,7 @@ print(f'{"weight":>7}{"loglik/side":>13}{"goal MAE":>10}{"clean-sheet Brier":>19
 for w in WEIGHTS:
     ll, err, brier = [], [], []
     for g in GWS:
-        ctx = model.Context(boot, fx, summ, g, model.Params())
+        ctx = model.Context(then.get(g) or backtest.blind(boot), fx, summ, g, model.Params())
         for f in (x for x in played if x["event"] == g and (x["team_h"], x["team_a"]) in market):
             h, a = f["team_h"], f["team_a"]
             lh = ctx.avg * ctx.att.get(h, 1) * ctx.dfn.get(a, 1) * ctx.venue(True)
@@ -43,10 +45,10 @@ print(f'{"weight":>7}{"MAE":>8}{"RMSE":>8}{"bias":>8}{"r":>8}{"rho":>8}{"top25":
 per = {}
 for w in WEIGHTS:
     prm = model.Params(market=market, market_weight=w)
-    res = backtest.run(boot, fx, summ, prm, start=GWS[0], end=ready)
+    res = backtest.run(boot, fx, summ, prm, start=GWS[0], end=ready, then=then)
     m = res["v2"]
     print(f'{w:7.2f}{m["mae"]:8.4f}{m["rmse"]:8.4f}{m["bias"]:8.3f}{m["r"]:8.4f}{m["rho"]:8.4f}{m["top"]:8.3f}')
-    per[w] = {g: backtest.collect(boot, fx, summ, g, prm, use_baselines=False) for g in GWS}
+    per[w] = {g: backtest.collect(boot, fx, summ, g, prm, use_baselines=False, then=then) for g in GWS}
 
 rng = np.random.default_rng(0)
 print("\nsquared-error change against no market, by gameweek (negative = market helps)")

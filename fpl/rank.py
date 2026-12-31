@@ -25,6 +25,9 @@ from statistics import NormalDist
 ND = NormalDist()
 VAR_A, VAR_B = 1.85, 2.49          # per-player per-gameweek variance of points = A + B * expected points (backtest fit)
 START_SHARE = 0.85                 # share of a manager's owners who have the player in their XI
+# Captaincy weights, fitted to 187 randomly sampled managers' picks in GW10-13 of 2026/27.
+CAP_OWN, CAP_PRICE, CAP_XP, CAP_DEF = 1.082, 0.233, 2.208, 1.499
+CAP_MIN_XP = 0.3
 FALLBACK_SD = 62.0
 # Calibration (GW4-12, your squads): projected edge over the field averaged +7.8/GW, realised +6.3/GW (ratio 0.81, n=9, noisy).
 # Forecast edge is shrunk by this factor; it never changes the order of options, only the expected-rank level.
@@ -87,12 +90,26 @@ def field_scale(boot, summaries: dict, fin_gws: list[int]) -> float:
     return num / den if den else 0.85
 
 
-def effective_ownership(boot, scores: dict, gw: int) -> dict[int, float]:
-    """Average multiplier the field has on each player: starters x ownership plus a captaincy share that follows form."""
+def captain_shares(boot, scores: dict, gw: int) -> dict[int, float]:
+    """Share of managers captaining each player: ownership, price and this week's projection (CAP_* weights)."""
     o = own(boot)
-    w = {pid: o[pid] * max(scores[pid].by_gw.get(gw, 0.0), 0.0) ** 4 for pid in o if pid in scores}
+    w = {}
+    for e in boot["elements"]:
+        pid = e["id"]
+        xp = scores[pid].by_gw.get(gw, 0.0) if pid in scores else 0.0
+        if o[pid] <= 0 or xp <= CAP_MIN_XP:
+            continue
+        w[pid] = math.exp(CAP_OWN * math.log(o[pid]) + CAP_PRICE * (e.get("now_cost") or 0) / 10
+                          + CAP_XP * math.log(xp) - (CAP_DEF if (e.get("element_type") or 4) <= 2 else 0.0))
     tot = sum(w.values()) or 1.0
-    return {pid: START_SHARE * o[pid] + w.get(pid, 0.0) / tot for pid in o}
+    return {pid: v / tot for pid, v in w.items()}
+
+
+def effective_ownership(boot, scores: dict, gw: int) -> dict[int, float]:
+    """Average multiplier the field has on each player: starters x ownership plus their captaincy share."""
+    o = own(boot)
+    cap = captain_shares(boot, scores, gw)
+    return {pid: START_SHARE * o[pid] + cap.get(pid, 0.0) for pid in o}
 
 
 def relative_variance(boot, scores: dict, picks: list[int], gws: list[int], chip: str | None = None) -> float:
@@ -193,6 +210,10 @@ def annotate(strategies: list[dict], boot, scores, field: Field, picks0: dict, b
         if s.get("chip") == "freehit":   # the new squad plays one week, then your own squad is back: same window as every other option
             var = (relative_variance(boot, scores, list(ids), [gw], "freehit")
                    + relative_variance(boot, scores, list(picks0), [g for g in gws if g != gw]))
+        elif s.get("chip") in ("bboost", "3xc"):     # the chip changes the weights in its own week only
+            held = list(ids if s["moves"] else picks0)
+            var = (relative_variance(boot, scores, held, [gw], s["chip"])
+                   + relative_variance(boot, scores, held, [g for g in gws if g != gw]))
         else:
             var = relative_variance(boot, scores, list(ids if s["moves"] else picks0), gws, s.get("chip"))
         pts = s.get("pts_score", s["score"])

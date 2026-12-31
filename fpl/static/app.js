@@ -1,6 +1,5 @@
 // Shared bits for every page: service worker + live deadline countdown in the top bar. Exposes window.FPL only.
 (function(){
-  let LENS="xp";try{LENS=localStorage.getItem("fpl-lens")||"xp"}catch(e){}
   // Retry transient server hiccups (5xx except 503 "no data yet", or a dropped connection) on read-only API calls.
   const _fetch=window.fetch.bind(window);
   window.fetch=async function(input,init){
@@ -49,13 +48,31 @@
       <div class="row"><button class="btn pri" id="s-save">Save</button><button class="btn" id="s-clear">Use automatic</button><span id="s-msg" class="mut"></span></div>
       <h3 style="font-size:14px;margin:16px 0 4px">Data</h3>
       <p class="mut" style="margin:0 0 8px">${li?`${li.summaries} player histories loaded.`:"No full ingest yet."} Prices and news refresh every 30 minutes; the rest daily at 06:30.</p>
-      <div class="row"><button class="btn" id="s-refresh">Refresh prices &amp; news</button></div>`);
+      <div class="row"><button class="btn" id="s-refresh">Refresh prices &amp; news</button></div>
+      <h3 style="font-size:14px;margin:16px 0 4px" id="alerts">Phone alerts</h3><div id="s-alerts"><p class="mut" style="margin:0">Loading…</p></div>`);
+      alertBox(d.querySelector("#s-alerts"));
       const save=async(b,f)=>{const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bank:b,ft:f})});
         const x=await r.json().catch(()=>({}));if(r.ok){location.reload()}else d.querySelector("#s-msg").textContent=x.detail||"Failed"};
       d.querySelector("#s-save").onclick=()=>save(d.querySelector("#s-bank").value,d.querySelector("#s-ft").value);
       d.querySelector("#s-clear").onclick=()=>save(null,null);
       d.querySelector("#s-refresh").onclick=async e=>{e.target.textContent="Refreshing…";await fetch("/api/refresh",{method:"POST"});location.reload()};
     }).catch(()=>{d.innerHTML=modalHTML("Settings",'<p class="neg">Could not load settings.</p>')});
+  }
+  // phone alerts: sent by the server through ntfy, only once you switch them on
+  async function alertBox(el,body,said){
+    let j;
+    try{const r=await fetch("/api/alerts",body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});j=await r.json();
+      if(!r.ok){said=j.detail||"That did not work";j=await(await fetch("/api/alerts")).json()}}
+    catch(e){el.innerHTML='<p class="neg" style="margin:0">Could not reach the app.</p>';return}
+    const topic=j.url?j.url.split("/").pop():"";
+    el.innerHTML=(j.on?`<ol class="al-s"><li>Install the free <b>ntfy</b> app on your phone (App Store or Google Play).</li><li>In it, add a subscription to this channel:<div class="al-t"><code>${esc(topic)}</code><button class="btn sm" data-al="copy">Copy</button></div></li><li>Send a test to check it arrives.</li></ol>
+      <div class="row"><button class="btn pri" data-al="test">Send a test</button><button class="btn" data-al="off">Turn off</button></div>`
+      :`<p class="mut" style="margin:0">Get a message when one of your players is injured or doubtful, and 3 hours and 1 hour before a deadline if your checklist is not finished. Messages go through ntfy.sh, a free outside service, and hold player names and the deadline only.</p>
+      <div class="row"><button class="btn pri" data-al="on">Turn on</button></div>`)+(said?`<p class="mut" role="status" style="margin:0">${esc(said)}</p>`:"");
+    el.onclick=async e=>{const b=e.target.closest("[data-al]");if(!b)return;const k=b.dataset.al;
+      if(k==="copy"){const s=getSelection(),r=document.createRange();r.selectNodeContents(el.querySelector("code"));s.removeAllRanges();s.addRange(r);
+        try{await navigator.clipboard.writeText(topic)}catch(x){document.execCommand("copy")}b.textContent="Copied";return}
+      b.disabled=true;alertBox(el,k==="test"?{test:true}:{on:k==="on"},k==="test"?"Test sent. It should arrive within a few seconds.":"")};
   }
   document.addEventListener("click",e=>{if(e.target.closest("#gear"))drawer()});
   if(location.hash==="#settings"){history.replaceState(null,"",location.pathname+location.search);addEventListener("DOMContentLoaded",drawer)}
@@ -71,14 +88,18 @@
   const badgeOf=id=>{const m=M.p[id];return m?badge(m[1]):""};
   const badgeShort=s=>badge(M.t[s]);
   // stale-while-revalidate for page data: paint the last good copy instantly, then refresh from the server
+  const FRESH=6*3600e3;
   async function swr(url,render){
     const key="fpl-c:"+url;let old=null,oldS=null;
-    try{oldS=localStorage.getItem(key);old=oldS&&JSON.parse(oldS)}catch(e){}
+    // an old copy can describe a gameweek that has gone (with buttons that act on it), so only a recent one is painted first
+    try{if(Date.now()-Number(localStorage.getItem("fpl-t:"+url)||0)<FRESH){oldS=localStorage.getItem(key);old=oldS&&JSON.parse(oldS)}}catch(e){}
+    if(old&&old.deadline&&new Date(old.deadline)<Date.now()){old=null;oldS=null}
     if(old)try{render(old,true)}catch(e){old=null;oldS=null}
     const r=await fetch(url),j=await r.json().catch(()=>({}));
     if(!r.ok){if(old)return;throw new Error(j.detail||r.statusText)}
     const sj=JSON.stringify(j);
-    if(sj!==oldS){render(j,false);try{localStorage.setItem(key,sj)}catch(e){}}
+    try{localStorage.setItem("fpl-t:"+url,String(Date.now()));if(sj!==oldS)localStorage.setItem(key,sj)}catch(e){}
+    if(sj!==oldS)render(j,false);
   }
   // projections are saved, not recomputed on every request: show when they were made and let the user rebuild them
   const ago=iso=>{if(!iso)return "not calculated yet";const m=Math.round((Date.now()-new Date(iso))/6e4);
@@ -103,11 +124,8 @@
     const flag=p.flag||(p.status&&(p.status!=="a"||(p.chance!=null&&p.chance<100))?(p.chance===0||["i","s","u"].includes(p.status)?"red":"amber"):null);
     let bottom;
     if(mode==="projected"){
-      const L=o.lens||LENS,fx=(p.fixtures||[]).map(f=>{const[c,t]=FD[f.fdr]||FD[3];return `<span style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})</span>`}).join("")||`<span style="background:#444;color:#ddd">BLANK</span>`;
-      const val=(L==="own"?(p.selected!=null?p.selected+"%":"–"):L==="price"?(p.price!=null?"£"+Number(p.price).toFixed(1)+"m":"–"):L==="sell"?(p.sell!=null?"£"+Number(p.sell).toFixed(1)+"m":p.price!=null?"£"+Number(p.price).toFixed(1)+"m":"–"):L==="form"?(p.form!=null?p.form:"–"):L==="chg"?(p.price_flag&&p.price_flag.dir?(p.price_flag.dir==="rise"?"▲ rise":"▼ fall"):"–"):L==="cards"?(p.yc!=null?"🟨 "+p.yc:"–"):null);
-      if(L==="fdr")bottom=`<div class="fxs fdrs">${(p.fixtures||[]).map(f=>{const[c,t]=FD[f.fdr]||FD[3];return `<span style="background:${c};color:${t}" title="${esc(f.opp)} (${f.home?"H":"A"})">${f.fdr}</span>`}).join("")||`<span style="background:#444;color:#ddd">–</span>`}</div>`;
-      else if(val!==null)bottom=`<div class="s last">${val}</div>`;
-      else bottom=`<div class="fxs">${fx}</div><div class="s last">${p.xp!=null?Number(p.xp).toFixed(1):"–"}</div>`;
+      const fx=(p.fixtures||[]).map(f=>{const[c,t]=FD[f.fdr]||FD[3];return `<span style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})</span>`}).join("")||`<span style="background:#444;color:#ddd">BLANK</span>`;
+      bottom=`<div class="fxs">${fx}</div><div class="s last">${p.xp!=null?Number(p.xp).toFixed(1):"–"}</div>`;
     }else{
       const v=p.starter===false?(p.pts||0):(p.total!=null?p.total:(p.pts||0));
       bottom=`<div class="s last ${v>=9?"hi":""}">${v}</div>`;
@@ -124,7 +142,7 @@
   const recalcBtn=()=>`<span class="rcw" data-rcw></span>`;
   fetch("/api/projections").then(r=>r.json()).then(s=>{
     const paint=()=>document.querySelectorAll("[data-rcw]:not([data-f])").forEach(w=>{w.dataset.f=1;
-      w.innerHTML=s.stale?`<button class="btn rc stale" data-recalc title="Newer data is available. Last calculated ${ago(s.at)}">↻ Newer data: recalculate</button>`
+      w.innerHTML=s.stale?`<button class="btn rc stale" data-recalc title="${s.news&&s.news.length?"Availability changed: "+esc(s.news.slice(0,12).join(", "))+". ":"Newer data is available. "}Last calculated ${ago(s.at)}">↻ ${s.news&&s.news.length?`Team news: ${esc(s.news[0])}${s.news.length>1?` +${s.news.length-1}`:""}`:"Newer data"} · recalculate</button>`
         :`<span class="mut" style="font-size:12px">Projections updated ${ago(s.at)}</span>`});
     paint();new MutationObserver(paint).observe(document.body,{childList:true,subtree:true});
   }).catch(()=>{});
@@ -146,7 +164,7 @@
     <div class="big main ${low?"low":""}"><span class="k">Points${live?" so far":""}</span><b>${s.points}</b>${avg!=null?`<small>${s.points>=avg?"+":""}${s.points-avg} vs average</small>`:""}</div>
     <div class="big avg"><span class="k">Average</span><b>${avg??"–"}</b></div>
     <div class="big hi"><span class="k">Highest</span><b>${d.highest??"–"}</b></div>
-    <div class="big"><span class="k">Overall rank</span><b style="font-size:26px">${s.overall_rank?.toLocaleString()??"–"}</b>${arrow(orank)}</div></div>
+    <div class="big"><span class="k">Overall rank${d.provisional?" (provisional)":""}</span><b style="font-size:26px">${s.overall_rank?.toLocaleString()??"–"}</b>${arrow(orank)}</div></div>
   <div class="sec2"><div class="card"><h3>Points</h3><div class="kv2"><span class="mut">GW rank</span><b>${s.rank?.toLocaleString()??"–"}${arrow(grank)}</b><span class="mut">Total points</span><b>${s.total_points}</b><span class="mut">Bench points</span><b>${s.bench_points}</b></div></div>
   <div class="card"><h3>Squad</h3><div class="kv2"><span class="mut">Transfers used</span><b>${s.transfers}${s.hit?` <span class="neg">(−${s.hit})</span>`:""}</b><span class="mut">In the bank</span><b>£${s.bank.toFixed(1)}m</b><span class="mut">Squad value</span><b>£${s.value.toFixed(1)}m</b></div></div></div>`;
   }
@@ -158,9 +176,17 @@
     const pills=live?`<div class="pills">${L.in_play?`<span class="pill on">${L.in_play} playing now</span>`:""}${L.yet_to_play?`<span class="pill">${L.yet_to_play} yet to play</span>`:""}${!L.to_play?'<span class="pill">All matches done</span>':""}</div>`:"";
     return `<div class="card sbar"><div class="sc main ${low?"low":""}"><div class="mh2"><span class="k">Gameweek ${d.gw}</span>${live?'<span class="lv">LIVE</span>':'<span class="k">Final</span>'}</div><div class="pts"><b>${s.points}<i>pts</i></b>${avg!=null?`<small>${s.points>=avg?"+":""}${s.points-avg} vs average</small>`:""}</div>${pills}</div>
     ${cell("Average",avg??"–")}${cell("Highest",d.highest??"–")}
-    ${cell("Overall rank",s.overall_rank?.toLocaleString()??"–",arrow(mv(s.prev_overall_rank,s.overall_rank)))}
+    ${cell("Overall rank"+(d.provisional?" (provisional)":""),s.overall_rank?.toLocaleString()??"–",arrow(mv(s.prev_overall_rank,s.overall_rank)))}
     ${cell("GW rank",s.rank?.toLocaleString()??"–",arrow(mv(s.prev_rank,s.rank)))}</div>`;
   }
+  // one decision per page: what to do, how sure, rank if it goes well or badly, what would change it (see fpl/decide.py)
+  const places=n=>{const a=Math.abs(n);return (n<0?"−":"+")+(a>=1e6?(a/1e6).toFixed(2)+"M":a>=1e3?Math.round(a/1e3)+"k":Math.round(a))};
+  function decision(d,{action="",extra="",open=false,id=""}={}){
+    const outs=d.outcomes&&d.outcomes.length?`<div class="outs">${d.outcomes.map(o=>`<div><small>${esc(o.label)}</small><b class="${o.places>=0?"pos":"neg"}">${places(o.places)}</b> <i>places</i></div>`).join("")}</div>`:"";
+    return `<div class="card dec"><div class="dh"><small>${esc(d.kicker)}</small><span class="sure ${d.sure.level}">${esc(d.sure.label)}</span></div><h3>${esc(d.title)}</h3>${outs}${action?`<div class="da">${action}</div>`:""}
+    <details data-dec="${id}"${open?" open":""}><summary>Why, and what would change it</summary>${d.lines.map(l=>`<p>${esc(l)}</p>`).join("")}${d.outcome_note&&outs?`<p class="mut">${esc(d.outcome_note)}</p>`:""}<p><b>What would change it:</b> ${esc(d.change)}</p>${extra}</details></div>`;
+  }
+  const deciding=kicker=>`<div class="card dec"><div class="dh"><small>${esc(kicker)}</small></div><p class="mut" style="margin:6px 0 0"><span class="spin"></span> Working it out…</p></div>`;
   // "why does he project X?" - points by source and the match inputs behind them
   const WHY={appearance:"Appearance",goals:"Goals",assists:"Assists",clean_sheet:"Clean sheet",goals_conceded:"Goals conceded",saves:"Saves",bonus:"Bonus",defensive_actions:"Defensive actions",cards:"Cards"};
   function why(e){
@@ -169,9 +195,6 @@
       return `<div class="why"><div class="wh"><b>${esc(e.name)} ${f.home?"vs":"at"} ${esc(f.opp)}</b><span><b>${f.total.toFixed(1)}</b> xP</span></div>
       ${rows.map(([k,v])=>`<div class="wr"><span>${WHY[k]||k}</span><span class="wb"><i class="${v<0?"neg":""}" style="width:${Math.abs(v)/mx*100}%"></i></span><b>${v>0?"+":""}${v.toFixed(2)}</b></div>`).join("")}
       <p class="mut" style="margin:8px 0 0;font-size:12px">Starts ${Math.round(i.p_start*100)}% (~${i.exp_minutes} min)${i.available<1?` · ${Math.round(i.available*100)}% fit`:""} · expected goals: ${i.team_xg} for, ${i.opp_xg} against → <b>${Math.round(i.p_clean_sheet*100)}%</b> clean sheet. Opponent attack ${i.opp_attack}× league average${i.opp_missing>.05?`, ${Math.round(i.opp_missing*100)}% of their minutes unavailable`:""}; own defence ${i.own_defence}× (lower is tighter).</p></div>`}).join("")+(e.news?`<p style="color:var(--warn)">${esc(e.news)}</p>`:"")}
-  const LENSES=[["xp","Projected pts"],["fdr","Fixture difficulty"],["own","Ownership"],["price","Price"],["sell","Selling price"],["form","Form"],["chg","Price change"],["cards","Yellow cards"]];
-  const lensSelect=()=>`<label class="lens mut">Show <select class="lensel" aria-label="What to show on each player">${LENSES.map(([k,l])=>`<option value="${k}"${k===LENS?" selected":""}>${l}</option>`).join("")}</select></label>`;
-  const setLens=v=>{LENS=v;try{localStorage.setItem("fpl-lens",v)}catch(e){}};
 
   // ---- persistent context rail (wide screens): who you are, where you stand, what is available ----
   function buildRail(){
@@ -179,6 +202,7 @@
     const shell=document.createElement("div");shell.className="shell";page.parentNode.insertBefore(shell,page);
     const rail=document.createElement("aside");rail.id="rail";rail.className="rail";rail.setAttribute("aria-label","Your team at a glance");
     rail.innerHTML='<div id="rl-main"></div><div id="rail-gwx"></div>';
+    const line=document.createElement("div");line.id="sline";line.className="sline";line.hidden=true;page.prepend(line);
     shell.append(rail,page);document.body.classList.add("has-rail");
     const CH=[["wildcard","Wildcard"],["freehit","Free Hit"],["bboost","Bench Boost"],["3xc","Triple Captain"]];
     let H=null,R=null;
@@ -186,14 +210,16 @@
       const ms=new Date(H.deadline)-Date.now(),urgent=ms<86400e3,sm=R&&R.summary,mv=(a,b)=>a&&b?a-b:0;
       const arrow=m=>m?`<span class="arrow ${m>0?"up":"down"}">${m>0?"▲":"▼"} ${Math.abs(m).toLocaleString()}</span>`:"";
       document.getElementById("rl-main").innerHTML=`<div class="rl-who"><b>${esc(H.manager||"My team")}</b></div>
-      <div class="rl-card"><small>Overall rank</small><b>${sm&&sm.overall_rank?sm.overall_rank.toLocaleString():"–"}</b>${sm?arrow(mv(sm.prev_overall_rank,sm.overall_rank)):""}${sm&&R.gw?`<span class="mut">after GW${R.gw}${R.mode==="live"?" (live)":""}</span>`:""}</div>
+      <div class="rl-card"><small>Overall rank</small><b>${sm&&sm.overall_rank?sm.overall_rank.toLocaleString():"–"}</b>${sm?arrow(mv(sm.prev_overall_rank,sm.overall_rank)):""}${sm&&R.gw?`<span class="mut">after GW${R.gw}${R.provisional?" (provisional)":""}</span>`:""}</div>
       <div class="rl-card ${urgent?"urgent":""}"><small>GW${H.next_gw} deadline</small><b id="rl-cd">${fmtLeft(ms)}</b><span class="mut">${new Date(H.deadline).toLocaleString([],{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</span></div>
       <div class="rl-grid"><div><small>Free transfers</small><b>${H.free_transfers}</b></div><div><small>In the bank</small><b>£${H.bank.toFixed(1)}m</b></div></div>
       ${H.value?`<div class="rl-line"><span class="mut">Team value</span><b>£${H.value.toFixed(1)}m</b></div>`:""}
-      <div class="rl-ch"><small>Chips</small>${CH.map(([k,n])=>`<span class="rl-pill ${H.chips_available.includes(k)?"on "+(k==="3xc"?"c3xc":k):"used"}" title="${H.chips_available.includes(k)?"Available":"Used"}">${n}</span>`).join("")}</div>`};
+      <div class="rl-ch"><small>Chips</small>${CH.map(([k,n])=>`<span class="rl-pill ${H.chips_available.includes(k)?"on "+(k==="3xc"?"c3xc":k):"used"}" title="${H.chips_available.includes(k)?"Available":"Used"}">${n}</span>`).join("")}</div>`;
+      line.hidden=false;
+      line.innerHTML=`<span class="${urgent?"urgent":""}">GW${H.next_gw} deadline <b id="sl-cd">${fmtLeft(ms)}</b> <span class="mut">${new Date(H.deadline).toLocaleString([],{weekday:"short",hour:"2-digit",minute:"2-digit"})}</span></span><span class="money"><b>${H.free_transfers}</b> free transfer${H.free_transfers===1?"":"s"} · <b>£${H.bank.toFixed(1)}m</b> <span class="mut">on FPL now</span></span>${sm&&sm.overall_rank?`<a class="rank" href="/team">Rank <b>${sm.overall_rank.toLocaleString()}</b> ${arrow(mv(sm.prev_overall_rank,sm.overall_rank))}${R.provisional?' <span class="mut">provisional</span>':""}</a>`:""}`};
     swr("/api/home",d=>{H=d;draw();
       if(d.current_gw)fetch(`/api/pitch?gw=${d.current_gw}`).then(r=>r.ok?r.json():null).then(j=>{R=j;draw()}).catch(()=>{})}).catch(()=>{});
-    setInterval(()=>{const e=document.getElementById("rl-cd");if(e&&H)e.textContent=fmtLeft(new Date(H.deadline)-Date.now())},30000);
+    setInterval(()=>{if(H)document.querySelectorAll("#rl-cd,#sl-cd").forEach(e=>e.textContent=fmtLeft(new Date(H.deadline)-Date.now()))},30000);
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",buildRail);else buildRail();
 
@@ -265,10 +291,73 @@
       ${!proj&&fx?`<h4 class="pm-s">Upcoming fixtures</h4><div class="pm-fxs">${fxHTML}</div>`:""}
       ${pr?`<h4 class="pm-s">Price</h4><div class="pm-grid"><span>Now</span><b>£${pr.now.toFixed(1)}m</b><span>Since start</span><b class="${pr.since_start>0?"pos":pr.since_start<0?"neg":""}">${pr.since_start>0?"+":""}${pr.since_start.toFixed(1)}</b><span>Bought this GW</span><b>${pr.in.toLocaleString()}</b><span>Sold this GW</span><b>${pr.out.toLocaleString()}</b></div>`:""}
       </div>
-      <div class="pm-f">${out?`<button class="btn pri" id="pm-out">Transfer out…</button>`:""}<a class="btn pri" href="/player/${p.id}${ctx.team?`?team_id=${encodeURIComponent(ctx.team)}`:""}">Full profile →</a></div>`;
+      <div class="pm-f">${out?`<button class="btn pri" id="pm-out">Transfer out…</button>`:""}<a class="btn" href="/players#compare=${p.id},">Compare</a><a class="btn pri" href="/player/${p.id}${ctx.team?`?team_id=${encodeURIComponent(ctx.team)}`:""}">Full profile →</a></div>`;
       if(out)dlg.querySelector("#pm-out").onclick=()=>{dlg.close();ctx.onOut(id)};
       if(proj)fetch(`/api/explain/${p.id}?gw=${gwn}`).then(r=>r.json()).then(e=>{const b=dlg.querySelector("#whybox");if(b)b.innerHTML=`<h4 class="pm-s">Why this projection</h4>`+why(e)}).catch(()=>{const b=dlg.querySelector("#whybox");if(b)b.remove()});
     }).catch(e=>{dlg.querySelector(".mb").innerHTML=`<p class="neg">${esc(e.message)}</p>`});
   }
-  window.FPL={openPlayer,lensSelect,setLens,why,statsBar,stats,esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr,proj,pcard,pitch,recalcBtn,FD,ticker,modalHTML};
+  window.FPL={decision,deciding,places,openPlayer,why,statsBar,stats,esc,fmtLeft,av,badge,badgeOf,badgeShort,shirt,swr,proj,pcard,pitch,recalcBtn,FD,ticker,modalHTML};
+})();
+
+/* ---------- your transfer plan and lineups, shared between your devices through the server ----------
+   The browser copy (fpl-plan2, fpl-lineup) is what pages read; fpl-sync remembers the server version it matches.
+   Newest save wins; a change made on stale data is dropped and the page reloads with the server's copy. */
+(() => {
+  const off = new URLSearchParams(location.search).has("team_id");       // looking at someone else's team: stay local
+  const get = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d } catch (e) { return d } };
+  const read = () => ({ plan: get("fpl-plan2", { transfers: [], chips: [] }), lineup: get("fpl-lineup", {}) });
+  const canon = s => JSON.stringify([s.plan.transfers || [], s.plan.chips || [], s.lineup || {}]);
+  const empty = s => canon(s) === canon({ plan: {}, lineup: {} });
+  const adopt = s => { localStorage.setItem("fpl-plan2", JSON.stringify(s.plan)); localStorage.setItem("fpl-lineup", JSON.stringify(s.lineup)); mark(s.rev, s) };
+  const mark = (rev, s) => localStorage.setItem("fpl-sync", JSON.stringify({ rev, snap: canon(s) }));
+  let chain = Promise.resolve();
+  const queued = fn => (chain = chain.then(fn).catch(() => false));        // offline: keep the local copy, retry next time
+  async function send(rev) {
+    const body = read();
+    const r = await fetch("/api/state", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rev, ...body }) });
+    if (r.ok) mark((await r.json()).rev, body);
+    else if (r.status === 409) { adopt((await r.json()).detail); location.reload() }
+  }
+  const pull = () => off ? Promise.resolve(false) : queued(async () => {
+    const r = await fetch("/api/state", { cache: "no-store" }); if (!r.ok) return false;
+    const s = await r.json(), m = get("fpl-sync", null), mine = read();
+    const unsent = s.rev === 0 ? !empty(mine) : m && m.rev === s.rev && canon(mine) !== m.snap;
+    if (unsent) { await send(s.rev); return false }
+    if (s.rev === 0) { mark(0, mine); return false }
+    const changed = canon(s) !== canon(mine); adopt(s); return changed;
+  });
+  const changed = () => off ? Promise.resolve() : queued(async () => {
+    const m = get("fpl-sync", null); if (m && canon(read()) !== m.snap) await send(m.rev);
+  });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pull().then(c => { if (c) location.reload() }) });
+  // the server just stored a new plan and lineup for this team: take them as they are
+  const adoptServer = () => queued(async () => { const r = await fetch("/api/state", { cache: "no-store" }); if (r.ok) adopt(await r.json()) });
+  window.FPL.state = { pull, changed, adoptServer };
+
+  /* the lineup for an upcoming gameweek: the recommended one, or yours carried over to the current squad */
+  const POS = ["GK", "DEF", "MID", "FWD"], LIMITS = { GK: [1, 1], DEF: [3, 5], MID: [2, 5], FWD: [1, 3] };
+  const byId = d => new Map([...d.xi, ...d.bench].map(p => [p.id, p]));
+  const recommended = d => ({
+    xi: d.xi.map(p => p.id), bench: d.bench.map(p => p.id),
+    c: (d.xi.find(p => p.captain) || d.xi[0]).id, v: (d.xi.find(p => p.vice) || d.xi[1]).id
+  });
+  const legal = (ids, m) => ids.length === 11 && POS.every(k => { const n = ids.filter(i => m.get(i).pos === k).length; return n >= LIMITS[k][0] && n <= LIMITS[k][1] });
+  function restore(d) {                     // a signing takes the place of the player sold in his position
+    const rec = recommended(d), saved = get("fpl-lineup", {})[d.gw], m = byId(d);
+    if (!saved) return rec;
+    const had = [...saved.xi, ...saved.bench], fresh = [...m.keys()].filter(i => !had.includes(i)), swap = new Map();
+    for (const old of had.filter(i => !m.has(i))) {
+      const k = fresh.findIndex(i => m.get(i).pos === (saved.pos || {})[old]);
+      if (k < 0) return rec;
+      swap.set(old, fresh.splice(k, 1)[0]);
+    }
+    const to = i => swap.get(i) ?? i, l = { xi: saved.xi.map(to), bench: saved.bench.map(to), c: to(saved.c), v: to(saved.v) };
+    return l.bench.length === 4 && l.bench.every(i => m.has(i)) && legal(l.xi, m) && l.xi.includes(l.c) && l.xi.includes(l.v) && m.get(l.bench[0]).pos === "GK" ? l : rec;
+  }
+  const same = (a, b) => a.c === b.c && a.v === b.v && a.bench.join() === b.bench.join() && [...a.xi].sort().join() === [...b.xi].sort().join();
+  const points = (d, l) => {
+    const m = byId(d), xp = i => m.get(i).xp;
+    return l.xi.reduce((a, i) => a + xp(i), 0) + (d.chip === "3xc" ? 2 : 1) * xp(l.c) + (d.chip === "bboost" ? l.bench.reduce((a, i) => a + xp(i), 0) : 0);
+  };
+  window.FPL.lineup = { POS, byId, recommended, legal, restore, same, points };
 })();

@@ -4,7 +4,7 @@ A chip is worth your own gain minus what the field gains from chips that same we
 the field average rises and your boost counts for less. So for chip c in gameweek g:
     relative value = my gain(c, g) - P(a random manager plays c in g) x field gain(c, g)
 My gain comes from valuation.py with your actual squad (Bench Boost = bench points, Triple Captain = one extra captain score,
-Free Hit = best one-week squad minus yours, Wildcard = best squad over the window minus yours).
+Free Hit = what the best one-week squad adds over using your free transfers, Wildcard = best squad over the window minus yours).
 The field is modelled from `chip_plays` in the game data: how many managers have already used each chip this half, how fast the
 rest have been using them, and the deadline rush (unused first-half chips vanish at the GW19 deadline). The field's gain is measured
 on the 'template' squad (the most-owned players), which is what the average manager holds.
@@ -21,32 +21,117 @@ MAX_HAZARD = 0.6
 # Triple Captain play rate follows how good the best captain looks (GW4-12: correlation 0.76 between the week's top projected
 # points and the rate; slope 1.3 per point, 0.8 without the one extreme week; n=9, so the conservative figure is used).
 TC_SLOPE, TC_REF = 0.8, 5.8
+PATH_SECONDS = 2.0            # solver time for each free transfer path; a Free Hit comparison needs two per gameweek
+FT_VALUE = 1.0                # as strategy.FT_VALUE: what a free transfer still banked is worth
 FUTURE_DISCOUNT = 0.85        # a better week later is uncertain. scripts/chip_wait.py (GW6-12): Bench Boost 0.77 (80% range
                               # 0.65-0.91), Triple Captain 0.64 (0.31-1.17), Free Hit untestable without past team news. Too thin to move it.
 FIELD_CHIPS = ("freehit", "bboost", "3xc")   # a Wildcard rebuilds a squad for good; no clean week-specific field effect
 
 
-def timeline(players, scores, avail, picks0, bank0, gw, half_end, horizon, value):
-    """My gain from each available chip in every gameweek gw..half_end. Returns (timeline, solutions)."""
+def wildcard_gain(players, scores, picks0, bank0, squad, win, ft, value) -> float:
+    """A Wildcard squad against making no transfer that week. Both then use their free transfers from the second week:
+    your squad with one more banked, the Wildcard squad with the same number (a Wildcard week earns none)."""
+    kept = {e: picks0.get(e, players[e]["now_cost"]) for e in squad}
+    left = bank0 + sum(picks0.values()) - sum(kept.values())
+    mine, _, _ = optimiser.free_transfers_path(players, scores, picks0, bank0, win[1:],
+                                               min(ft + 1, rules.MAX_BANKED_FREE_TRANSFERS), FT_VALUE)
+    mine[win[0]] = set(picks0)
+    theirs, _, _ = optimiser.free_transfers_path(players, scores, kept, left, win[1:], ft, FT_VALUE)
+    theirs[win[0]] = set(squad)
+    return sum(value(theirs[g], [g]) - value(mine[g], [g]) for g in win)
+
+
+def freehit_value(players, scores, picks0, bank0, g, gw0, half_end, ft, squad=None, cache: dict | None = None,
+                  fixed: dict | None = None) -> dict | None:
+    """What a Free Hit in gameweek g is worth over simply using your free transfers. A week your transfers can nearly reach
+    anyway is worth little however high it scores; one that is many players away from your squad is worth more.
+    "Without": free transfers planned over the weeks around g. "With": the same, but g takes no transfer, earns none and
+    fields the one-week squad (built from what you hold by then; pass `squad` to value a particular one).
+    The weeks run from gw0 (at most five before g) to at least five later or two after g, inside the half."""
+    start = max(gw0, g - 5)
+    weeks = list(range(start, min(half_end, max(g + 2, start + 5)) + 1))
+    cache = {} if cache is None else cache
+
+    def path(ws):
+        key = tuple(ws)
+        if key not in cache:
+            cache[key] = optimiser.free_transfers_path(players, scores, picks0, bank0, ws, ft, FT_VALUE, time_limit=PATH_SECONDS,
+                                                       fixed=fixed)
+        return cache[key]
+
+    xp = lambda ids, w: valuation.squad_xp(players, scores, ids, w)
+    base, _, base_end = path(weeks)
+    other, moves, end = path([w for w in weeks if w != g])
+    held, bank = dict(picks0), bank0
+    for m in (m for m in moves if m["gw"] < g):
+        bank += held.pop(m["out"]) - players[m["in"]]["now_cost"]
+        held[m["in"]] = players[m["in"]]["now_cost"]
+    if squad is None:
+        sol = optimiser.solve(players, scores, [g], held, bank)
+        if not sol:
+            return None
+        squad = sol["squad"]
+    here = xp(squad, g)
+    xi = {p["id"] for p in valuation.lineup(players, scores, squad, g)["xi"]}
+    net = sum(xp(other[w], w) - xp(base[w], w) for w in weeks if w != g) + here - xp(base[g], g) + FT_VALUE * (end - base_end)
+    return {"net": net, "squad": list(squad), "weeks": weeks, "base": base, "base_moves": path(weeks)[1], "other": other,
+            "moves": moves, "ft_end": end, "base_end": base_end,
+            "week_gain": round(here - xp(picks0, g), 2),      # over your squad as it is today
+            "ft_gap": round(here - xp(base[g], g), 2),        # over the squad your free transfers reach by then
+            "xi_new": len(xi - set(picks0)), "xi_short": len(xi - set(base[g]))}
+
+
+def bench_boost_value(players, scores, picks0, bank0, g, gw0, ft, cache: dict | None = None, fixed: dict | None = None) -> float:
+    """What a Bench Boost in gameweek g adds, once your free transfers have been spent on the bench for it. Compares the best
+    free-transfer plan up to g that plays the chip in g with the best plan that does not: the gain includes any points the
+    starting eleven gives up to build the bench. Week gw0's own transfers are already made, so g = gw0 is your bench as it stands."""
+    if g <= gw0:
+        lu = valuation.lineup(players, scores, picks0, g)
+        return round(sum(p["xp"] for p in lu["bench"]), 2)
+    weeks = list(range(gw0, g + 1))
+    cache = {} if cache is None else cache
+
+    def path(bench):
+        key = (tuple(weeks), bench)
+        if key not in cache:
+            cache[key] = optimiser.free_transfers_path(players, scores, picks0, bank0, weeks, ft, FT_VALUE, time_limit=PATH_SECONDS,
+                                                       bench_gws={g} if bench else set(), fixed=fixed)
+        return cache[key]
+
+    plain, _, plain_end = path(False)
+    boosted, _, boosted_end = path(True)
+    xp = lambda ids, w, chip=None: valuation.squad_xp(players, scores, ids, w, chip)
+    got = sum(xp(boosted[w], w, "bboost" if w == g else None) for w in weeks) + FT_VALUE * boosted_end
+    return round(got - sum(xp(plain[w], w) for w in weeks) - FT_VALUE * plain_end, 2)
+
+
+def timeline(players, scores, avail, picks0, bank0, gw, half_end, horizon, value, ft: int = 1, info: dict | None = None,
+             fixed: dict | None = None):
+    """My gain from each available chip in every gameweek gw..half_end. Returns (timeline, solutions).
+    `info`, if given, receives the Free Hit detail per gameweek (see freehit_value)."""
+    paths: dict = {}
     tl: dict[str, dict[int, float]] = {c: {} for c in avail}
     sols: dict[tuple[str, int], list[int]] = {}
     for g in range(gw, half_end + 1):
         lu = valuation.lineup(players, scores, picks0, g)
         if "bboost" in avail:
-            tl["bboost"][g] = round(sum(p["xp"] for p in lu["bench"]), 2)
+            tl["bboost"][g] = bench_boost_value(players, scores, picks0, bank0, g, gw, ft, paths,
+                                                {w: m for w, m in (fixed or {}).items() if w <= g})
         if "3xc" in avail:
             tl["3xc"][g] = round(max((p["xp"] for p in lu["xi"]), default=0), 2)
         if "freehit" in avail:
-            sol = optimiser.solve(players, scores, [g], picks0, bank0)
-            if sol:
-                sols[("freehit", g)] = sol["squad"]
-                tl["freehit"][g] = round(value(sol["squad"], [g]) - value(picks0, [g]), 2)
+            v = freehit_value(players, scores, picks0, bank0, g, gw, half_end, ft, cache=paths)
+            if v:
+                sols[("freehit", g)] = v["squad"]
+                tl["freehit"][g] = round(v["net"], 2)
+                if info is not None:
+                    info[g] = {k: v[k] for k in ("week_gain", "ft_gap", "xi_new", "xi_short")}
         if "wildcard" in avail and g <= min(half_end, gw + 7):
             win = list(range(g, min(38, g + horizon - 1) + 1))
             sol = optimiser.solve(players, scores, win, picks0, bank0)
             if sol:
                 sols[("wildcard", g)] = sol["squad"]
-                tl["wildcard"][g] = round(value(sol["squad"], win) - value(picks0, win), 2)
+                tl["wildcard"][g] = round(wildcard_gain(players, scores, picks0, bank0, sol["squad"], win, ft, value), 2)
     return tl, sols
 
 
@@ -133,17 +218,18 @@ def field_gain(players, scores, boot, bank_hint, gws, avail) -> dict:
         out["bboost"][g] = round(sum(p["xp"] for p in lu["bench"]), 2)
         out["3xc"][g] = round(max((p["xp"] for p in lu["xi"]), default=0), 2)
         if "freehit" in avail:
-            sol = optimiser.solve(players, scores, [g], tmpl, bank, time_limit=5.0)
+            sol = optimiser.solve(players, scores, [g], tmpl, bank, time_limit=5.0)    # the field's points that week
             out["freehit"][g] = round(valuation.squad_xp(players, scores, sol["squad"], g) - lu["xp"], 2) if sol else 0.0
     return out
 
 
 def plan(players, scores, boot, avail, picks0, bank0, gw, value, horizon: int = 5, half_end: int | None = None,
-         fixtures: list[dict] | None = None) -> dict:
+         fixtures: list[dict] | None = None, ft: int = 1, fixed: dict | None = None) -> dict:
     half = chipmod.half_of(gw)
     half_end = half_end or (rules.SECOND_HALF_STARTS_GW - 1 if half == 1 else 38)
     gws = list(range(gw, half_end + 1))
-    tl, sols = timeline(players, scores, avail, picks0, bank0, gw, half_end, horizon, value)
+    detail: dict = {}
+    tl, sols = timeline(players, scores, avail, picks0, bank0, gw, half_end, horizon, value, ft, detail, fixed)
     shape = gw_shape(fixtures or [], gws)
     top = {g: max((sc.by_gw.get(g, 0.0) for sc in scores.values()), default=0.0) for g in gws}
     fu = field_use(boot, half, gws, half_end, shape, top)
@@ -166,7 +252,7 @@ def plan(players, scores, boot, avail, picks0, bank0, gw, value, horizon: int = 
         verdict = "Use now" if now >= later and now > 0.5 else (f"Wait for GW{best_g}" if best_g != gw else "Hold")
         rows.append({"chip": c, "label": chipmod.LABELS[c], "my_gain": mine, "field_play_rate": fu[c]["play_rate"] if c in FIELD_CHIPS else {},
                      "field_gain": fg.get(c, {}), "relative": rl, "best_gw": best_g, "best_value": rl[best_g],
-                     "now": now, "verdict": verdict, "field": {k: v for k, v in fu[c].items() if k != "play_rate"}})
+                     "now": now, "verdict": verdict, "detail": detail if c == "freehit" else {}, "field": {k: v for k, v in fu[c].items() if k != "play_rate"}})
     # one chip per gameweek: best assignment of the chips you hold to distinct weeks (maximises total relative value)
     sched = []
     held = [r["chip"] for r in rows]

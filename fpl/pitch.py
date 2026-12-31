@@ -7,8 +7,8 @@ projected gw > current: the current squad (plus transfers already made), best le
 """
 from __future__ import annotations
 
-from . import cards as ycards, chips as chipmod, planner, prices, recommend, rules
-from .squad import gw_context, load_squad
+from . import cards as ycards, chips as chipmod, planner, prices, recommend
+from .squad import gw_context, load_squad, standing
 
 POS = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
 FINISHED_TTL = 30 * 86400
@@ -146,13 +146,14 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
                               pts=st["pts"], minutes=st["minutes"], stats=st["stats"],
                               total=None if st["pts"] is None else st["pts"] * (mult if starter else 0),
                               starter=starter))
-        live_info = None
+        live_info, now_row = None, eh
         if not events[gw]["finished"]:        # current GW: use real-time points (same source as Home), not FPL's lagging picks totals
             try:
                 from . import live as livemod      # live imports this module, so import lazily
                 L = livemod.build(conn_data, client, team_id, gw)
             except Exception:
                 L = None
+            now_row = standing(client, team_id, eh, L and L["gross"])
             if L:
                 by = {r["id"]: r for r in L["xi"] + L["bench"]}
                 bb = (picks_resp.get("active_chip") or chips_by_gw.get(gw)) == "bboost"
@@ -173,17 +174,18 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
                     provisional=not events[gw].get("data_checked", False),
                     xi=xi, bench=bench, chip=picks_resp.get("active_chip") or chips_by_gw.get(gw),
                     live=live_info,
-                    summary={"points": live_info["points"] if live_info else eh["points"],
-                             "net_points": live_info["net"] if live_info else eh["points"] - eh["event_transfers_cost"],
+                    summary={"points": live_info["points"] if live_info else now_row["points"],
+                             "net_points": live_info["net"] if live_info else now_row["points"] - eh["event_transfers_cost"],
                              "hit": eh["event_transfers_cost"], "transfers": eh["event_transfers"],
-                             "bench_points": live_info["bench_points"] if live_info else eh["points_on_bench"], "rank": eh["rank"],
-                             "overall_rank": eh["overall_rank"], "total_points": eh["total_points"],
+                             "bench_points": live_info["bench_points"] if live_info else eh["points_on_bench"], "rank": now_row["rank"],
+                             "overall_rank": now_row["overall_rank"], "total_points": now_row["total_points"],
                              "prev_overall_rank": (hrows.get(gw - 1) or {}).get("overall_rank"),
                              "prev_rank": (hrows.get(gw - 1) or {}).get("rank"),
                              "bank": eh["bank"] / 10, "value": eh["value"] / 10})
         return base
 
     # projected: current squad (incl. transfers already made for next GW) + planned transfers and chips
+    transfers, chips = planner.coming(transfers, nxt), planner.coming(chips, nxt)
     scores = recommend.score_players(boot, fixtures, summaries, ready_gw, nxt, 38 - nxt + 1)
     states, ledger = planner.simulate(squad, players, transfers or [], nxt, chips)
     chip_at = {r["gw"]: r["chip"] for r in ledger if r["chip"]}
@@ -204,7 +206,8 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
     chip = chip_at.get(gw)
     pool = pool_for(state["picks"], gw)
     xi_raw, bench_raw = best_xi(pool)
-    cap_id = max(xi_raw, key=lambda p: p["xp"])["id"] if xi_raw else None
+    from .valuation import captain_of              # valuation imports this module, so import lazily
+    cap_id = captain_of(players, xi_raw)
     vice_id = next((p["id"] for p in sorted(xi_raw, key=lambda p: -p["xp"]) if p["id"] != cap_id), None)
 
     def pcard(p, starter, slot):
@@ -238,52 +241,3 @@ def build(conn_data, client, team_id: int, gw: int | None = None, transfers: lis
                                   "hit": r["hit"], "bank": r["bank"], "chip": r["chip"]}
                                  for r in ledger if r["gw"] <= max(end, last_plan)]})
     return base
-
-
-def candidates(conn_data, client, team_id: int, gw: int, transfers: list[dict], out_id: int,
-               q: str = "", limit: int = 40, chips: list[dict] | None = None) -> dict:
-    """Replacement options for `out_id` in `gw` given the plan so far, best projected points first."""
-    boot, fixtures, summaries, ready_gw = conn_data
-    cur, nxt = gw_context(boot["events"])
-    if not nxt <= gw <= 38:
-        raise ValueError(f"gw must be {nxt}-38")
-    players = {e["id"]: e for e in boot["elements"]}
-    teams = {t["id"]: t for t in boot["teams"]}
-    squad = load_squad(client, team_id, boot)
-    scores = recommend.score_players(boot, fixtures, summaries, ready_gw, nxt, 38 - nxt + 1)
-    prior = [t for t in transfers if int(t["gw"]) <= gw]
-    states, _ = planner.simulate(squad, players, prior, nxt, [c for c in (chips or []) if int(c["gw"]) <= gw])
-    st = states[gw]
-    free_chip = any(int(c["gw"]) == gw and c["chip"] in ("wildcard", "freehit") for c in (chips or []))
-    if out_id not in st["picks"]:
-        raise ValueError("Player is not in the squad at that point")
-    po = players[out_id]
-    budget = st["bank"] + st["picks"][out_id]
-    team_counts: dict[int, int] = {}
-    for e in st["picks"]:
-        if e != out_id:
-            team_counts[players[e]["team"]] = team_counts.get(players[e]["team"], 0) + 1
-    end = min(38, gw + 4)
-    fx = {g: team_fixtures(fixtures, teams, g) for g in range(gw, min(38, gw + 2) + 1)}
-    ql = q.strip().lower()
-    out = []
-    for e, p in players.items():
-        if e in st["picks"] or p["element_type"] != po["element_type"] or p["now_cost"] > budget:
-            continue
-        if team_counts.get(p["team"], 0) >= rules.MAX_PER_TEAM or p.get("status") == "u":
-            continue
-        if ql and ql not in p["web_name"].lower() and ql not in teams[p["team"]]["short_name"].lower():
-            continue
-        sc = scores[e]
-        xp5 = sum(sc.by_gw.get(g, 0) for g in range(gw, end + 1))
-        out.append({"id": e, "name": p["web_name"], "team": teams[p["team"]]["short_name"],
-                    "team_code": p.get("team_code", p["team"]), "price": p["now_cost"] / 10,
-                    "xp_gw": round(sc.by_gw.get(gw, 0), 2), "xp_5": round(xp5, 1), "form": float(p.get("form") or 0),
-                    "selected": p.get("selected_by_percent"), "chance": p.get("chance_of_playing_next_round"),
-                    "news": p.get("news") or "", "price_flag": _pflag(p), **ycards.of(p, ycards.played(fixtures)),
-                    "fixtures": [[f["opp"], f["home"], f["fdr"]] for g in fx for f in fx[g].get(p["team"], [])]})
-    out.sort(key=lambda r: -r["xp_5"])
-    cur_out = scores[out_id]
-    return {"out": {"id": out_id, "name": po["web_name"], "sell": st["picks"][out_id] / 10,
-                    "xp_5": round(sum(cur_out.by_gw.get(g, 0) for g in range(gw, end + 1)), 1)},
-            "budget": budget / 10, "window": [gw, end], "free_chip": free_chip, "candidates": out[:limit]}

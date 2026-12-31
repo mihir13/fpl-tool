@@ -41,17 +41,33 @@ It is a small web app (Python + FastAPI + SQLite, with plain JavaScript pages) t
 
 ## The pages
 
-The top bar is the same on every page and shows a countdown to the next deadline. A left-hand "rail" with your rank, bank, free transfers and chips appears on wide screens.
+Every page has the same menu, in the order FPL's own site uses: Home, Points, Pick Team, Transfers, Players, Chips & fixtures. On a computer it is the top bar; on a phone it is a bottom bar with all six pages, one tap each. Your deadline, free transfers, bank and rank appear once per screen: in a left-hand rail on wide screens, and in one thin line above the page otherwise.
+
+Pages with a gameweek show one selector. Use the arrows to move a week, or **All** to open every gameweek.
 
 | Page | URL | What it is for |
 |------|-----|----------------|
-| **Home** | `/` | An overview of your team and the next deadline. A checklist marked *To do / Watch / All good* (squad health, transfers, captain, chip, prices) with one button to apply a recommendation. During a live gameweek it shows your running score. |
-| **Team** | `/team` | Your points for the **current or a past gameweek**: the pitch with each player's points, captain and bench, plus the transfers you made that week. Picking a future gameweek takes you to Transfers. |
-| **Transfers** | `/transfers` | Everything about the future. Three tabs: **Transfers** (sell and buy as on FPL, chips, ranked suggestions, insights), **Pick team** (your projected XI for any upcoming GW) and **History** (every transfer you have made). |
-| **Fixtures** | `/strategy` | A fixture-difficulty grid for every club, with your clubs first. |
-| **Players** | `/players` | Every player in a sortable, filterable table. Tabs for **Prices** (likely rises and falls) and **Injuries** (flags and a change log). |
+| **Home** | `/` | Your gameweek in five steps: **review** last week, **check the news**, **transfers**, **captain and bench**, **confirm on FPL**. One line at the top says what to do next and when: transfers wait for the last team news unless a price change due before the deadline would put them out of reach (`fpl/timing.py`). During a live gameweek it shows your running score. |
+| **Pick Team** | `/pick` | Your lineup for an **upcoming gameweek**: starters, bench order, captain and vice-captain, and a Bench Boost / Triple Captain simulator (see below). |
+| **Transfers** | `/transfers` | Who is in your 15 for an upcoming gameweek: sell and buy as on FPL, Wildcard and Free Hit, ranked suggestions and insights. A **History** tab lists every transfer you have made. |
+| **Chips & fixtures** | `/strategy` | What to do with your chips this week, the best week for each one you hold and when you played the others. Below that, two tabs: a fixture-difficulty grid for every club (your clubs first) and club strength. |
+| **Points** | `/team` | Your points for the **current or a past gameweek**: the pitch with each player's points, captain and bench, plus the transfers you made that week. |
+| **Players** | `/players` | Every player in a sortable, filterable table. **My 15** says keep, watch or sell for each of your players and shows the coming weeks without a chip; **Compare** puts two players side by side with a plain answer (`fpl/outlook.py`). Tabs for **Prices** (likely rises and falls, today's price → the expected one) and **Injuries** (flags and a change log). |
 | **Player profile** | `/player/{id}` | A full page for one player (see below). |
 | **Settings** | gear icon | Override bank or free transfers, refresh data, reset your plan. |
+
+### The weekly decisions
+
+Each decision sits on the page where you act on it, and always shows the same things: what to do, how clear the call is, what it does to your overall rank, and (open it) why and what would change it.
+
+| Decision | Page | How it is judged |
+|----------|------|------------------|
+| Captain | Pick Team | Simulated gameweeks for your eleven: rank places when your captain scores 10+ or blanks, with the field captaining too. Compare the other candidates inside it. |
+| Transfer or hold | Transfers | The best option that uses no chip, with how often it beats making no move over the next five gameweeks. It allows for the chips still to come (the weeks saved in your plan, otherwise the chip plan's): the bench counts in a Bench Boost week, and a Free Hit week is left out because your own squad does not play it. In a week where your plan has Triple Captain or Bench Boost, transfers are still judged over the following weeks, since they stay. |
+| Free Hit | Transfers | What it adds this week over simply using your free transfers, against the week the chip plan keeps it for. |
+| Chips | Chips & fixtures | One chip per gameweek, your gain minus what the field gains that week. Home shows the same answer. |
+
+Points also shows the **season review** against the top 10k once the server has written one (see Gameweek review below).
 
 ### Making transfers
 
@@ -61,9 +77,31 @@ The Transfers page works the way FPL's does. Your squad is on the pitch and the 
 2. Tap **+** to buy. You can also tap **+** first and then choose who makes way.
 3. Free transfers, points cost and money in the bank update as you go. A complete, legal set of moves is saved to your plan; **Reset** clears the gameweek.
 
-**Suggestions** and **Insights** sit next to the player list, and **Pick team** shows your best XI and captain.
+**Suggestions** (with your team score) and **Insights** sit next to the player list, for the upcoming gameweek only, because they rest on the latest news and top-manager squads; later gameweeks keep the player list and the chip buttons.
 
 FPL only publishes a transfer after the gameweek deadline, so the app cannot see one you have just confirmed there. Make the same move in the app and press **I've made this on FPL**; **Undo** reverses it, and after the deadline FPL's own data takes over. This covers normal transfers, not a Wildcard or Free Hit.
+
+### Picking your team
+
+**Pick Team** starts from the recommended lineup for the squad you will have, including planned transfers. Tap a player to make them captain or vice-captain, or tap a second, highlighted player to swap the two; only legal formations are offered. Projected points update as you go, and the page shows what the app would do differently. **Use recommended** goes back.
+
+**Try a chip** shows your team with Bench Boost or Triple Captain played that week. It is a simulation: nothing is saved until you press **Keep in my plan**, and **Exit** goes back.
+
+Wildcard and Free Hit need new players, so they are on **Transfers**. **Show best Free Hit team** (or Wildcard) fills in the squad the app recommends for that gameweek and marks the new players; **Undo** puts back what you had.
+
+Your lineups and transfer plan are saved on your server, so your phone and computer show the same, and Home shows your lineup for the coming gameweek. If two devices change them at once, the first save wins and the other reloads. Opening a page with `?team_id=` keeps everything in that browser.
+
+Nothing here changes your team on FPL: FPL offers no public way to do that, and the app never asks for your FPL password. **Open FPL** takes you to your team there.
+
+### The deadline checklist
+
+Home opens with four lines: transfers, captain, bench order and chip. Tick each one once you have done it **on FPL**. A tick disappears if you later change that part of your team in the app.
+
+FPL hides your team until the deadline. If yours differs from the app's, choose **My FPL team is different** (Home) or **Enter my FPL team** (Pick Team), correct the names or paste a list, and save. Every page then uses the side you really set, including the prices you paid.
+
+### Phone alerts
+
+Off by default. **Settings (⚙) → Phone alerts → Turn on** gives you a private channel for the free [ntfy](https://ntfy.sh) app. You get a message when a player in your side becomes injured, doubtful or fit again (checked every 30 minutes), and 3 hours and 1 hour before a deadline if the checklist is unfinished.
 
 ### Player cards and profiles
 
@@ -162,11 +200,17 @@ Points are the means, rank is the goal. Two plans that score the same points can
 
 So the planner prices each plan in **places gained** as well as points, and offers four styles, from safe to bold, so you can pick the amount of risk you want. A Monte Carlo simulation (`montecarlo.py`) models how correlated players (such as teammates) behave to estimate the spread of outcomes.
 
+### Points hits
+
+A new signing is not compared with a squad that then stands still for five weeks, because you get a free transfer every week. Every transfer option, including making no transfer, is played forward: the free transfers of the later weeks are planned together as one optimisation (which swaps, in which week, or bank them). An option is worth the difference between the two paths, minus any hit. A Wildcard is compared the same way. This makes the app much slower to recommend paying 4 points for a move you could make free next week. The later moves are there to price this week's choice, not a plan you have to follow, and they assume today's prices.
+
+A hit also has to beat the best option that costs less (no transfer, your free transfers, or a smaller hit) by at least 2 points for each extra transfer paid for; anything closer is listed as too close and not advised. `scripts/hit_margin.py` tests this on past gameweeks. On GW5 to GW12 the model's favourite replacements delivered, on average, all of their projected gain, but with an 80% range of 67% to 137% from only eight overlapping weeks. That puts the margin needed anywhere from nothing to about 2 points, so the app keeps the cautious end. Re-run it as the season goes on.
+
 ### Chips
 
 Chip advice is not one-size-fits-all. If you plan a chip for a gameweek, the planner changes how it builds options:
 
-- **Free Hit**: builds the best one-week squad for that gameweek, then your team reverts.
+- **Free Hit**: builds the squad with the highest-scoring starting eleven for that gameweek (the bench barely counts, so the money goes on the eleven), then your team reverts. A Free Hit week is valued by what it adds over simply using your free transfers: a team you could nearly build anyway is worth little however much it scores, while one many players away from yours is worth more. `python scripts/free_hit.py TEAM_ID` compares every remaining gameweek: best eleven, lift over your own squad, likeliest winners and players to target.
 - **Wildcard**: treats the squad as fully flexible with no hits.
 - **Bench Boost**: favours playing strong bench players, since all 15 score.
 - **Triple Captain**: favours the highest-ceiling captain.
@@ -179,11 +223,13 @@ It also compares the gain against the value of **waiting** for a better gameweek
 
 ## Top-10k analysis
 
-To see what the best managers do, `scripts/sample_rivals.py` samples about 120 managers from the top of the rankings (public data only, anonymised, no names stored) and records their squads, captains and chips each week.
+To see what the best managers do, the app reads [LiveFPL](https://www.livefpl.net)'s top-1k and top-10k ownership, plus top-10k captaincy and chip use (`fpl/livefpl.py`). It has no published API, so the app reads three ordinary pages, once a day, from the same scheduled job that refreshes prices; if they stop looking as expected it falls back to our own sample. Squads only become public at each deadline.
+
+As that backup, `scripts/sample_rivals.py` samples about 120 managers from the top of the rankings (public data only, anonymised, no names stored) and records their squads, captains and chips each week.
 
 What the app uses it for, and what it deliberately does not:
 
-- **Used:** *weekly net buying* (which players elite managers are moving into) as a small nudge. In a backtest it pointed the right way in 7 of 7 weeks.
+- **Switched off (GW18):** *weekly net buying* (which players elite managers are moving into) used to nudge projections. The test behind it used managers picked for already being in the top 10k, which made their moves look clever; on live readings from GW15 to GW17 it predicted nothing.
 - **Not used for decisions:** what the top 10k *currently hold*. Once lagged properly, it added nothing beyond overall ownership. Tags like "with the top 10k" are descriptive and mostly reflect that good players are popular.
 - Chip usage by the top 10k is shown for context.
 
@@ -246,25 +292,37 @@ fpl/
   profile.py      full single-player profile
   cards.py        yellow-card ban logic
   home.py, pitch.py, live.py, players.py, transfers.py   page data
+  decide.py       the weekly decisions: captain, transfer, Free Hit, chip timing
+  study.py        the weekly review against the top 10k
   prices.py, news.py     price changes and injury news
   rules.py        season rules (free transfers, chip windows)
-  templates/      home, team (also Transfers), players, player, strategy
-  static/         app.js, app.css, service worker
+  templates/      home, team, pick, transfers, players, player, strategy
+  static/         app.js/css; gw.js/css (gameweek pages); pick.js; transfers.js, suggest.js, history.js; service worker
 scripts/          demo, backtest, rival sampler, fixture capture
 tests/            offline test suite
 deploy/           home-server deploy script
 docs/MODEL.md     the model specification
 ```
 
-Note that `/team` and `/transfers` share one template (`team.html`) and switch behaviour by mode.
+`/team`, `/pick` and `/transfers` are separate pages. They share only `gw.js` (saved plan, gameweek strip, API helpers) and `gw.css`.
 
 ---
+
+## Gameweek review
+
+`fpl/study.py` runs each morning from the same schedule. It saves what the app projects for the coming gameweek and, once a gameweek is final, reads a random sample of up to 160 managers currently in the top 10k (about half an hour at the polite request rate). It breaks the gap between you and their average into starting eleven, captain, chips, hits and individual players, checks whether the projections had already rated the players you missed, and lists who they hold that you do not. No names or manager ids are kept.
+
+```bash
+python -m fpl.study --show    # print the latest review
+```
+
+Read it with care: managers are near the top partly because things went their way.
 
 ## Tests and the backtest
 
 ```bash
 pytest                       # offline, uses synthetic data, around 10 seconds
-python scripts/backtest.py   # replays past gameweeks using only earlier data
+python scripts/backtest.py   # replays past gameweeks using only what was known at each deadline
 python scripts/chip_wait.py  # tests how much a "better chip week later" really delivers (needs the top-10k sample)
 ```
 
@@ -277,7 +335,9 @@ The backtest scores the model on GW5 to GW12 (3,045 player-gameweeks) against si
 - Your team ID lives in the environment or a local `.env` file, which is ignored by git.
 - `data/` (the database, cached API responses, and the top-10k sample) is ignored by git.
 - The rival sampler stores no manager names.
-- Nothing is sent anywhere except requests to FPL's public API.
+- Apart from phone alerts (below), nothing about you is sent anywhere except requests to FPL's public API.
+
+Phone alerts, if you turn them on, go through ntfy.sh. They hold player names and the deadline only. Anyone who knows your channel name could read them, so keep it to yourself.
 
 ---
 
@@ -291,6 +351,7 @@ The backtest scores the model on GW5 to GW12 (3,045 player-gameweeks) against si
 - Live scores use provisional bonus points until FPL confirms them, so they can differ by a point or two.
 - No login, no multi-user support. It is built for one manager.
 
+- **FPL's team rating is blended into team strength (50%).** Team attack and defence come from this season's results; they are pulled halfway towards FPL's published 1-5 rating (the one behind its fixture difficulty), which adds a long-run view that results alone lack, such as a promoted side's real quality. Backtest GW5 to GW14: forecast error fell by about 0.5% (1 week ahead) to 0.8% (5 weeks), better in most weeks, with the top 25 picks scoring a little more. The test used today's ratings for past weeks, so the real gain is probably a bit smaller. Set `fpl_rating_weight` to 0 in `Params` to switch it off.
 - **Betting odds were tested and are switched off.** Blending bookmaker prices into team expected goals (`fpl/odds.py`) improved clean-sheet forecasts a little, but player-points error barely moved (RMSE 2.709 to 2.706 over GW5 to GW12), and it helped in GW5 to GW8 while hurting from GW9. To re-test, download the season CSV from football-data.co.uk and run `python scripts/odds_test.py <folder>`.
 
 Ideas not built yet: richer expected-goals sources, deadline notifications, and a chart of places gained versus risk for each strategy style.

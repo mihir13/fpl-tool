@@ -30,6 +30,19 @@ def lineup(players: dict, scores: dict, picks, gw: int, chip: str | None = None)
     return {"xi": xi, "bench": bench, "captain": cap, "weights": w, "xp": sum(w[i] * xp[i] for i in w)}
 
 
+CAPTAIN_CLOSE = 0.3        # projected points: closer than this is noise
+
+
+def captain_of(players: dict, xi: list[dict]) -> int | None:
+    """Who every page names as captain: the highest projection, or, when others are within CAPTAIN_CLOSE of it, the one most
+    managers own. The points are level, and the popular captain costs you least against the field if they blank."""
+    if not xi:
+        return None
+    best = max(p["xp"] for p in xi)
+    near = [p for p in xi if p["xp"] > best - CAPTAIN_CLOSE]
+    return max(near, key=lambda p: (float(players[p["id"]].get("selected_by_percent") or 0), p["xp"]))["id"]
+
+
 def squad_xp(players: dict, scores: dict, picks, gw: int, chip: str | None = None) -> float:
     return lineup(players, scores, picks, gw, chip)["xp"]
 

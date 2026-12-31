@@ -26,6 +26,7 @@ TTL = {  # seconds
 }
 
 
+PAUSE = 60            # seconds an impatient client leaves a part of FPL alone after it fails
 FOREVER = 10 * 365 * 86400
 _IMMUTABLE = re.compile(r"^(?:event/(\d+)/live/|entry/\d+/event/(\d+)/picks/)$")   # fixed once their GW is final
 
@@ -36,7 +37,9 @@ class FPLError(RuntimeError):
 
 class FPLClient:
     def __init__(self, base_url=None, cache_dir=None, min_interval=None,
-                 session=None, sleep=time.sleep, clock=time.time, retries=3):
+                 session=None, sleep=time.sleep, clock=time.time, retries=3, impatient=False):
+        """impatient: somebody is waiting for the page. FPL closes its team pages for a while after every deadline, so a saved copy
+        gets one quick try, and after a failure that part of FPL is left alone for a minute. Data jobs keep all their retries."""
         self.base_url = (base_url or config.BASE_URL).rstrip("/") + "/"
         self.cache_dir = Path(cache_dir or config.CACHE_DIR)
         self.min_interval = config.MIN_INTERVAL if min_interval is None else min_interval
@@ -46,6 +49,8 @@ class FPLClient:
         self._last_request = 0.0
         self._lock = threading.Lock()      # one outbound request at a time: spacing + no duplicate fetches
         self.live_requests = 0
+        self.impatient = impatient
+        self._down: dict[str, float] = {}   # part of the API ("entry", "event", ...) -> when it last failed
 
     # -- cache ---------------------------------------------------------
     def _cache_path(self, path: str) -> Path:
@@ -90,6 +95,9 @@ class FPLClient:
         return TTL.get(path.split("/")[0], 600)
 
     # -- http ----------------------------------------------------------
+    def _paused(self, path: str) -> bool:
+        return self.impatient and self._clock() - self._down.get(path.split("/")[0], -PAUSE) < PAUSE
+
     def get(self, path: str, ttl: float | None = None, force: bool = False):
         path = path.lstrip("/")
         if ttl is None:
@@ -97,12 +105,18 @@ class FPLClient:
         cached = self._read_cache(path)
         if cached and not force and self._clock() - cached[0] < ttl:
             return cached[1]
+        if cached and not force and self._paused(path):
+            return cached[1]                          # not even queueing behind somebody else's request
         with self._lock:
             cached2 = self._read_cache(path)          # another thread may have just fetched it
             if cached2 and not force and self._clock() - cached2[0] < ttl:
                 return cached2[1]
+            if not force and self._paused(path):      # it failed while we queued
+                if cached2:
+                    return cached2[1]
+                raise FPLError(f"{path}: FPL is not answering (it closes for a while after each deadline); try again in a minute")
             try:
-                data = self._fetch(path)
+                data = self._fetch(path, quick=self.impatient and bool(cached) and not force)
             except FPLError:
                 if cached:
                     log.warning("FPL API unavailable for %s, serving stale cache", path)
@@ -111,16 +125,16 @@ class FPLClient:
             self._write_cache(path, data)
             return data
 
-    def _fetch(self, path: str):
+    def _fetch(self, path: str, quick: bool = False):
         last_err = None
-        for attempt in range(self.retries):
+        for attempt in range(1 if quick else self.retries):
             wait = self.min_interval - (self._clock() - self._last_request)
             if wait > 0:
                 self._sleep(wait)
             self._last_request = self._clock()
             self.live_requests += 1
             try:
-                r = self.session.get(self.base_url + path, timeout=30)
+                r = self.session.get(self.base_url + path, timeout=8 if quick else 30)
             except requests.RequestException as e:
                 last_err = e
             else:
@@ -133,8 +147,10 @@ class FPLClient:
                     raise FPLError(f"{path}: HTTP {r.status_code}")
                 else:
                     last_err = FPLError(f"{path}: HTTP {r.status_code}")
-            self._sleep(2 ** attempt * 2)
-        raise FPLError(f"{path}: failed after {self.retries} attempts: {last_err}")
+            if not quick:
+                self._sleep(2 ** attempt * 2)
+        self._down[path.split("/")[0]] = self._clock()
+        raise FPLError(f"{path}: failed after {attempt + 1} attempts: {last_err}")
 
     # -- endpoints -----------------------------------------------------
     def bootstrap(self, **kw): return self.get("bootstrap-static/", **kw)

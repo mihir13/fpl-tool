@@ -1,213 +1,37 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>{{ 'Transfers' if page == 'plan' else 'Team' }} · FPL Dugout</title>
+<title>Points · FPL Dugout</title>
 <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">
 <link rel="icon" href="/static/icon.svg">
-<style>
-.stripw{position:relative;display:flex;align-items:center;gap:6px;margin-bottom:2px}
-.strip{display:flex;gap:6px;overflow-x:auto;padding:6px 14px;scroll-snap-type:x proximity;scrollbar-width:none;flex:1;min-width:0;
- -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%)}
-.strip::-webkit-scrollbar{display:none}
-.sa{flex:0 0 auto;width:30px;height:46px;border-radius:10px;background:var(--card);border:1px solid var(--line);color:var(--fg);font:inherit;font-size:18px;cursor:pointer}
-.sa:hover{border-color:var(--acc)}
-.gwb{flex:0 0 auto;scroll-snap-align:center;width:62px;text-align:center;background:var(--card);border:1px solid var(--line);border-bottom:3px solid var(--line);border-radius:10px;padding:5px 4px 4px;cursor:pointer;color:var(--fg);font:inherit;transition:transform .12s}
-.gwb:hover{transform:translateY(-2px)}
-.gwb small{display:block;color:var(--mut);font-size:10.5px;font-weight:600;letter-spacing:.4px}.gwb b{display:block;font-size:17px;line-height:1.25}
-.gwb.up{border-bottom-color:#1f9d57}.gwb.dn{border-bottom-color:#c4264a}
-.gwb.cur{border-color:var(--acc);border-bottom-color:var(--acc)}.gwb.cur small{color:var(--acc)}
-.gwb.fut b{color:var(--mut);font-size:12px;line-height:1.7}.gwb.fut{border-style:dashed;border-bottom-style:solid}
-.gwb.sel{background:var(--acc);border-color:var(--acc);color:#000;transform:translateY(-2px)}.gwb.sel small,.gwb.sel b,.gwb.sel .mk,.gwb.sel .dl{color:#000}
-.gwb.firstfut{margin-left:12px;position:relative}.gwb.firstfut::before{content:"";position:absolute;left:-9px;top:6px;bottom:6px;border-left:1px solid var(--line)}
-.gwb .mk{display:block;font-size:10px;min-height:12px;color:var(--mut)}.gwb .mk.ch{color:var(--acc);font-weight:700}.gwb .mk.hit{color:var(--bad)}.gwb .dl{display:block;color:var(--mut);font-size:10px}
-.legend{display:flex;gap:14px;font-size:11px;color:var(--mut);margin:0 0 4px 44px;flex-wrap:wrap}.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
-.bar{display:flex;align-items:center;gap:10px;margin:6px 0 10px}
-.bar button{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
-.bar h2{margin:0;font-size:18px;flex:1;text-align:center}
-.tag.proj{background:#2a3b8f;color:#fff}.tag.live{background:#c4264a;color:#fff}.tag.chip{background:var(--acc);color:#000}
-.tgrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start}
-@media(min-width:1260px){body.has-rail .tgrid{grid-template-columns:minmax(0,640px) minmax(0,1fr)}}
-@media(max-width:900px){.tgrid{grid-template-columns:minmax(0,1fr)}}
-/* player list */
-.plist{padding:6px 8px}.plist h3{margin:6px 8px 4px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px}
-.pr{display:grid;grid-template-columns:minmax(0,1fr) 46px auto;gap:8px;align-items:center;width:100%;background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;text-align:left;padding:5px 8px;cursor:pointer}
-.pr:first-of-type{border-top:0}.pr:hover{background:var(--card2)}.pr.bn{opacity:.6}
-.pr .pts{text-align:center;font-weight:800;background:var(--navy);color:#fff;border-radius:6px;padding:2px 0}.pr .pts.hi{background:var(--acc);color:#000}
-.pr .fx{display:flex;gap:3px;justify-content:flex-end;min-width:70px}.pr .fx span{border-radius:4px;padding:1px 5px;font-size:11px;font-weight:650;white-space:nowrap}
-.pr .who{gap:8px}.pr .who .av.s{width:30px;height:30px}
-.net{font-size:20px;font-weight:700}.pos{color:var(--acc)}.neg{color:var(--bad)}
-.pf.rise{color:#0a8f4f}.pf.fall{color:#c4264a}
-.kvs{display:grid;grid-template-columns:1fr auto;gap:5px 10px}.kvs b{text-align:right}
-.fxl span{display:inline-block;border-radius:5px;padding:1px 7px;margin:2px 4px 2px 0;font-weight:650;font-size:12px}
-.btn.sm{padding:1px 8px}
-table.pt{width:100%;border-collapse:collapse}table.pt td,table.pt th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}table.pt th{color:var(--mut);font-weight:500;font-size:12px}.num{text-align:right}
-.cand{display:grid;grid-template-columns:1fr auto auto;gap:2px 10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;color:inherit;font:inherit;text-align:left}
-.cand:hover{background:var(--bg)}.cand .sub{grid-column:1/-1;font-size:12px}
-.mv{font-size:13px;margin:4px 0}
-.score{display:flex;gap:14px;align-items:center;padding:12px 16px;margin-bottom:10px;flex-wrap:wrap}
-.ring{--p:0;width:64px;height:64px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;background:conic-gradient(var(--c,var(--acc)) calc(var(--p)*1%),var(--line) 0)}
-.ring i{font-style:normal;width:48px;height:48px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:20px;font-weight:800}
-.ring.skel{background:var(--line);animation:pulse 1.2s ease-in-out infinite}.ring.skel i{color:var(--mut)}@keyframes pulse{50%{opacity:.5}}
-.gaps{font-size:12px;display:grid;gap:2px}.gaps b:first-child{color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
-.txl{grid-template-columns:repeat(4,minmax(0,1fr))!important}.txl .li b{font-size:20px}
-.txchips{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:13px}
-.txpitch{padding:8px 4px}.txc .av.m{width:34px;height:34px}.txpitch::before{inset:8px!important}.txrow{position:relative;z-index:1}.txrow{display:flex;justify-content:center;gap:6px;margin:5px 0}
-.txc{position:relative;flex:0 1 108px;min-width:0;display:flex;flex-direction:column}
-.txc .b{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;width:100%;min-height:94px;justify-content:center;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:6px 2px;font:inherit;cursor:pointer}
-.txc .b b{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.txc small{font-size:11px;color:var(--mut)}
-.txc .fx,.txr .fx{display:flex;gap:2px;flex-wrap:wrap}.txc .fx{justify-content:center}.txc .fx i,.txr .fx i{font-style:normal;font-size:10px;font-weight:650;border-radius:4px;padding:0 4px;white-space:nowrap}
-.txc .x{position:absolute;top:-5px;right:-3px;width:24px;height:24px;border-radius:50%;border:0;background:#c4264a;color:#fff;font:inherit;font-size:12px;line-height:1;cursor:pointer}
-.txc .x.back{background:var(--card2);color:var(--fg);border:1px solid var(--line)}
-.txc.empty .b{background:rgba(0,0,0,.35);border:2px dashed #fff8;color:#fff}.txc.empty.on .b{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}.txc.empty small{color:#ddd}.txc.empty em{font-style:normal;font-size:28px;line-height:1}
-.txc.in .b{border:2px solid var(--acc)}.txc .new{font-size:10px;font-weight:800;background:var(--acc);color:#000;border-radius:4px;padding:0 6px}
-.txc .was{margin-top:3px;background:var(--card);color:var(--mut);border:1px solid var(--line);border-radius:6px;font:inherit;font-size:11px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.txmsg{flex:1;min-width:180px;display:flex;flex-direction:column;font-size:13px}
-.txm{display:flex;flex-direction:column;gap:8px;max-height:760px;overflow-y:auto}.txm>*{flex:0 0 auto}
-.txm input[type=search],.txm select{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 10px}.txm label{font-size:13px}
-.txr{display:grid;grid-template-columns:minmax(0,1fr) 38px 38px 34px;gap:8px;align-items:center;border-top:1px solid var(--line);padding:6px 0}.txr.dim{opacity:.5}
-.txr .who{display:flex;gap:8px;align-items:center;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0;min-width:0;font-size:13px}.txr .who>span{min-width:0}.txr .who .fx{margin-top:2px}.txr .news{display:block;font-size:11px;color:var(--warn)}
-.txr .pr1{font-size:13px;text-align:right}.txr .m{text-align:center;font-weight:800;font-size:13px}
-.txr .add{width:34px;height:34px;border-radius:50%;border:0;background:var(--acc);color:#000;font-size:20px;font-weight:700;cursor:pointer}.txr .add:disabled{background:var(--line);color:var(--mut);cursor:default}
-@media(max-width:520px){.txl{grid-template-columns:repeat(2,minmax(0,1fr))!important}.txrow{gap:3px}.txc .b b{font-size:11px}.txc .fx i:nth-child(2){display:none}}
-.tx{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
-@media(max-width:900px){.tx{grid-template-columns:minmax(0,1fr)}}
-@media(min-width:901px) and (min-height:820px){.tx>div:first-child{position:sticky;top:10px}}
-.ledger{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:10px}
-.ledger .li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 6px;text-align:center}
-.ledger .li small{display:block;color:var(--mut);font-size:10.5px;text-transform:uppercase;letter-spacing:.4px}
-.ledger .li b{font-size:18px;white-space:nowrap}
-.ledger .li.g{border-color:#1f7a4a;background:rgba(0,255,135,.08)}.ledger .li.g b{color:var(--acc)}
-.ledger .li.r{border-color:#a3263f;background:rgba(255,92,122,.1)}.ledger .li.r b{color:#ff7d92}
-@media(max-width:520px){.ledger{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.ptabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:10px}
-.ptabs button{font:inherit;background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:8px 12px;cursor:pointer}
-.ptabs button.on{color:var(--fg);border-bottom-color:var(--acc);font-weight:650}
-.opt{cursor:pointer;border:1px solid var(--line)}.opt:hover{border-color:#3a4258}.opt.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
-.optmv{display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr) auto;gap:6px;align-items:center;font-size:13px;padding:3px 0}
-.optmv .arr{color:var(--mut);text-align:center}.optmv .who{gap:6px}.optmv .who .av.s{width:26px;height:26px}
-.actbar{position:sticky;bottom:0;display:flex;gap:8px;align-items:center;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:10px;z-index:5;flex-wrap:wrap}
-.outs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:12px;align-items:center}.outs .o{background:rgba(255,92,122,.12);border:1px solid #a3263f;border-radius:99px;padding:2px 9px;color:#ff9aab}
-.ob{display:grid;grid-template-columns:104px minmax(0,1fr) 92px;gap:8px;align-items:center;font-size:13px;padding:3px 0}
-.ob .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ob .tr{position:relative;height:8px;background:var(--line);border-radius:4px}
-.ob .tr i{position:absolute;left:0;top:0;bottom:0;background:var(--acc);border-radius:4px}.ob .tr i.g{background:#ffc400}.ob .tr u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--fg);opacity:.85}
-.ob .v{text-align:right;color:var(--mut);font-size:12px}
-.obh{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px;margin:10px 0 2px}
-.take{background:var(--card2);border-left:3px solid var(--acc);border-radius:6px;padding:7px 10px;margin:0 0 8px;font-size:13px}
-.pvbusy{opacity:.55;transition:opacity .15s}
-.tag.t10{background:var(--card2);color:var(--mut);border:1px solid var(--line)}.tag.t10.w{color:var(--acc);border-color:#1f7a4a}.tag.t10.a{color:#ff9aab;border-color:#a3263f}
-.t10l{font-size:11.5px;color:var(--mut);margin:0 0 4px 32px}
-.ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}.ctl .sp{flex:1}
-
-.tiles.t4{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:800px){.tiles.t4{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.tile{position:relative;overflow:hidden}.tile .ic{position:absolute;right:12px;top:10px;font-size:24px}.tile small{display:block;color:var(--mut);font-size:12px}
-.tile.blue{border-color:#2d5fa8;background:linear-gradient(135deg,rgba(77,153,255,.22),rgba(77,153,255,.03))}.tile.blue .v{color:#6db3ff}
-.tile.green{border-color:#1f7a4a;background:linear-gradient(135deg,rgba(0,255,135,.17),rgba(0,255,135,.02))}.tile.green .v{color:var(--acc)}
-.tile.red{border-color:#a3263f;background:linear-gradient(135deg,rgba(255,92,122,.22),rgba(255,92,122,.03))}.tile.red .v{color:#ff7d92}
-.tile.amber{border-color:#8a6a00;background:linear-gradient(135deg,rgba(255,196,0,.20),rgba(255,196,0,.03))}.tile.amber .v{color:#ffc400}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:12px 0}@media(max-width:800px){.two{grid-template-columns:1fr}}
-.spot h3{margin:0 0 6px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px}.spot .big{font-size:26px;font-weight:800}
-.hchart{display:flex;align-items:stretch;gap:4px;height:110px;position:relative}
-.hchart .col{flex:1;display:flex;flex-direction:column;align-items:center;min-width:14px}
-.hchart .up,.hchart .dn{flex:1;width:100%;display:flex}.hchart .up{align-items:flex-end}.hchart .dn{align-items:flex-start}
-.hchart .b{width:100%;border-radius:3px}.hchart .b.p{background:var(--acc)}.hchart .b.n{background:var(--bad)}
-.hchart .x{position:absolute;left:0;right:0;top:50%;border-top:1px solid var(--line)}
-.axis{display:flex;gap:4px}.axis span{flex:1;text-align:center;font-size:10px;color:var(--mut);min-width:14px}
-.hgw{margin-bottom:12px}.gwh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.gwh h2{margin:0;font-size:16px}
-.hnet{font-size:18px;font-weight:800}
-.hmv{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr) 64px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
-.hmv .arr{color:var(--mut);text-align:center}.hmv .g{text-align:right;font-weight:800;border-radius:8px;padding:3px 6px}
-.hmv .g.pos{background:rgba(0,255,135,.15)}.hmv .g.neg{background:rgba(255,92,122,.15)}
-.start{display:flex;flex-wrap:wrap;gap:12px}
-@media(max-width:640px){.hmv{grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr)}.hmv .g{grid-column:1/-1;text-align:left}}
-</style></head><body>
-{% set active = 'transfers' if page == 'plan' else 'team' %}{% include '_topbar.html' %}
-<script src="/static/app.js?v={{ v }}"></script><script src="/static/transfers.js?v={{ v }}"></script>
+<link rel="stylesheet" href="/static/gw.css?v={{ v }}">
+</head><body>
+{% set active = 'team' %}{% include '_topbar.html' %}
+<script src="/static/app.js?v={{ v }}"></script>
 <div class="page">
-<div class="ph"><h1>{{ "Transfers" if page == "plan" else "Team" }}</h1><span class="sub" id="mgr"></span></div>
-<div class="stripw" id="stripw"><button class="sa" id="sl" aria-label="Earlier gameweeks">‹</button><div class="strip" id="strip"></div><button class="sa" id="sr" aria-label="Later gameweeks">›</button></div>
-<div class="legend" id="legend"><span><i style="background:#1f9d57"></i>Above average</span><span><i style="background:#c4264a"></i>Below average</span><span><i style="background:var(--acc)"></i>Current GW</span></div>
-<div class="bar" id="gwbar"><button id="prev" aria-label="Previous gameweek">‹</button><h2 id="title"></h2><button id="now" title="Jump to the current gameweek">Now</button><button id="next" aria-label="Next gameweek">›</button></div>
+<div class="ph"><h1>Points</h1><span class="sub" id="mgr"></span></div>
+{% include '_gwstrip.html' %}
 <div id="err"></div>
-<div class="tabs" id="tabs" style="display:none"><button class="tab on" data-tab="suggest">Transfers</button><button class="tab" data-tab="pitch">Pick team</button><button class="tab" data-tab="history">History</button></div>
-<div id="made"></div>
-<div id="score"></div>
-<div id="pane-pitch"><div class="tgrid">
-  <div><div id="stats"></div><div id="pitchwrap"></div><div id="gwx" style="margin-top:12px"></div></div>
+<div class="tgrid">
+  <div><div id="stats"></div><div id="pitchwrap"></div><div id="gwx" style="margin-top:12px"></div><div id="review" style="margin-top:12px"></div></div>
   <div class="stack"><div class="card plist" id="plist"></div></div>
-</div></div>
-<div id="pane-hist" hidden><div id="hltiles"></div><div id="hlhigh"></div><div id="hllist" class="stack"></div></div>
-<div id="pane-suggest" hidden><div id="sugtab"></div></div>
 </div>
-<dialog id="dlg" class="modal"></dialog><dialog id="pdlg" class="modal wide"></dialog>
+</div>
+<dialog id="dlg" class="modal"></dialog>
+<script>let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";</script>
+<script src="/static/gw.js?v={{ v }}"></script>
 <script>
-let TEAM="{{ team_id }}";if(TEAM.includes("{"+"{"))TEAM="";   // raw file preview: no server-side render
-let PAGE="{{ page }}";if(PAGE!=="plan")PAGE="team";   // team = points for played/live gameweeks; plan = lineup + transfers for upcoming ones
-let P=JSON.parse(localStorage.getItem("fpl-plan2")||'{"transfers":[],"chips":[]}');
-const savePlan=()=>localStorage.setItem("fpl-plan2",JSON.stringify(P));const hasPlan=()=>P.transfers.length||P.chips.length;
-// a player can only be sold once per gameweek: repair plans saved with a repeated sale (the latest choice wins)
-P.transfers=P.transfers.filter((t,i,a)=>!a.slice(i+1).some(u=>u.gw===t.gw&&u.out===t.out));savePlan();
-const CHIPINFO={wildcard:"Unlimited free transfers for one gameweek, and the changes stay.",freehit:"Unlimited transfers for one gameweek only; your squad returns next week.",bboost:"Points from your four bench players count this gameweek.","3xc":"Your captain scores triple instead of double this gameweek."};
-const CHIPS={wildcard:"Wildcard",freehit:"Free Hit",bboost:"Bench Boost","3xc":"Triple Captain"};
-const FDR=FPL.FD;
-const $=id=>document.getElementById(id),esc=FPL.esc;
-const fmtDate=(iso,o)=>iso?new Date(iso).toLocaleString("en-GB",{timeZone:"Europe/London",...o}):"";
-let LEDGER={},SUG={},TK=null,RK=null,TR={};
-let TIER=[1000,10000].includes(Number(localStorage.getItem('fpl-tier')))?Number(localStorage.getItem('fpl-tier')):10000;
-const MODES={safe:["Safe","Stay close to the template (what most managers own)"],balanced:["Balanced","Points first; risk only breaks ties"],differential:["Differential","Back low-owned players with upside"],punt:["Punt","Chase variance: big swings, accepts fewer expected points"]};
-let RISK=localStorage.getItem("fpl-risk");if(!MODES[RISK])RISK="balanced";
-const kfmt=n=>{const a=Math.abs(n);return (n<0?"−":"+")+(a>=1e6?(a/1e6).toFixed(2)+"M":a>=1e3?Math.round(a/1e3)+"k":a)};
-let gw=Number((location.hash.match(/gw=(\d+)/)||[])[1])||null, data=null;
-const HOMETAB=PAGE==="plan"?"suggest":"pitch";
-let TAB=(location.hash.match(/tab=(\w+)/)||[])[1]||HOMETAB;
-const setHash=()=>history.replaceState(null,"",TAB==="history"?"#tab=history":`#gw=${gw}${TAB!==HOMETAB?"&tab="+TAB:""}`);
-const sgn=v=>(v>=0?"+":"")+v;
-function showTab(t){
-  if(t==="final")t="suggest";
-  if(t!=="suggest"&&t!=="history")t="pitch";
-  const proj=data&&data.mode==="projected";
-  if(PAGE==="team"||(t!=="history"&&!proj))t="pitch";
-  TAB=t;$("tabs").style.display=PAGE==="team"?"none":"";
-  const hist=t==="history";
-  ["stripw","legend","gwbar","score","made"].forEach(i=>$(i).style.display=hist||(i==="legend"&&PAGE==="plan")||(i==="score"&&t==="suggest")?"none":"");
-  $("pane-hist").hidden=!hist;
-  $("pane-pitch").hidden=t!=="pitch";$("pane-suggest").hidden=t!=="suggest";
-  if(hist){setHash();loadHistory();return}
-  document.querySelectorAll("#tabs .tab").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));setHash();
-  if(proj){render()}renderScore();
-  if(t==="suggest")TX.render()}
-let BASE=null,SC=null,LIVEPTS=null,TH=null;
-/* ---------- transfer history (its own tab on the Transfers page) ---------- */
-const hs=n=>(n>0?"+":"")+n;
-const hwhen=t=>new Date(t).toLocaleString([],{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
-const hside=(p,label)=>`<a class="who" href="/players?q=${encodeURIComponent(p.name)}" style="text-decoration:none;color:inherit">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b><span class="mut" style="display:block">${FPL.badgeOf(p.id)} ${esc(p.team)} ${p.pos} · ${label} £${p.price.toFixed(1)}m</span></span></a>`;
-function hspot(title,m,g){
-  if(!m)return "";
-  return `<div class="card spot"><h3>${title}</h3><div class="hmv" style="border:0;padding:0">${hside(m.out,"sold")}<span class="arr">→</span>${hside(m.in,"bought")}<span></span></div><div class="big ${m.gain>=0?"pos":"neg"}" style="margin-top:6px">${hs(m.gain)} pts <span class="mut" style="font-size:13px;font-weight:500">GW${g}</span></div></div>`}
-function histRender(d){
-  const t=d.totals,gs=d.groups.slice().sort((a,b)=>a.gw-b.gw);
-  const all=gs.flatMap(g=>g.moves.map(m=>({...m,gw:g.gw})));
-  const best=all.slice().sort((a,b)=>b.gain-a.gain)[0],worst=all.slice().sort((a,b)=>a.gain-b.gain)[0];
-  const good=all.filter(m=>m.gain>0).length,net=t.gain-t.hits,chips=gs.filter(g=>g.chip).length;
-  const spend=all.reduce((a,m)=>a+(m.in.price-m.out.price),0);
-  const price=all.reduce((a,m)=>a+((m.in.now-m.in.price)-(m.out.now-m.out.price)),0);
-  const avgGW=gs.length?(t.transfers/gs.length).toFixed(1):"0";
-  $("hltiles").innerHTML=`<div class="tiles t4">
-   <div class="tile blue"><span class="ic">🔄</span><div class="k">Transfers made</div><div class="v">${t.transfers}</div><small>${gs.length} gameweek${gs.length===1?"":"s"} · ${avgGW} per GW${chips?` · ${chips} chip week${chips>1?"s":""}`:""}</small></div>
-   <div class="tile ${net>=0?"green":"red"}"><span class="ic">📈</span><div class="k">Net points gained</div><div class="v">${hs(net)}</div><small>${hs(t.gain)} from moves${t.hits?`, −${t.hits} in hits`:", no hits"}</small></div>
-   <div class="tile amber"><span class="ic">🎯</span><div class="k">Hit rate</div><div class="v">${all.length?Math.round(good/all.length*100):0}%</div><small>${good} of ${all.length} moves paid off</small></div>
-   <div class="tile ${price>=0?"green":"red"}"><span class="ic">💷</span><div class="k">Value change</div><div class="v">${price>=0?"+":"−"}£${Math.abs(price).toFixed(1)}m</div><small>${spend>=0?"spent":"freed"} £${Math.abs(spend).toFixed(1)}m on swaps</small></div></div>`;
-  const mx=Math.max(1,...gs.map(g=>Math.abs(g.gain)));
-  const chart=gs.length?`<div class="card"><h3 style="margin:0 0 8px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px">Points gained per gameweek</h3><div class="hchart"><div class="x"></div>${gs.map(g=>`<div class="col" title="GW${g.gw}: ${hs(g.gain)} pts (${g.moves.length} transfers)"><div class="up">${g.gain>0?`<div class="b p" style="height:${g.gain/mx*100}%"></div>`:""}</div><div class="dn">${g.gain<0?`<div class="b n" style="height:${-g.gain/mx*100}%"></div>`:""}</div></div>`).join("")}</div><div class="axis">${gs.map(g=>`<span>${g.gw}</span>`).join("")}</div></div>`:"";
-  $("hlhigh").innerHTML=all.length?`<div class="two">${hspot("Best transfer",best,best.gw)}${hspot("Worst transfer",worst,worst.gw)}</div>${chart}`:"";
-  const groups=gs.slice().reverse().map(g=>{const gn=g.gain-g.hit;return `<div class="card hgw"><div class="gwh"><h2>GW${g.gw}</h2>${g.chip?`<span class="tag good">${esc(g.chip)}</span>`:""}${g.hit?`<span class="tag bad">−${g.hit} hit</span>`:""}<span class="mut">${g.moves.length} transfer${g.moves.length>1?"s":""}</span><span style="flex:1"></span><span class="hnet ${gn>=0?"pos":"neg"}">${hs(gn)} pts</span></div>${g.moves.map(m=>`<div class="hmv">${hside(m.out,"sold")}<span class="arr">→</span>${hside(m.in,"bought")}<span class="g ${m.gain>=0?"pos":"neg"}" title="${hwhen(m.time)}">${hs(m.gain)}</span></div>`).join("")}</div>`}).join("");
-  const start=d.start?`<div class="card"><div class="gwh"><h2>GW1 · starting squad</h2></div><div class="start">${d.start.map(p=>`<a class="who" href="/players?q=${encodeURIComponent(p.name)}" style="text-decoration:none;color:inherit;width:150px">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.team)} ${p.pos}</span></span></a>`).join("")}</div></div>`:"";
-  $("hllist").innerHTML=(groups||`<div class="card"><p class="empty" style="margin:0">No transfers yet.</p></div>`)+start}
-async function loadHistory(){
-  if(!TH){$("hllist").innerHTML='<div class="card"><span class="spin"></span> Loading your transfers…</div>';
-    try{const r=await fetch("/api/transfers"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""));if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.statusText);TH=await r.json()}
-    catch(e){$("hllist").innerHTML=`<div class="card err">${esc(e.message)}</div>`;return}}
-  histRender(TH)}
+/* Points: how your side did in the current and past gameweeks. Upcoming ones live on Pick Team and Transfers. */
+let data=null,TH=null,LIVEPTS=null;
+const fxChips=p=>(p.fixtures||[]).map(f=>{const[c,t]=FDR[f.fdr]||FDR[3];return `<span style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})</span>`}).join("")||`<span style="background:#444;color:#ddd">–</span>`;
 
+/* ---------- right-hand player list ---------- */
+function listHTML(d){
+  const past=d.mode==="played";
+  const val=p=>p.starter===false?(p.pts||0):(p.total!=null?p.total:(p.pts||0));
+  const row=(p,bn)=>`<button class="pr ${bn?"bn":""}" data-id="${p.id}"><span class="who">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b>${p.captain?" (C)":p.vice?" (V)":""}${pfl(p.price_flag)}</span></span><span class="pts ${val(p)>=9?"hi":""}">${val(p)}</span><span class="fx">${past?"":fxChips(p)}</span></button>`;
+  return `<h3>Starting XI</h3>${d.xi.map(p=>row(p,false)).join("")}<h3>Substitutes</h3>${d.bench.map(p=>row(p,true)).join("")}`;
+}
 async function loadGwTransfers(){
   const el=$("gwx");if(!el)return;
   const rl0=document.getElementById("rail-gwx");
@@ -219,191 +43,46 @@ async function loadGwTransfers(){
   const head=`<div class="ctl" style="margin:0 0 6px"><b>Transfers in GW${data.gw}</b>${g?`<span class="tag ${g.gain>=0?"good":""}" style="${g.gain<0?"background:#7a2a3a;color:#fff":""}">${g.gain>=0?"+":""}${g.gain} pts</span>${g.hit?`<span class="tag" style="background:#7a2a3a;color:#fff">−${g.hit} hit</span>`:""}`:""}<span class="sp"></span><a class="mut" href="/transfers#tab=history" style="color:var(--acc)">All transfer history →</a></div>`;
   const rl=document.getElementById("rail-gwx");
   if(rl)rl.innerHTML=`<div class="rl-tx"><div class="h"><b>Transfers in GW${data.gw}</b>${g?`<span class="tag ${g.gain>=0?"good":""}" style="${g.gain<0?"background:#7a2a3a;color:#fff":""}">${g.gain>=0?"+":""}${g.gain}</span>${g.hit?`<span class="tag" style="background:#7a2a3a;color:#fff">−${g.hit}</span>`:""}`:""}</div>${g?g.moves.map(m=>`<div class="m"><span class="p o">${FPL.av(m.out.id,"s")}<span class="t">${esc(m.out.name)}</span></span><b class="g ${m.gain>=0?"pos":"neg"}">${m.gain>=0?"+":""}${m.gain}</b><span class="p n">${FPL.av(m.in.id,"s")}<span class="t">${esc(m.in.name)}</span></span></div>`).join(""):'<p class="mut" style="margin:0;font-size:12px">None this gameweek.</p>'}<a href="/transfers#tab=history">All history →</a></div>`;
-  el.innerHTML=g?`<div class="card">${head}${g.moves.map(m=>`<div class="optmv"><span class="who">${FPL.av(m.out.id,"s")}<span>${esc(m.out.name)} <span class="mut">${esc(m.out.team)}</span></span></span><span class="arr">→</span><span class="who">${FPL.av(m.in.id,"s")}<b>${esc(m.in.name)}</b> <span class="mut">${esc(m.in.team)}</span></span><b class="${m.gain>=0?"pos":"neg"}">${m.gain>=0?"+":""}${m.gain}</b></div>`).join("")}<p class="mut" style="margin:6px 0 0;font-size:12px">Gain = points the new player scored minus the one sold, over the weeks you held him.</p></div>`:`<div class="card">${head}<p class="mut" style="margin:0">No transfers were made this gameweek.</p></div>`}
-const ring=n=>`<div class="ring" style="--p:${n};--c:${n>=80?"var(--acc)":n>=60?"#ffc400":"var(--bad)"}"><i>${n}</i></div>`;
-const STEPTXT={pitch:"Your current squad with the best XI and captain for this gameweek, before any transfers.",suggest:"Pick the transfers (or chip) that move your team closest to the best possible one.",final:"Your team after the planned transfers."};
-function renderScore(){
-  const el=$("score");
-  if(!data||data.mode!=="projected"){el.innerHTML="";return}
-  const hint=`<span class="mut">${STEPTXT[TAB]}</span>`;
-  if(!SC){el.innerHTML=`<div class="card score"><div class="ring skel"><i>…</i></div><div style="flex:1;min-width:0"><b style="font-size:16px">Team score</b><div class="mut" style="font-size:13px">Comparing your best XI with the highest-scoring squad your budget allows. Done once per projection run, then saved.</div>${hint}</div></div>`;return}
-  const x=TAB==="final"?SC.after:SC.before,gaps=(TAB==="suggest"?SC.before:x).gaps;
-  const delta=SC.after.total-SC.before.total;
-  el.innerHTML=`<div class="card score">${ring(x.total)}<div style="flex:1;min-width:0"><b style="font-size:16px">Team score ${x.total}/100</b>
-   ${TAB==="suggest"&&SC.changed?` <span class="tag good">${SC.after.total}/100 with your plan (${delta>=0?"+":""}${delta})</span>`:""}
-   <div class="mut" style="font-size:13px">Projects ${x.xp_next} pts vs ${SC.ideal_xp} for the best possible team · next 5 GWs ${x.outlook}/100</div>${hint}</div>
-   ${gaps.length?`<div class="gaps"><b>Biggest gaps</b>${gaps.slice(0,3).map(g=>`<div>${esc(g.out_name)} → ${esc(g.in_name)} <b class="pos">+${g.gap}</b></div>`).join("")}</div>`:""}</div>`}
-async function loadScore(){
-  if(!data||data.mode!=="projected"){SC=null;renderScore();return}
-  const g=data.gw,k=JSON.stringify(P),ck=`fpl-sc:${g}:${k}`;
-  let c=null;try{c=JSON.parse(localStorage.getItem(ck)||"null")}catch(e){}
-  SC=c;renderScore();                                 // last known score shows immediately
-  try{const r=await post("/api/workflow",{gw:g,transfers:P.transfers,chips:P.chips});
-    if(g===gw&&k===JSON.stringify(P)){SC=r;renderScore()}
-    try{Object.keys(localStorage).filter(x=>x.startsWith("fpl-sc:")&&x!==ck).slice(20).forEach(x=>localStorage.removeItem(x));localStorage.setItem(ck,JSON.stringify(r))}catch(e){}}catch(e){}}
-const pfl=f=>f&&f.dir?` <span class="pf ${f.dir}" title="${f.dir==='rise'?'Price rise':'Price fall'} ${f.eta===0?'expected next window':'within '+(f.eta+1)+' windows'}">${f.dir==='rise'?'▲':'▼'}</span>`:"";
-const fxChips=p=>(p.fixtures||[]).map(f=>{const[c,t]=FDR[f.fdr]||FDR[3];return `<span style="background:${c};color:${t}">${esc(f.opp)} (${f.home?"H":"A"})</span>`}).join("")||`<span style="background:#444;color:#ddd">–</span>`;
-
-/* ---------- stats above the pitch ---------- */
-function statsHTML(d){
-  const s=d.summary;
-  if(d.mode==="projected"){
-    return `<div class="ctl"><b>Projected for GW${d.gw}</b><span class="sp"></span>${FPL.recalcBtn()}</div>
-    <div class="hs"><div class="big main"><span class="k">Projected points</span><b>${s.xpoints}</b></div>
-    <div class="big"><span class="k">Free transfers</span><b>${s.free_transfers}</b></div>
-    <div class="big"><span class="k">In the bank</span><b>£${s.bank.toFixed(1)}m</b></div>
-    ${s.blanks||s.doubles?`<div class="big"><span class="k">Blank / double</span><b>${s.blanks} / ${s.doubles}</b></div>`:`<div class="big"><span class="k">Deadline</span><b style="font-size:18px">${fmtDate(d.deadline,{weekday:"short",day:"numeric",month:"short"})}</b><small>${fmtDate(d.deadline,{hour:"2-digit",minute:"2-digit"})}</small></div>`}</div>`}
-  return FPL.stats(d);
-}
-/* ---------- right-hand player list ---------- */
-function listHTML(d){
-  const proj=d.mode==="projected",past=d.mode==="played";
-  const val=p=>proj?p.xp.toFixed(1):(p.starter===false?(p.pts||0):(p.total!=null?p.total:(p.pts||0)));
-  const row=(p,bn)=>`<button class="pr ${bn?"bn":""}" data-id="${p.id}"><span class="who">${FPL.av(p.id,"s")}<span><b>${esc(p.name)}</b>${p.captain?" (C)":p.vice?" (V)":""}${pfl(p.price_flag)}</span></span><span class="pts ${!proj&&val(p)>=9?"hi":""}">${val(p)}</span><span class="fx">${past?"":fxChips(p)}</span></button>`;
-  return `<h3>Starting XI</h3>${d.xi.map(p=>row(p,false)).join("")}<h3>Substitutes</h3>${d.bench.map(p=>row(p,true)).join("")}`;
-}
-function open(id){
-  const owned=data&&[...data.xi,...data.bench].some(p=>p.id===id);
-  FPL.openPlayer(id,{data,team:TEAM,onOut:owned&&data.mode==="projected"?o=>{showTab("suggest");TX.sell(o)}:null})}
-
+  el.innerHTML=g?`<div class="card">${head}${g.moves.map(m=>`<div class="optmv"><span class="who">${FPL.av(m.out.id,"s")}<span>${esc(m.out.name)} <span class="mut">${esc(m.out.team)}</span></span></span><span class="arr">→</span><span class="who">${FPL.av(m.in.id,"s")}<b>${esc(m.in.name)}</b> <span class="mut">${esc(m.in.team)}</span></span><b class="${m.gain>=0?"pos":"neg"}">${m.gain>=0?"+":""}${m.gain}</b></div>`).join("")}<p class="mut" style="margin:6px 0 0;font-size:12px">${g.made>g.moves.length?`The changes that counted, from ${g.made} moves made before the deadline. `:""}Gain = points the new player scored minus the one sold, over the weeks you held them.</p></div>`:`<div class="card">${head}<p class="mut" style="margin:0">No transfers were made this gameweek.</p></div>`}
 function render(){
-  const d=data,mode=d.mode;
-  if(mode==="live"&&d.summary)LIVEPTS={gw:d.gw,points:d.summary.points};
-  const tag=mode==="projected"?'<span class="tag proj">Projected</span>':mode==="live"?'<span class="tag live">Live</span>':d.provisional?'<span class="tag">Provisional</span>':"";
-  $("title").innerHTML=`Gameweek ${d.gw}${tag}${d.chip?`<span class="tag chip">${esc(CHIPS[d.chip]||d.chip)}</span>`:""}`;
-  const LO=PAGE==="plan"?d.current_gw+1:1,HI=PAGE==="plan"?38:d.current_gw;
-  $("prev").disabled=d.gw<=LO;$("next").disabled=d.gw>=HI;$("now").textContent=PAGE==="plan"?"Next GW":"Now";
-  $("legend").style.display=PAGE==="plan"?"none":"";
-  if(d.plan)LEDGER=Object.fromEntries(d.plan.ledger.map(r=>[r.gw,r]));
-  const firstFut=d.gws.find(g=>g.gw>d.current_gw)?.gw;
-  $("strip").innerHTML=d.gws.filter(g=>PAGE==="plan"?g.gw>d.current_gw:g.gw<=d.current_gw).map(g=>{const fut=g.gw>d.current_gw,L=fut?LEDGER[g.gw]:null,tr=P.transfers.filter(t=>t.gw===g.gw).length,ch=P.chips.find(c=>c.gw===g.gw);
-    const mk=ch?`<span class="mk ch">${esc(CHIPS[ch.chip])}</span>`:L&&L.hit?`<span class="mk hit">${tr} tr · −${L.hit}</span>`:tr?`<span class="mk ch">${tr} tr</span>`:`<span class="mk">${g.current?"LIVE":L&&hasPlan()?L.ft_before+" FT":""}</span>`;
-    const cmp=!fut&&!g.current&&g.points!=null&&g.average?(g.points>=g.average?"up":"dn"):"";
-    return `<button class="gwb ${cmp} ${g.gw===d.gw?"sel":""} ${g.current?"cur":""} ${fut?"fut":""} ${g.gw===firstFut?"firstfut":""}" data-gw="${g.gw}" title="${g.points!=null?`Scored ${g.points}${g.average?` (average ${g.average})`:""} · `:""}Deadline ${fmtDate(g.deadline,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}"><small>GW${g.gw}</small><b>${(g.current&&LIVEPTS&&LIVEPTS.gw===g.gw?LIVEPTS.points:g.points)??(fut?fmtDate(g.deadline,{day:"numeric",month:"short"}):"·")}</b>${mk}</button>`}).join("");
-  const sel=document.querySelector(".gwb.sel");if(sel)$("strip").scrollTo({left:sel.offsetLeft-$("strip").clientWidth/2+sel.offsetWidth/2,behavior:"smooth"});
-  const V=(mode==="projected"&&TAB!=="final"&&BASE)?BASE:d;
-  $("stats").innerHTML=statsHTML(V);
-  $("pitchwrap").innerHTML=(mode==="projected"?`<div class="ctl" style="margin:0 0 8px"><span class="sp"></span>${FPL.lensSelect()}</div>`:"")+FPL.pitch(V.xi,V.bench,mode==="projected"?"projected":"points",{after:p=>pfl(p.price_flag)});
-  $("plist").innerHTML=listHTML(V);
+  const d=data;
+  if(d.mode==="live"&&d.summary)LIVEPTS={gw:d.gw,points:d.summary.points};
+  drawStrip(d,false,{},LIVEPTS);
+  $("stats").innerHTML=FPL.stats(d);
+  $("pitchwrap").innerHTML=FPL.pitch(d.xi,d.bench,"points",{after:p=>pfl(p.price_flag)});
+  $("plist").innerHTML=listHTML(d);
   loadGwTransfers();
 }
-async function post(url,body){
-  const r=await fetch(url+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:""),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);return j}
-const obar=(name,pct,mark,txt,cls)=>`<div class="ob"><span class="nm" title="${esc(name)}">${esc(name)}</span><span class="tr"><i class="${cls||""}" style="width:${Math.max(1,Math.min(100,pct))}%"></i>${mark!=null?`<u style="left:calc(${Math.max(0,Math.min(100,mark))}% - 1px)" title="Overall ownership ${mark}%"></u>`:""}</span><span class="v">${txt}</span></div>`;
-function flowBlock(t){const f=t.flow;if(!f||!(f.buys.length||f.sells.length))return "";
-  const r=(x,c)=>obar(x.name+(x.you?" ✓":""),x.own,null,`${x.own}% · ${x.d1>0?"+":""}${x.d1} wk · ${x.d3>0?"+":""}${x.d3} 3wk`,c);
-  return `<div class="obh">Top 10k buying <span style="text-transform:none">· ✓ you hold</span></div>${f.buys.map(x=>r(x)).join("")}<div class="obh">Top 10k selling</div>${f.sells.map(x=>r(x,"g")).join("")}`}
-function tierCard(){
-  const seg=`<div class="seg" id="tiers">${[[1000,"Top 1k"],[10000,"Top 10k"]].map(([v,l])=>`<button data-tier="${v}" class="${v===TIER?"on":""}">${l}</button>`).join("")}</div>`;
-  const t=TR[TIER],head=`<div class="ctl" style="margin:0 0 6px"><b>Top managers</b><span class="sp"></span>${seg}</div>`;
-  if(t==="loading"||t===undefined)return `<div class="card">${head}<p class="mut" style="margin:0"><span class="spin"></span> Reading the top squads…</p></div>`;
-  if(!t||t.error)return `<div class="card">${head}<p class="mut" style="margin:0">${esc(t&&t.error||"Not available yet.")}</p></div>`;
-  const none='<p class="mut" style="margin:2px 0">None</p>',tx=x=>`${x.tier!=null?x.tier:x.share}%${x.xp!=null?` · ${x.xp} xP`:""}`;
-  const lack=t.you_lack.slice(0,2);
-  return `<div class="card">${head}
-  ${lack.length?`<div class="take">You're light on <b>${lack.map(x=>esc(x.name)).join("</b> and <b>")}</b>: ${lack.map(x=>x.tier+"%").join(" and ")} of the ${esc(t.label)} own them.</div>`:""}
-  <p style="margin:0 0 4px">Your squad matches the ${esc(t.label)} by <b>${t.match}%</b></p>
-  <p class="mut" style="margin:0;font-size:12px">Bar = share of the ${esc(t.label)} holding the player · white tick = overall ownership</p>
-  <div class="obh">They hold, you don't</div>${t.you_lack.map(x=>obar(x.name,x.tier,x.overall,tx(x))).join("")||none}
-  <div class="obh">You hold, they rarely do</div>${t.you_hold_they_dont.map(x=>obar(x.name,x.tier,x.overall,tx(x),"g")).join("")||none}
-  ${flowBlock(t)}<div class="obh">Their captains</div>${t.captains.map(x=>obar(x.name,x.share,null,`${x.share}%${x.xp!=null?` · ${x.xp} xP`:""}`)).join("")||none}
-  <p class="mut" style="margin:8px 0 0;font-size:12px">Estimated from ${t.n} sampled squads in GW${t.gw} (effective ${t.n_eff}); read each percentage as ±${t.stderr} points.</p></div>`}
-function loadTier(){
-  if(TR[TIER]!==undefined)return;TR[TIER]="loading";
-  fetch(`/api/tiers?tier=${TIER}&gw=${data.gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:"")).then(async r=>{const j=await r.json().catch(()=>({}));
-    TR[TIER]=r.ok?{...j,label:{1000:"top 1k",10000:"top 10k"}[TIER]}:{error:j.detail||"Not available yet."};refreshInsights()}).catch(()=>{TR[TIER]={error:"Not available yet."}})}
-function rankCard(){
-  const r=RK&&RK.d;if(!r)return RK&&RK.loading?'<div class="card"><span class="spin"></span> Reading the field…</div>':"";
-  const f=r.field,e=r.edge,avg=e.length?(r.edge_total/e.length):0,none='<p class="mut" style="margin:2px 0">None</p>';
-  const own=(x,c)=>obar(x.name,Number(x.ownership),null,`${x.ownership}% · ${x.xp} xP`,c);
-  const caps=(r.captain_options||[]).slice(0,3);
-  return `<div class="card"><b>Your position</b>
-  <div class="take" style="margin-top:8px">Rank <b>${f.your_rank?f.your_rank.toLocaleString():"–"}</b> of ${f.players.toLocaleString()} (top ${f.percentile!=null?(100-f.percentile).toFixed(0):"–"}%). One point is worth about <b>${f.ranks_per_point.toLocaleString()}</b> places; a −4 hit costs about ${f.hit_cost_ranks.toLocaleString()}.</div>
-  <p style="margin:0 0 4px">Projected edge over the average squad: <b class="${avg>=0?"pos":"neg"}">${avg>=0?"+":""}${avg.toFixed(1)} pts/GW</b> <span class="mut">(probably a little optimistic)</span></p>
-  <div class="obh">Armband options <span style="text-transform:none">· bar = ownership</span></div>${caps.map(x=>obar(x.name,Number(x.ownership),null,`${x.ownership}% · ${x.xp} xP${x.haul!=null?` · ${Math.round(x.haul*100)}% haul`:""}`)).join("")||none}
-  <div class="obh">Template players you don't own</div>${r.template_holes.slice(0,4).map(x=>own(x)).join("")||none}
-  <div class="obh">Low-owned upside</div>${r.differentials.slice(0,4).map(x=>own(x,"g")).join("")||none}</div>`}
-const refreshInsights=()=>TX.refresh();
-const money=v=>"£"+Number(v).toFixed(1)+"m";
-function optCard(s){
-  const net=s.pts_score!=null?s.pts_score:s.score;
-  return `<div class="card opt"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start">
-    <div><b>${s.rank}. ${esc(s.label)}</b> ${s.rank===1?'<span class="tag good">Recommended</span>':""}${s.chip?`<span class="tag chip">${esc(CHIPS[s.chip])}</span>`:""}${s.hit?`<span class="tag" style="background:#7a2a3a;color:#fff">−${s.hit} hit</span>`:""}${s.top10k?`<span class="tag t10 ${s.top10k.tag.startsWith("With")?"w":s.top10k.tag.startsWith("Against")?"a":""}" title="Average top-10k ownership of the players you bring in minus the ones you sell: ${s.top10k.hold>=0?"+":""}${s.top10k.hold} points">${esc(s.top10k.tag)}</span>`:""}</div>
-    <div style="text-align:right;white-space:nowrap">${s.rank_gain!=null?`<div class="${s.rank_gain>=0?"pos":"neg"}" style="font-size:17px;font-weight:700">${kfmt(s.rank_gain)} places</div>`:`<div class="${net>=0?"pos":"neg"}" style="font-size:17px;font-weight:700">${sgn(net)} pts</div>`}</div></div>
-    ${s.moves.length?s.moves.map(m=>`<div class="optmv"><span class="who">${FPL.av(m.out,"s")}<span>${esc(m.out_name)}</span></span><span class="arr">→</span><span class="who">${FPL.av(m.in,"s")}<b>${esc(m.in_name)}</b></span><span class="mut">${money(m.price)}</span></div>${m.in_top!=null?`<div class="t10l">Top 10k hold ${esc(m.in_name)} ${m.in_top}%${fl1(m.in_flow)} · ${esc(m.out_name)} ${m.out_top}%${fl1(m.out_flow)}</div>`:""}`).join(""):`<div class="mut" style="font-size:13px">${esc(s.why)}</div>`}
-    <div class="mut" style="font-size:12px;margin-top:4px">${s.wait_cost!=null?`${sgn(s.gain)} pts now − ${s.wait_cost} for using the chip now rather than at its best time = ${sgn(net)} net`:`${sgn(net)} pts net`}${s.rel_sd!=null?` · risk ±${s.rel_sd}`:""}</div><div class="mut" id="mc-${s.id}" style="font-size:12px;min-height:16px"></div>${s.moves.length||s.chip?`<button class="btn sm pri" data-use="${s.id}">Use this</button>`:""}</div>`}
-const fl1=v=>v?` <b class="${v>0?"pos":"neg"}">${v>0?"▲":"▼"}${Math.abs(v)}</b>`:"";
-const CHIPHOW={wildcard:"Options are full squad rebuilds judged over the next 8 GWs. There are no hits and the new squad stays.",
- freehit:"Options are one-week squads: no hits, and your squad comes back next week. Judged on this gameweek only.",
- bboost:"All 15 players score this gameweek, so options value your bench. Transfers beyond your free ones still cost −4.",
- "3xc":"Your captain scores triple this gameweek, so options favour a high-ceiling captain. Transfers beyond your free ones still cost −4."};
-function eliteLine(d,c){const e=d.elite_chips,x=e&&e.chips&&e.chips[c];if(!x)return "";
-  const top=Object.entries(x.by_gw).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([g,n])=>`GW${g} (${n})`).join(", ");
-  return `<br><span class="mut">Top 10k: ${Math.round(x.share*100)}% of ${e.n} sampled managers used it in GW${e.gws[0]}–${e.gws[1]}${top?`, most in ${top}`:""}.</span>`}
-function chipBanner(d){const c=d.chip_mode,w=d.chips.find(x=>x.chip===c),later=w&&w.best_gw&&w.best_gw!==d.gw;
-  return `<div class="take"><b>${esc(CHIPS[c])} in GW${d.gw}</b>: ${esc(CHIPHOW[c])}${eliteLine(d,c)}<br><span class="mut">Places compare with not using the chip${later?`; GW${w.best_gw} looks better for it (+${(w.best_value||0).toFixed(1)} pts)`:""}, so a negative number means waiting pays more.</span></div>`}
-/* ---------- transfers already confirmed on FPL (FPL publishes them only after the deadline) ---------- */
-async function loadMade(){
-  const el=$("made");
-  if(PAGE!=="plan"||!data||data.mode!=="projected"||data.gw!==data.current_gw+1){el.innerHTML="";return}
-  const r=await fetch("/api/made"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:"")).then(r=>r.ok?r.json():null).catch(()=>null);
-  if(!r||!data||data.gw!==r.gw){el.innerHTML="";return}
-  el.innerHTML=r.moves.length?`<div class="card" style="padding:10px 14px;margin-bottom:12px;font-size:13px">✓ <b>Made on FPL for GW${r.gw}:</b> ${r.moves.map(m=>`${esc(m.out_name)} → ${esc(m.in_name)}`).join(", ")} <button class="btn sm" id="made-clear">Undo</button></div>`:"";
-}
-async function markMade(body){
-  try{
-    await post("/api/made",body);
-    if(!body.clear){P.transfers=P.transfers.filter(t=>t.gw!==body.gw);savePlan()}
-    TR={};await load(data.gw)
-  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
-}
-document.addEventListener("click",e=>{
-  if(e.target.closest("#made-clear"))return markMade({clear:true});
-});
 async function load(g){
   $("err").innerHTML="";document.body.style.cursor="progress";
   try{
-    if(hasPlan())data=await post("/api/pitch",{gw:g||null,transfers:P.transfers,chips:P.chips});
-    else{const r=await fetch(`/api/pitch?${g?`gw=${g}&`:""}${TEAM?`team_id=${encodeURIComponent(TEAM)}`:""}`);
-      if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.statusText);data=await r.json()}
-    if(PAGE==="team"&&data.mode==="projected"){if(g)return location.replace("/transfers#gw="+data.gw);return load(data.current_gw)}
-    if(PAGE==="plan"&&data.mode!=="projected"){if(g)return location.replace("/team#gw="+data.gw);return load(data.current_gw+1)}
-    gw=data.gw;BASE=null;
-    if(data.mode==="projected"&&(P.transfers.some(t=>t.gw===gw)||P.chips.some(c=>c.gw===gw)))
-      BASE=await post("/api/pitch",{gw,transfers:P.transfers.filter(t=>t.gw!==gw),chips:P.chips.filter(c=>c.gw!==gw)}).catch(()=>null);
-    showTab(TAB);if(data.mode!=="projected")render();loadScore();loadMade();
-    return true;
-  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}${hasPlan()?' <button class="btn sm" id="reset">Reset plan</button>':""}</div>`;return false}
+    const d=await getJSON(`/api/pitch?${g?`gw=${g}&`:""}${teamQ("")}`);
+    if(d.mode==="projected"){if(g&&location.hash)return location.replace("/pick#gw="+g);return load(d.current_gw)}
+    data=d;history.replaceState(null,"",`#gw=${d.gw}`);render();
+  }catch(e){$("err").innerHTML=`<div class="card err">${esc(e.message)}</div>`}
   finally{document.body.style.cursor=""}
 }
-$("sl").onclick=()=>$("strip").scrollBy({left:-300,behavior:"smooth"});$("sr").onclick=()=>$("strip").scrollBy({left:300,behavior:"smooth"});
-$("now").onclick=()=>load(PAGE==="plan"?data.current_gw+1:data.current_gw);$("prev").onclick=()=>load(gw-1);$("next").onclick=()=>load(gw+1);
-$("strip").onclick=e=>{const b=e.target.closest(".gwb");if(b)load(Number(b.dataset.gw))};
-document.addEventListener("click",e=>{
-  const tb2=e.target.closest("#tiers button");if(tb2){TIER=Number(tb2.dataset.tier);localStorage.setItem("fpl-tier",TIER);loadTier();return TX.refresh()}
-  const rk=e.target.closest("#risk button");if(rk){RISK=rk.dataset.risk;localStorage.setItem("fpl-risk",RISK);return TX.render()}
-  const tb=e.target.closest("#tabs .tab");if(tb)return showTab(tb.dataset.tab);
-  const go=e.target.closest("[data-tab-go]");if(go){e.preventDefault();return showTab(go.dataset.tabGo)}
-  const b=e.target.closest(".pc,.pr");if(b&&b.dataset.id)return open(Number(b.dataset.id));
-  const rm=e.target.closest("[data-rm]");if(rm){P.transfers.splice(Number(rm.dataset.rm),1);savePlan();TX.reset();return load(data.gw)}
-  const rc=e.target.closest("[data-rmchip]");if(rc){P.chips=P.chips.filter(x=>x.gw!==Number(rc.dataset.rmchip));savePlan();return load(data.gw)}
-  const cb=e.target.closest("[data-chip]");if(cb&&!cb.disabled){const c=cb.dataset.chip,had=P.chips.find(x=>x.gw===data.gw&&x.chip===c);
-    P.chips=P.chips.filter(x=>x.gw!==data.gw);if(!had)P.chips.push({gw:data.gw,chip:c});savePlan();return load(data.gw)}
-  const th=e.target.closest(".tk th[data-gw]");if(th)return load(Number(th.dataset.gw));
-  if(e.target.closest("#reset")){P={transfers:[],chips:[]};savePlan();TX.reset();load(gw)}
-});
-document.addEventListener("change",e=>{const l=e.target.closest(".lensel");if(l){FPL.setLens(l.value);if(data)render()}});
-document.addEventListener("keydown",e=>{if($("dlg").open||$("pdlg").open||/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;if(TAB==="history"||!data)return;if(e.key==="ArrowLeft"&&!$("prev").disabled)load(gw-1);if(e.key==="ArrowRight"&&!$("next").disabled)load(gw+1)});
-addEventListener("hashchange",()=>{const g=Number((location.hash.match(/gw=(\d+)/)||[])[1])||gw,t=(location.hash.match(/tab=(\w+)/)||[])[1]||HOMETAB;
-  if(t!==TAB)showTab(t);if(g!==gw)load(g)});
+/* ---------- the weekly review against the top 10k (written by the server after each gameweek) ---------- */
+function reviewCard(r){
+  const t=r.totals,d=v=>`<b class="${v>=0?"pos":"neg"}">${v>=0?"+":"−"}${Math.abs(Math.round(v))}</b>`;
+  const kv=(k,v)=>`<span class="mut">${k}</span>${d(v)}`;
+  const rows=list=>list.map(x=>`<div class="rv"><span><b>${esc(x.name)}</b> <small class="mut">${x.note}</small></span><b>${x.val}</b></div>`).join("");
+  const cost=r.cost.slice(0,5).map(x=>({name:x.name,note:`you started ${x.your_weeks} wk · top 10k ${x.top_share}%`,val:d(x.diff)}));
+  const miss=r.now.missing.slice(0,5).map(x=>({name:x.name,note:`£${x.price}m · next five ${x.next5}`,val:`${x.top_share}%`}));
+  return `<div class="card"><div class="ctl" style="margin:0 0 6px"><b>Season review to GW${r.gw}</b><span class="sp"></span><span class="mut" style="font-size:12px">against ${r.managers} top-10k managers</span></div>
+  <p style="margin:0 0 8px">Total points: you <b>${t.points.you}</b>, they average <b>${Math.round(t.points.top)}</b> (${d(t.points.you-t.points.top)}).</p>
+  <div class="kv2">${kv("Starting eleven",t.xi.you-t.xi.top)}${kv("Captain",t.captain.you-t.captain.top)}${kv("Chips",t.chip.you-t.chip.top)}${kv("Hits",t.hits.top-t.hits.you)}${Object.entries(r.positions).map(([p,v])=>kv(`${p} in your eleven`,v.you-v.top)).join("")}</div>
+  <div class="obh">Cost you most</div>${rows(cost)}
+  <div class="obh">They hold, you don't (share of the top 10k)</div>${rows(miss)||'<p class="mut">None.</p>'}
+  <p class="mut" style="margin:8px 0 0;font-size:12px">Managers at the top got there partly by luck, so read single players with care.</p></div>`;
+}
+FPL.swr("/api/review",r=>{$("review").innerHTML=r&&r.totals?reviewCard(r):""}).catch(()=>{});
+wireStrip(load,()=>data,d=>d.current_gw);
+document.addEventListener("click",e=>{const b=e.target.closest(".pc,.pr");if(b&&b.dataset.id)FPL.openPlayer(Number(b.dataset.id),{data,team:TEAM})});
+addEventListener("hashchange",()=>{const g=hashGw();if(g&&data&&g!==data.gw)load(g)});
 setInterval(async()=>{          // current GW: keep points fresh without a reload
-  if(document.hidden||!data||data.mode!=="live"||data.gw!==gw||$("dlg").open||$("pdlg").open)return;
-  try{const r=await fetch(`/api/pitch?gw=${gw}`+(TEAM?`&team_id=${encodeURIComponent(TEAM)}`:""));if(!r.ok)return;const d=await r.json();
-    if(d.gw===gw&&d.mode==="live"){data=d;render()}}catch(e){}
+  if(document.hidden||!data||data.mode!=="live"||document.querySelector("dialog[open]"))return;
+  try{const d=await getJSON(`/api/pitch?gw=${data.gw}${teamQ("&")}`);if(d.gw===data.gw&&d.mode==="live"){data=d;render()}}catch(e){}
 },60000);
-(async()=>{                     // moves already marked as made (possibly on another device) must not be planned twice
-  if(P.transfers.length){const r=await fetch("/api/made"+(TEAM?`?team_id=${encodeURIComponent(TEAM)}`:"")).then(r=>r.ok?r.json():null).catch(()=>null);
-    if(r){P.transfers=P.transfers.filter(t=>!(t.gw===r.gw&&r.moves.some(m=>m.out===t.out&&m.in===t.in)));savePlan()}}
-  load(gw)})();
+load(hashGw());
 </script></body></html>

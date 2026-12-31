@@ -1,15 +1,21 @@
 /* The Transfers screen, laid out the way FPL does it: your squad on the left, the player market on the right.
    Tap ✕ to sell, + to buy. Bank, free transfers and cost update instantly; a finished, legal set of moves is saved to the plan.
-   Uses the page globals from team.html: data, BASE, P, savePlan, load, post, FDR and the card helpers. */
+   Uses gw.js, suggest.js and the globals of transfers.html: data, BASE, load, markMade. */
 const TX = (() => {
   const POS = ["GK", "DEF", "MID", "FWD"];
   let ALL = null, base = null, D = null, busy = 0, queue = Promise.resolve();
-  let view = "players", f = { pos: "", q: "", sort: "xp5", club: "", afford: true, n: 40 }, slot = null, notice = "";
+  let best = null, finding = null;      // best: the app's Wildcard / Free Hit team now shown, with what it replaced
+  let view = /tab=suggest/.test(location.hash) ? "sug" : "players", f = { pos: "", q: "", sort: "xp5", club: "", afford: true, n: 40 }, slot = null, notice = "";
   const el = () => $("sugtab");
+  /* Suggestions and Insights rest on what is known now (form, news, top-manager squads), so only the upcoming gameweek has them */
+  const upcoming = () => data.gw === data.current_gw + 1;
+  const side = () => upcoming() ? view : "players";
   const t10 = v => Math.round(v * 10);
   const gwMoves = () => P.transfers.filter(t => t.gw === data.gw).map(t => ({ out: t.out, in: t.in }));
   const rebuild = () => P.chips.some(c => c.gw === data.gw && (c.chip === "wildcard" || c.chip === "freehit"));
   const row = id => ALL && ALL.byId.get(id);
+  /* transfers entered as already made on FPL keep the prices you really got and paid */
+  const deal = (o, i) => P.transfers.find(t => t.gw === data.gw && t.out === o && t.in === i) || {};
 
   async function players() {
     if (ALL) return ALL;
@@ -38,10 +44,10 @@ const TX = (() => {
     let bank = base.bank; const clubs = {}, held = new Set(), empty = [];
     for (const p of base.squad) if (!D.m.has(p.id)) { clubs[p.team] = (clubs[p.team] || 0) + 1; held.add(p.id) }
     for (const [o, i] of D.m) {
-      bank += t10(sold.get(o).sell);
+      bank += deal(o, i).got ?? t10(sold.get(o).sell);
       if (i == null) { empty.push(o); continue }
       const r = row(i) || [...data.xi, ...data.bench].find(p => p.id === i);
-      if (r) { bank -= t10(r.price); clubs[r.team] = (clubs[r.team] || 0) + 1 }
+      if (r) { bank -= deal(o, i).paid ?? t10(r.price); clubs[r.team] = (clubs[r.team] || 0) + 1 }
       held.add(i);
     }
     const n = D.m.size, free = rebuild(), hit = free ? 0 : 4 * Math.max(0, n - base.ft);
@@ -56,7 +62,7 @@ const TX = (() => {
     const s = state(), moves = s.valid ? [...D.m].map(([out, i]) => ({ out, in: i })) : [];
     if (JSON.stringify(moves) === JSON.stringify(gwMoves())) return draw();
     const old = P.transfers, g = data.gw;
-    P.transfers = old.filter(t => t.gw !== g).concat(moves.map(m => ({ gw: g, ...m }))); savePlan();
+    P.transfers = old.filter(t => t.gw !== g).concat(moves.map(m => ({ ...deal(m.out, m.in), gw: g, ...m }))); savePlan();
     busy++; draw();
     queue = queue.then(async () => {
       const ok = await load(g);
@@ -118,12 +124,16 @@ const TX = (() => {
 
   function head(s) {
     const pl = data.plan, here = data.chip;
-    const chips = Object.keys(CHIPS).map(c => { const on = here === c, ok = on || (pl && pl.chips_avail.includes(c)); return `<button class="btn sm ${on ? "pri" : ""}" data-chip="${c}" ${ok ? "" : "disabled"} title="${ok ? CHIPINFO[c] : "Not available"}" style="${ok ? "" : "opacity:.35"}">${CHIPS[c]}</button>` }).join("");
+    const chips = ["wildcard", "freehit"].map(c => { const on = here === c, ok = on || (pl && pl.chips_avail.includes(c)); return `<button class="btn sm ${on ? "pri" : ""}" data-chip="${c}" ${ok ? "" : "disabled"} title="${ok ? CHIPINFO[c] : "Not available"}" style="${ok ? "" : "opacity:.35"}">${CHIPS[c]}</button>` }).join("");
     const li = (k, v, c) => `<div class="li ${c || ""}"><small>${k}</small><b>${v}</b></div>`;
     const saved = s.valid && !busy, xp = saved && data.summary.xpoints != null ? data.summary.xpoints : null;
     const delta = xp != null && s.n ? Math.round((xp - base.xp) * 10) / 10 : null;
-    return `<div class="ledger txl">${li("Free transfers", s.free ? "Unlimited" : `${Math.max(base.ft - s.n, 0)}${s.n && base.ft ? ` <span class="mut">of ${base.ft}</span>` : ""}`)}${li("Cost", s.hit ? `−${s.hit} pts` : "0 pts", s.hit ? "r" : "")}${li("In the bank", `${s.bank < 0 ? "−" : ""}£${Math.abs(s.bank / 10).toFixed(1)}m`, s.bank < 0 ? "r" : "g")}${li(`GW${data.gw} projected`, xp == null ? "–" : `${xp}${delta ? ` <span class="${delta > 0 ? "pos" : "neg"}" style="font-size:12px">${sgn(delta)}</span>` : ""}`)}</div>
-    <div class="txchips"><span class="mut">Chips</span>${chips}</div>${here ? `<div class="take"><b>${esc(CHIPS[here] || here)} on:</b> ${esc(CHIPINFO[here] || "")}</div>` : ""}`;
+    const finds = ["freehit", "wildcard"].filter(c => here === c || (pl && pl.chips_avail.includes(c))).map(c => `<button class="btn sm pri" data-txbest="${c}" ${finding || busy ? "disabled" : ""}>Show best ${CHIPS[c]} team</button>`).join("");
+    const mine = best && best.gw === data.gw && best.chip === here;
+    const found = finding === data.gw ? `<div class="take"><span class="spin"></span> Building the best team for GW${data.gw}…</div>`
+      : mine ? `<div class="take" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span><b>The app's pick: ${esc(best.label)}.</b> ${best.n} change${best.n === 1 ? "" : "s"}, marked IN. It is in your plan here; nothing changes on FPL.${best.fh ? ` ${fhLine(best.fh)}.` : ""}${best.when && best.when.best_gw && best.when.best_gw !== data.gw && best.when.best_value - best.gain > 0.5 ? ` <b class="mut">GW${best.when.best_gw} looks a better week for this chip (+${best.when.best_value.toFixed(1)} pts).</b>` : ""}</span><span style="margin-left:auto;display:flex;gap:8px"><a class="btn sm" href="/pick#gw=${data.gw}">See starting XI</a><button class="btn sm" data-txunbest>Undo</button></span></div>` : "";
+    return `<div class="ledger txl">${li(s.n ? "Free transfers left" : "Free transfers", s.free ? "Unlimited" : `${Math.max(base.ft - s.n, 0)}${s.n && base.ft ? ` <span class="mut">of ${base.ft}</span>` : ""}`)}${li("Cost", s.hit ? `−${s.hit} pts` : "0 pts", s.hit ? "r" : "")}${li(s.n ? "Bank after your plan" : "In the bank", `${s.bank < 0 ? "−" : ""}£${Math.abs(s.bank / 10).toFixed(1)}m`, s.bank < 0 ? "r" : "g")}${li(`GW${data.gw} projected`, xp == null ? "–" : `${xp}${delta ? ` <span class="${delta > 0 ? "pos" : "neg"}" style="font-size:12px">${sgn(delta)}</span>` : ""}`)}</div>
+    <div class="txchips"><span class="mut">Chips</span>${chips}${finds}<a class="mut" href="/pick#gw=${data.gw}" style="color:var(--acc);margin-left:auto">Pick your lineup →</a></div>${found}${here && !mine ? `<div class="take"><b>${esc(CHIPS[here] || here)} on:</b> ${esc(CHIPINFO[here] || "")}</div>` : ""}`;
   }
 
   function foot(s) {
@@ -137,8 +147,8 @@ const TX = (() => {
       : `<span class="pos">✓ ${s.n} transfer${s.n > 1 ? "s" : ""} planned${s.hit ? ` · −${s.hit} pts` : ""}</span>`;
     const can = next && s.n && s.valid && !s.free && !busy;
     const names = [...D.m].map(([o, i]) => `${esc(s.sold.get(o).name)} → ${i == null ? "?" : esc((row(i) || [...data.xi, ...data.bench].find(p => p.id === i) || {}).name || "#" + i)}`);
-    return `<div class="txmsg">${msg}${names.length ? `<small class="mut">${names.join(" · ")}</small>` : ""}</div>
-    ${s.n || data.chip ? '<button class="btn" data-txreset>Reset</button>' : ""}${can ? `<button class="btn pri" data-txmade>I've made ${s.n > 1 ? "these" : "this"} on FPL</button>` : ""}`;
+    return `<div class="txmsg">${msg}${names.length > 3 ? `<details class="txall"><summary class="mut">Show them</summary><small class="mut">${names.join(" · ")}</small></details>` : names.length ? `<small class="mut">${names.join(" · ")}</small>` : ""}</div>
+    ${s.n || rebuild() ? '<button class="btn" data-txreset>Reset</button>' : ""}${can ? `<button class="btn pri" data-txmade>I've made ${s.n > 1 ? "these" : "this"} on FPL</button>` : ""}`;
   }
 
   function listHTML(s) {
@@ -166,7 +176,7 @@ const TX = (() => {
   }
 
   const others = () => {
-    const rest = P.transfers.map((t, i) => ({ ...t, i })).filter(t => t.gw !== data.gw);
+    const rest = P.transfers.map((t, i) => ({ ...t, i })).filter(t => t.gw !== data.gw && t.gw > data.current_gw);
     if (!rest.length) return "";
     const name = id => (row(id) || {}).name || "#" + id;
     return `<div class="card" style="margin-top:10px"><b>Planned in other gameweeks</b>${rest.map(t => `<div class="ctl" style="margin:6px 0 0"><span>GW${t.gw}: ${esc(name(t.out))} → <b>${esc(name(t.in))}</b></span><span class="sp"></span><button class="btn sm" data-rm="${t.i}" aria-label="Remove">✕</button></div>`).join("")}</div>`;
@@ -177,31 +187,31 @@ const TX = (() => {
     const s = state(), a = document.activeElement, caret = a && a.id === "txq" ? a.selectionStart : null, top = $("txlist")?.parentElement.scrollTop || 0;
     root.innerHTML = `${head(s)}<div class="tx"><div><div class="pitchbox txpitch">${POS.map(k => `<div class="txrow">${base.squad.filter(p => p.pos === k).map(p => card(p, s)).join("")}</div>`).join("")}</div>
       <div class="actbar">${foot(s)}</div>${others()}</div>
-      <div id="txside"><div class="ptabs">${[["players", "Players"], ["sug", "Suggestions"], ["ins", "Insights"]].map(([k, v]) => `<button data-txview="${k}" class="${view === k ? "on" : ""}">${v}</button>`).join("")}</div><div id="panel">${view === "players" ? market(s) : ""}</div></div></div>`;
-    if (view === "sug") suggestions();
-    if (view === "ins") insights();
-    if (view === "players" && $("txlist")) $("txlist").parentElement.scrollTop = top;
+      <div id="txside"><div class="ptabs">${[["players", "Players"], ["sug", "Suggestions"], ["ins", "Insights"]].filter(([k]) => k === "players" || upcoming()).map(([k, v]) => `<button data-txview="${k}" class="${side() === k ? "on" : ""}">${v}</button>`).join("")}</div>${upcoming() ? "" : `<p class="mut" style="margin:0 0 8px;font-size:12px">Suggestions and Insights are shown for the upcoming gameweek only. <a href="#gw=${data.current_gw + 1}" style="color:var(--acc)">Go to GW${data.current_gw + 1}</a></p>`}<div id="panel">${side() === "players" ? market(s) : ""}</div></div></div>`;
+    if (side() === "sug") suggestions();
+    if (side() === "ins") insights();
+    if (side() === "players" && $("txlist")) $("txlist").parentElement.scrollTop = top;
     if (caret != null && $("txq")) { $("txq").focus(); $("txq").setSelectionRange(caret, caret) }
   }
 
-  const sugKey = () => data.gw + "|" + JSON.stringify([P.transfers.filter(t => t.gw !== data.gw), P.chips]) + "|" + RISK;
+  const sugKey = () => data.gw + "|" + JSON.stringify([P.transfers, P.chips]) + "|" + RISK;
   async function suggestions() {
     const box = $("panel"), key = sugKey(), g = data.gw; if (!box) return;
     if (!SUG[key]) {
       box.innerHTML = `<div class="card" aria-busy="true"><span class="spin"></span> Working out the best options for GW${g}…</div>`;
-      SUG[key] = post("/api/strategies", { gw: g, transfers: P.transfers.filter(t => t.gw !== g), chips: P.chips, horizon: 5, risk: RISK }).catch(e => { delete SUG[key]; return { error: e.message } });
+      SUG[key] = post("/api/strategies", { gw: g, transfers: P.transfers, chips: P.chips, horizon: 5, risk: RISK }).catch(e => { delete SUG[key]; return { error: e.message } });
     }
     const d = await SUG[key];
-    if (view !== "sug" || key !== sugKey() || !$("panel")) return;
+    if (side() !== "sug" || key !== sugKey() || !$("panel")) return;
     if (d.error) { $("panel").innerHTML = `<div class="card err">${esc(d.error)}</div>`; return }
     el()._d = d;
-    $("panel").innerHTML = `<div class="stack"><div class="ctl" style="margin:0"><div class="seg" id="risk">${Object.keys(MODES).map(m => `<button data-risk="${m}" class="${m === RISK ? "on" : ""}" title="${esc(MODES[m][1])}">${MODES[m][0]}</button>`).join("")}</div><span class="sp"></span>${FPL.recalcBtn()}</div>
-      <p class="mut" style="margin:0;font-size:13px">${esc(MODES[RISK][1])}. Ranked by expected overall rank over GW${d.horizon[0]}–${d.horizon[1]}.</p>${d.chip_mode ? chipBanner(d) : ""}${d.strategies.slice(0, 5).map(optCard).join("")}</div>`;
-    simulate(key);
+    $("panel").innerHTML = `<div class="stack"><div id="score"></div><div class="ctl" style="margin:0"><div class="seg" id="risk">${Object.keys(MODES).map(m => `<button data-risk="${m}" class="${m === RISK ? "on" : ""}" title="${esc(MODES[m][1])}">${MODES[m][0]}</button>`).join("")}</div><span class="sp"></span>${FPL.recalcBtn()}</div>
+      <p class="mut" style="margin:0;font-size:13px">${esc(MODES[RISK][1])}. Ranked by expected overall rank over GW${d.horizon[0]}–${d.horizon[1]}. Points are compared with making no transfer now; every option goes on to use its later free transfers, so a hit only counts what free moves could not give you.${(d.planned_later || []).length ? ` Your planned moves are assumed: ${d.planned_later.map(m => `GW${m.gw} ${esc(m.out_name)} → ${esc(m.in_name)}`).join(", ")}.` : ""}${d.freehit_week ? ` GW${d.freehit_week.gw} is left out, for the Free Hit ${d.freehit_week.saved ? "in your plan" : "the chip plan suggests"}.` : ""}${d.bench_week ? ` Your bench counts in GW${d.bench_week.gw}, for the Bench Boost ${d.bench_week.saved ? "in your plan" : "the chip plan suggests"}.` : ""}</p>${d.chip_mode ? chipBanner(d) : ""}${d.strategies.filter((s, i) => i < 5 || s.mine).map(s => optCard(s, d)).join("")}</div>`;
+    loadScore(); simulate(key);
   }
   let MC = {};
   async function simulate(key) {
-    if (P.transfers.some(t => t.gw !== data.gw) || P.chips.length) return;       // odds are computed from your current squad
+    if (P.transfers.some(t => t.gw !== data.gw && t.gw > data.current_gw) || P.chips.some(c => c.gw > data.current_gw)) return;       // odds are computed from your current squad
     const mk = data.gw + "|" + RISK;
     if (!MC[mk]) MC[mk] = fetch(`/api/montecarlo?gw=${data.gw}&horizon=5&risk=${RISK}&top=6` + (TEAM ? `&team_id=${encodeURIComponent(TEAM)}` : "")).then(r => r.ok ? r.json() : null).catch(() => null);
     const m = await MC[mk]; if (!m || key !== sugKey()) return;
@@ -215,7 +225,7 @@ const TX = (() => {
     refresh();
   }
   function refresh() {
-    if (view === "ins" && $("panel")) $("panel").innerHTML = `<div class="stack">${rankCard()}${tierCard()}<div class="card"><div class="ctl" style="margin:0 0 8px"><b>Upcoming fixtures · your clubs</b></div>${TK ? FPL.ticker(TK, { mine: true }) : '<p class="mut">Fixtures unavailable.</p>'}</div></div>`;
+    if (side() === "ins" && $("panel")) $("panel").innerHTML = `<div class="stack">${rankCard()}${tierCard()}<div class="card"><div class="ctl" style="margin:0 0 8px"><b>Upcoming fixtures · your clubs</b></div>${TK ? FPL.ticker(TK, { mine: true }) : '<p class="mut">Fixtures unavailable.</p>'}</div></div>`;
   }
 
   function render() {
@@ -232,6 +242,38 @@ const TX = (() => {
   }
   const reset = () => { D = null; slot = null; notice = "" };
 
+  /* the app's best squad for a Wildcard or Free Hit in this gameweek, put into the plan (Undo brings back what was there) */
+  const week = g => ({ transfers: P.transfers.filter(t => t.gw === g), chips: P.chips.filter(c => c.gw === g) });
+  function setWeek(g, w) {
+    P.transfers = P.transfers.filter(t => t.gw !== g).concat(w.transfers); P.chips = P.chips.filter(c => c.gw !== g).concat(w.chips); savePlan();
+  }
+  async function showBest(chip) {
+    const g = data.gw; if (finding || busy) return;
+    finding = g; notice = ""; draw();
+    try {
+      const d = await post("/api/strategies", { gw: g, transfers: P.transfers.filter(t => t.gw !== g), chips: P.chips.filter(c => c.gw < g).concat({ gw: g, chip }), horizon: 5, risk: RISK });
+      const top = d.strategies[0], prev = best && best.gw === g ? best.prev : week(g);
+      finding = null;
+      if (data.gw !== g) return;                         // moved to another gameweek while it was working
+      setWeek(g, top.apply); reset();
+      if (!await load(g)) { const why = $("err").textContent.replace("Reset plan", "").trim(); setWeek(g, prev); reset(); await load(g); notice = why }
+      else best = { gw: g, chip, label: top.label, n: top.moves.length, prev, when: top.chip_window, fh: top.fh, gain: top.gain };
+    } catch (e) { finding = null; notice = e.message }
+    draw();
+  }
+  function undoBest() { const b = best; best = null; setWeek(b.gw, b.prev); reset(); return load(b.gw) }
+
+  /* chip buttons: switching a Wildcard or Free Hit off also drops its transfers, which would otherwise cost points */
+  function toggleChip(c) {
+    const g = data.gw, on = P.chips.some(x => x.gw === g && x.chip === c), was = rebuild();
+    if (best && best.gw === g && on && best.chip === c) return undoBest();
+    const n = gwMoves().length;
+    if (on && n && !confirm(`Turning off ${CHIPS[c]} also removes its ${n} transfer${n > 1 ? "s" : ""}. Continue?`)) return;
+    best = null;
+    setWeek(g, { transfers: on && was ? [] : week(g).transfers, chips: on ? [] : [{ gw: g, chip: c }] });
+    reset(); return load(g);
+  }
+
   document.addEventListener("click", e => {
     const hit = a => e.target.closest(`[data-${a}]`), id = (b, k) => Number(b.dataset[k]);
     let b;
@@ -246,9 +288,15 @@ const TX = (() => {
     if ((b = hit("txview"))) { view = b.dataset.txview; return draw() }
     if (hit("txmore")) { f.n += 40; return draw() }
     if (hit("txmade")) return markMade({ gw: data.gw, transfers: gwMoves() });
-    if (hit("txreset")) { const g = data.gw; P.transfers = P.transfers.filter(t => t.gw !== g); P.chips = P.chips.filter(c => c.gw !== g); savePlan(); reset(); return load(g) }
+    if ((b = hit("txbest"))) return showBest(b.dataset.txbest);
+    if (hit("txunbest")) return undoBest();
+    if (hit("txreset")) {
+      const g = data.gw, n = P.transfers.filter(t => t.gw === g).length;
+      if (n > 1 && !confirm(`Remove all ${n} transfers planned for GW${g}?`)) return;
+      best = null; P.transfers = P.transfers.filter(t => t.gw !== g); P.chips = P.chips.filter(c => c.gw !== g || (c.chip !== "wildcard" && c.chip !== "freehit")); savePlan(); reset(); return load(g) }
     if ((b = hit("use"))) {
-      const st = el()._d.strategies.find(x => x.id === b.dataset.use), g = data.gw;
+      const st = el()._d.strategies.find(x => x.id === b.dataset.use), g = data.gw, n = P.transfers.filter(t => t.gw === g).length;
+      if (n > 1 && !confirm(`This replaces the ${n} transfers you planned for GW${g}. Continue?`)) return;
       P.transfers = P.transfers.filter(x => x.gw !== g).concat(st.apply.transfers); P.chips = P.chips.filter(x => x.gw !== g).concat(st.apply.chips);
       savePlan(); reset(); view = "players"; return load(g);
     }
@@ -261,5 +309,5 @@ const TX = (() => {
   document.addEventListener("input", filter);
   document.addEventListener("change", filter);
 
-  return { render, reset, sell, refresh };
+  return { render, reset, sell, refresh, toggleChip };
 })();
